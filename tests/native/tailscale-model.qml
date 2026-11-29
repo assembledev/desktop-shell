@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "modules/bar"
 import "modules/tailscale"
 
 ShellRoot {
@@ -10,7 +11,13 @@ ShellRoot {
   property int receivedBatches: 0
   property var receivedFiles: []
   Connections { target: model; function onFilesReceived(files) { suite.receivedBatches++; suite.receivedFiles = files; } }
-  TailscaleModel { id: model; enabled: true }
+  NetworkState {
+    id: network
+    backend: model.backend
+    configPath: Quickshell.env("DESKTOP_SHELL_TEST_NETWORK_CONFIG")
+    tailscaleDetailsActive: model.detailsActive
+  }
+  TailscaleModel { id: model; networkController: network; enabled: Boolean(network.tailscaleControl) }
   function verify(condition, message) {
     if (!condition) { console.error("FAIL tailscale model: " + message); Qt.exit(1); }
   }
@@ -23,6 +30,7 @@ ShellRoot {
     onTriggered: {
       suite.ticks++;
       if (suite.step === 0 && model.connected && model.data.peers.length === 2 && model.data.inboxAvailable === true) {
+        suite.verify(network.status(network.tailscaleControl).active, "shared sample did not update the badge");
         suite.verify(suite.receivedBatches === 0, "startup backlog was announced");
         model.detailsActive = true;
         model.selectedId = "a";

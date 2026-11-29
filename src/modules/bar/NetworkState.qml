@@ -7,12 +7,23 @@ Item {
   property string backend
   property string configPath
   property bool pollingEnabled: true
+  property bool tailscaleDetailsActive: false
   property var controls: []
   property var statusById: ({})
-  property int refreshNonce: 0
+  property var tailscaleSnapshot: ({})
+  readonly property var tailscaleControl: controls.find(control => control.id === "tailscale")
+  readonly property bool sharedTailscaleStatus: isBuiltinTailscale(tailscaleControl)
+  signal pollRequested()
   signal statusRequested(string controlId)
   signal toggleRequested(string controlId)
   signal selectionRequested(string controlId, string profileId)
+
+  function isBuiltinTailscale(control) {
+    return control?.id === "tailscale" && control.unit == null && [
+      control.statusCommand, control.toggleCommand, control.selectCommand,
+      control.startCommand, control.stopCommand, control.retryCommand
+    ].every(command => command == null || (Array.isArray(command) && command.length === 0));
+  }
 
   function parseJson(text, fallback) {
     const raw = String(text || "").trim();
@@ -127,16 +138,18 @@ Item {
     selectionRequested(control.id, profileId);
   }
 
-  onPollingEnabledChanged: {
-    if (pollingEnabled)
-      refreshNonce++;
+  Timer {
+    interval: 60000
+    running: network.pollingEnabled && network.controls.length > (network.sharedTailscaleStatus ? 1 : 0)
+    repeat: true
+    onTriggered: network.pollRequested()
   }
 
   Timer {
-    interval: 60000
-    running: network.controls.length > 0 && network.pollingEnabled
+    interval: network.tailscaleDetailsActive ? 2000 : 15000
+    running: network.sharedTailscaleStatus && network.pollingEnabled
     repeat: true
-    onTriggered: network.refreshNonce++
+    onTriggered: network.statusRequested("tailscale")
   }
 
   FileView {
@@ -161,6 +174,7 @@ Item {
       delegate: Item {
         id: poller
         required property var modelData
+        readonly property bool sharedTailscale: network.isBuiltinTailscale(modelData)
         property bool refreshPending: false
         property bool reconcilingAction: false
         property int transitionEpoch: 0
@@ -179,7 +193,8 @@ Item {
             return;
           }
           if (statusProcess.running) {
-            refreshPending = true;
+            if (!sharedTailscale || statusProcess.epoch !== transitionEpoch)
+              refreshPending = true;
             return;
           }
 
@@ -187,7 +202,9 @@ Item {
           statusOutput = "";
           statusError = "";
           statusProcess.epoch = transitionEpoch;
-          statusProcess.exec([network.backend, "network-control", "status", modelData.id]);
+          statusProcess.withPeers = sharedTailscale;
+          statusProcess.exec(sharedTailscale ? [network.backend, "tailscale", "control-status-json"]
+            : [network.backend, "network-control", "status", modelData.id]);
         }
 
         function startAction(action, profileId) {
@@ -212,7 +229,8 @@ Item {
 
         Connections {
           target: network
-          function onRefreshNonceChanged() { poller.refresh(); }
+          function onPollRequested() { if (!poller.sharedTailscale) poller.refresh(); }
+          function onPollingEnabledChanged() { if (network.pollingEnabled) poller.refresh(); }
           function onStatusRequested(controlId) {
             if (controlId === poller.modelData?.id)
               poller.refresh();
@@ -230,6 +248,7 @@ Item {
         Process {
           id: statusProcess
           property int epoch: -1
+          property bool withPeers: false
           stdout: StdioCollector {
             onStreamFinished: poller.statusOutput = text
           }
@@ -239,17 +258,22 @@ Item {
           onExited: function(exitCode) {
             const current = statusProcess.epoch === poller.transitionEpoch;
             const completesAction = current && poller.reconcilingAction;
+            const sharedTailscale = statusProcess.withPeers;
+            const snapshot = current && sharedTailscale ? network.parseJson(poller.statusOutput, null) : null;
+            if (current && sharedTailscale)
+              network.tailscaleSnapshot = snapshot || {};
 
             if (!current) {
               // A status read may have started before or during the toggle.
               // Its result is stale even if the command itself succeeded.
             } else if (exitCode === 0) {
-              const next = network.parseJson(poller.statusOutput, null);
+              const next = sharedTailscale ? snapshot?.control : network.parseJson(poller.statusOutput, null);
               if (next && typeof next === "object") {
+                const readError = sharedTailscale ? next.error || "" : "";
                 network.setStatus(poller.modelData, Object.assign({}, next, {
                   busy: completesAction ? false : network.status(poller.modelData).busy,
-                  error: poller.actionFailure,
-                  errorKind: poller.actionFailure ? poller.actionName : ""
+                  error: poller.actionFailure || readError,
+                  errorKind: poller.actionFailure ? poller.actionName : readError ? "status" : ""
                 }));
               } else {
                 network.setStatus(poller.modelData, {

@@ -13,9 +13,14 @@ tailscale_status_json() {
 }
 
 tailscale_snapshot_json() {
-  local include_inbox="${1:-true}" status files='null' inbox_available=false
+  local include_inbox="${1:-true}" include_control="${2:-false}" status files='null' inbox_available=false
   if ! status="$(tailscale_status_json 2>/dev/null)" || ! jq -e 'type == "object" and (.BackendState | type == "string")' >/dev/null 2>&1 <<<"$status"; then
-    printf '{"available":false,"connected":false,"state":"Unavailable","peers":[],"files":[],"inboxAvailable":false}\n'
+    local unavailable='{"available":false,"connected":false,"state":"Unavailable","peers":[],"files":[],"inboxAvailable":false}'
+    if [ "$include_control" = true ]; then
+      tailscale_unavailable_snapshot_json "$unavailable"
+    else
+      printf '%s\n' "$unavailable"
+    fi
     return
   fi
   if [ "$include_inbox" = true ] && files="$(tailscale_api http://local-tailscaled.sock/localapi/v0/files/ 2>/dev/null)" && jq -e 'type == "array" or . == null' >/dev/null <<<"$files"; then
@@ -23,7 +28,8 @@ tailscale_snapshot_json() {
   else
     files='null'
   fi
-  jq -sc --argjson inbox "$inbox_available" '
+  jq -L "${BASH_SOURCE[0]%/*}" -sc --argjson inbox "$inbox_available" --argjson control "$include_control" '
+    include "tailscale-control";
     .[0] as $status | .[1] as $files |
     def peer:
       {id: .ID, name: (if (.DNSName // "") != "" then (.DNSName | split(".")[0]) else .HostName end),
@@ -38,7 +44,10 @@ tailscale_snapshot_json() {
      self: ($status.Self | peer),
      peers: (if $connected then [$status.Peer[]? | select(.ShareeNode != true) | peer]
        | sort_by([if .online then 0 else 1 end, (.name | ascii_downcase), .id]) else [] end),
-     files: [($files // [])[] | {name: .Name, size: .Size}], inboxAvailable: $inbox}
+     files: [($files // [])[] | {name: .Name, size: .Size}], inboxAvailable: $inbox} as $peers |
+    if $control then
+      {control: (try ($status.BackendState | control_status) catch {error:.}), peers: $peers}
+    else $peers end
   ' <<<"$status"$'\n'"$files"
 }
 
@@ -138,10 +147,8 @@ tailscale_receive_file() (
   jq -nc --arg path "$target" --argjson removed "$removed" '{saved:true,path:$path,inboxRemoved:$removed}'
 )
 
-# Bar state and toggles only need the daemon state from LocalAPI.
-# Service-manager state distinguishes a stopped daemon from a failed/API error.
 tailscale_control_state() {
-  local daemon_state="$1" status
+  local daemon_state="$1" query_local_api="${2:-true}" status
   case "$daemon_state" in
     inactive)
       printf 'Stopped\n'
@@ -165,54 +172,38 @@ tailscale_control_state() {
       return 1
       ;;
   esac
-  if ! status="$(tailscale_status_json 2>/dev/null)" ||
+  if [ "$query_local_api" != true ] || ! status="$(tailscale_status_json 2>/dev/null)" ||
     ! jq -er 'select(type == "object") | .BackendState | select(type == "string")' <<<"$status"; then
     printf 'desktop-shell: Tailscale LocalAPI status is unavailable\n' >&2
     return 1
   fi
 }
 
+tailscale_control_status_json() {
+  jq -L "${BASH_SOURCE[0]%/*}" -nc --arg state "$1" \
+    'include "tailscale-control"; $state | try control_status catch (. + "\n" | halt_error(1))'
+}
+
 tailscale_control_command() {
-  local action="$1" state daemon_state text=Tail active=false login=false tooltip
+  local action="$1" state daemon_state
   local executable="${DESKTOP_SHELL_TAILSCALE_COMMAND:-tailscale}"
   daemon_state="$(network_service_state tailscaled.service)" || return "$?"
   state="$(tailscale_control_state "$daemon_state")" || return "$?"
-  case "$state" in
-    Running)
-      active=true
-      tooltip='Tailscale is running'
-      ;;
-    NeedsLogin | NeedsMachineAuth)
-      login=true
-      tooltip='Tailscale needs authentication'
-      ;;
-    NoState | Stopped) tooltip='Tailscale is stopped' ;;
-    Starting)
-      text='Tail…'
-      tooltip='Tailscale is starting'
-      ;;
-    Stopping)
-      text='Tail…'
-      tooltip='Tailscale is stopping'
-      ;;
-    InUseOtherUser)
-      printf 'desktop-shell: Tailscale is owned by another local user\n' >&2
-      return 1
-      ;;
-    *)
-      printf 'desktop-shell: unsupported Tailscale backend state: %s\n' "$state" >&2
-      return 1
-      ;;
-  esac
   if [ "$action" = status ]; then
-    jq -nc --arg text "$text" --arg tooltip "$tooltip" --argjson active "$active" --argjson login "$login" \
-      '{text:$text, active:$active, login:$login, tooltip:$tooltip}'
+    tailscale_control_status_json "$state"
     return
   fi
-  if [ "$state" = Starting ] || [ "$state" = Stopping ]; then
-    printf 'desktop-shell: Tailscale is already transitioning: %s\n' "$state" >&2
-    return 1
-  fi
+  case "$state" in
+    Starting | Stopping)
+      printf 'desktop-shell: Tailscale is already transitioning: %s\n' "$state" >&2
+      return 1
+      ;;
+    Running | NeedsLogin | NeedsMachineAuth | NoState | Stopped) ;;
+    *)
+      tailscale_control_status_json "$state"
+      return
+      ;;
+  esac
   if ! command -v "$executable" >/dev/null 2>&1; then
     printf 'desktop-shell: the Tailscale CLI is required to toggle this provider\n' >&2
     return 1
@@ -229,12 +220,29 @@ tailscale_control_command() {
   fi
 }
 
+tailscale_unavailable_snapshot_json() {
+  local peers="$1" state daemon_state control='' code=0
+  # When LocalAPI is unavailable, distinguish a stopped daemon from a failure
+  # without issuing a second LocalAPI request.
+  # shellcheck source=network.sh
+  source "${BASH_SOURCE[0]%/*}/network.sh"
+  if daemon_state="$(network_service_state tailscaled.service)" &&
+    state="$(tailscale_control_state "$daemon_state" false)"; then
+    control="$(tailscale_control_status_json "$state")" || code=$?
+  else
+    code=$?
+  fi
+  jq -nc --argjson control "${control:-null}" --argjson peers "$peers" '{control: $control, peers: $peers}' || return "$?"
+  return "$code"
+}
+
 tailscale_command() {
   local action="${1:-status-json}" id file
   if [ "$#" -gt 0 ]; then shift; fi
   case "$action:$#" in
     status-json:0) tailscale_snapshot_json ;;
     peers-json:0) tailscale_snapshot_json false ;;
+    control-status-json:0) tailscale_snapshot_json false true ;;
     inbox-json:1) tailscale_inbox_json "$1" ;;
     ping:1) tailscale_ping_json "$1" ;;
     file-info:*) [ "$#" -gt 0 ] && tailscale_file_info "$@" ;;

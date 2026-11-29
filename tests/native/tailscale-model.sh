@@ -10,18 +10,22 @@ cat >>"$test_root/backend" <<'SH'
 set -eu
 if [ "$1" = scenario ]; then printf '%s' "$2" >"$TEST_SCENARIO.next"; mv "$TEST_SCENARIO.next" "$TEST_SCENARIO"; exit; fi
 case "$2" in
-  peers-json)
+  control-status-json)
     state="$(cat "$TEST_SCENARIO")"
     case "$state" in
       initial) printf '{"available":true,"connected":true,"state":"Running","inboxAvailable":true,"peers":[{"id":"a","name":"A","online":true,"canSend":true,"addresses":["100.64.0.2"],"connection":"idle"},{"id":"b","name":"B","online":true,"canSend":true,"addresses":["100.64.0.3"],"connection":"idle"}],"files":[]}' ;;
       changed | broken) printf '{"available":true,"connected":true,"state":"Running","peers":[{"id":"a","name":"A","online":false,"canSend":false,"addresses":["100.64.0.2"],"connection":"offline"},{"id":"b","name":"B","online":true,"canSend":false,"addresses":["100.64.0.9"],"connection":"idle"}],"files":[]}' ;;
       removed | short-wait) printf '{"available":true,"connected":true,"state":"Running","peers":[],"files":[]}' ;;
-    esac
+    esac | jq -c '{control: {text:"Tail", active:.connected}, peers:.}'
     ;;
   inbox-json) exec python3 "$TEST_INBOX_FIXTURE" "$3" ;;
   ping)
     sleep 0.5
     if [ "$3" = a ]; then printf '{"state":"reachable","milliseconds":1,"connection":"direct"}'; else printf '{"state":"reachable","milliseconds":22,"connection":"peer-relay"}'; fi
+    ;;
+  peers-json | status)
+    printf '%s\n' "$*" >>"$TEST_UNEXPECTED_STATUS_READS"
+    exit 2
     ;;
 esac
 SH
@@ -29,6 +33,9 @@ chmod +x "$test_root/backend"
 printf initial >"$test_root/scenario"
 export TEST_SCENARIO="$test_root/scenario"
 export DESKTOP_SHELL_BACKEND="$test_root/backend"
+export DESKTOP_SHELL_TEST_NETWORK_CONFIG="$test_root/network.json"
+printf '%s\n' '{"bar":{"networkControls":[{"id":"tailscale","label":"Tail"}]}}' >"$DESKTOP_SHELL_TEST_NETWORK_CONFIG"
+export TEST_UNEXPECTED_STATUS_READS="$test_root/unexpected-status-reads"
 export TEST_INBOX_FIXTURE="$test_root/inbox.py"
 export TEST_INBOX_LOG="$test_root/inbox-log"
 cat >"$TEST_INBOX_FIXTURE" <<'PY'
@@ -60,6 +67,7 @@ while True:
     time.sleep(0.02)
 PY
 QT_QPA_PLATFORM=offscreen timeout --kill-after=1s 22s quickshell --no-color --path "$test_root/shell.qml"
+test ! -e "$TEST_UNEXPECTED_STATUS_READS"
 # No detached waiting process may survive a disabled model; even unexpectedly
 # immediate empty replies must not start an unbounded series of requests.
 python3 - "$TEST_INBOX_LOG" <<'PY'

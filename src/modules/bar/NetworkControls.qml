@@ -33,7 +33,7 @@ Item {
   Theme { id: theme }
   function status(control) {
     const current = controller.status(control);
-    if (control.id !== "tailscale" || !tailscaleModel || !tailscaleModel.fresh) return current;
+    if (control.id !== "tailscale" || controller.sharedTailscaleStatus || !tailscaleModel || !tailscaleModel.fresh) return current;
     return Object.assign({}, current, {active:tailscaleModel.connected,
       login:tailscaleModel.data.state === "NeedsLogin" || tailscaleModel.data.state === "NeedsMachineAuth"});
   }

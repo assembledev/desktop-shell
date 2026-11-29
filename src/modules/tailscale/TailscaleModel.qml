@@ -6,6 +6,7 @@ import "TailscaleStatus.js" as Status
 Scope {
   id: root
   property string backend: Quickshell.env("DESKTOP_SHELL_BACKEND")
+  property var networkController: null
   property bool enabled: false
   property bool detailsActive: false
   property string selectedId: ""
@@ -19,6 +20,7 @@ Scope {
   property int inboxEpoch: 0
   property int inboxRetryDelay: 0
   readonly property bool monitoring: enabled || detailsActive
+  readonly property bool standaloneMonitoring: monitoring && !networkController?.sharedTailscaleStatus
   signal filesReceived(var files)
   readonly property var selected: data.peers.find(peer => peer.id === selectedId) || null
   readonly property string probeKey: selectedId + JSON.stringify(selected ? {addresses:selected.addresses,online:selected.online,expired:selected.expired} : null)
@@ -36,10 +38,21 @@ Scope {
     : probe.state === "timeout" ? "Timed out" : "Unavailable"
 
   function refresh() {
-    if (!enabled && !detailsActive) return;
+    if (!monitoring) return;
+    if (networkController?.sharedTailscaleStatus) {
+      networkController.statusRequested("tailscale");
+      return;
+    }
     if (sample.running) { refreshPending = true; return; }
     refreshPending = false;
     sample.exec(["timeout", "--kill-after=1s", "10s", backend, "tailscale", "peers-json"]);
+  }
+  function updatePeers(next) {
+    now = Date.now();
+    observedAt = now;
+    data = Object.assign({}, next && Array.isArray(next.peers) ? next
+      : {available:false,connected:false,state:"Unavailable",peers:[]},
+      {files:data.files,inboxAvailable:data.inboxAvailable === true});
   }
   function refreshInbox() {
     if (!monitoring || inbox.running) return;
@@ -64,8 +77,16 @@ Scope {
   function snapshot() {
     return Object.assign({}, data, {fresh:fresh,observedAt:observedAt,selectedId:selectedId,probe:hasProbe ? probe : null});
   }
-  onEnabledChanged: if (enabled) refresh()
-  onDetailsActiveChanged: { resetProbe(); if (detailsActive) { refresh(); refreshInbox(); } }
+  onStandaloneMonitoringChanged: {
+    if (standaloneMonitoring) Qt.callLater(function() { if (standaloneMonitoring) refresh(); });
+  }
+  onDetailsActiveChanged: {
+    resetProbe();
+    if (detailsActive) {
+      if (enabled) refresh();
+      refreshInbox();
+    }
+  }
   onMonitoringChanged: {
     inboxEpoch++;
     if (monitoring) refreshInbox();
@@ -79,24 +100,25 @@ Scope {
     } else refreshProbe();
   }
   Timer { interval: 1000; running: root.enabled || root.detailsActive; repeat: true; onTriggered: root.now = Date.now() }
-  Timer { interval: root.detailsActive ? 2000 : 15000; running: root.enabled || root.detailsActive; repeat: true; triggeredOnStart: true; onTriggered: root.refresh() }
+  Timer { interval: root.detailsActive ? 2000 : 15000; running: root.standaloneMonitoring; repeat: true; onTriggered: root.refresh() }
   Timer { interval: 2000; running: root.detailsActive && root.connected && Boolean(root.selected?.online); repeat: true; onTriggered: root.refreshProbe() }
   Timer {
     id: inboxTimer
     interval: root.inboxRetryDelay || (root.data.files.length === 0 || root.detailsActive ? 2000 : 15000)
     onTriggered: root.refreshInbox()
   }
+  Connections {
+    target: root.networkController
+    function onTailscaleSnapshotChanged() { root.updatePeers(root.networkController.tailscaleSnapshot.peers); }
+  }
   Process {
     id: sample
     stdout: StdioCollector { id: sampleOutput }
     onExited: function(code) {
+      if (!root.standaloneMonitoring) return;
       let next = null;
       try { if (code === 0) next = JSON.parse(sampleOutput.text); } catch (error) {}
-      root.now = Date.now();
-      root.observedAt = root.now;
-      root.data = Object.assign(next && Array.isArray(next.peers) ? next
-        : {available:false,connected:false,state:"Unavailable",peers:[]},
-        {files:root.data.files,inboxAvailable:root.data.inboxAvailable === true});
+      root.updatePeers(next);
       if (root.refreshPending) Qt.callLater(root.refresh);
     }
   }

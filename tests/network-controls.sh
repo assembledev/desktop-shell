@@ -97,6 +97,31 @@ for fixture_backend_state in Running NeedsLogin NeedsMachineAuth NoState Stopped
 done
 ! grep -Eq '^(cli|privileged)' "$actions"
 test "$(grep -c '^api status' "$actions")" -eq 6
+
+# One LocalAPI read supplies both consumers. A failed read checks the service
+# manager for the badge without attempting LocalAPI a second time.
+for fixture_backend_state in Running NeedsLogin Starting; do
+  : >"$actions"
+  tailscale_command control-status-json >"$test_root/output"
+  jq -e --arg state "$fixture_backend_state" '.peers.state == $state and .peers.available
+    and (.control.active == ($state == "Running")) and (.control.login == ($state == "NeedsLogin"))' \
+    "$test_root/output" >/dev/null
+  test "$(cat "$actions")" = 'api status'
+done
+fixture_api_status=28
+fixture_service_state=inactive
+: >"$actions"
+tailscale_command control-status-json >"$test_root/output"
+jq -e '(.control.tooltip == "Tailscale is stopped") and (.peers.available | not)' "$test_root/output" >/dev/null
+test "$(grep -xc 'api status' "$actions")" -eq 1
+fixture_service_state=active
+: >"$actions"
+if tailscale_command control-status-json >"$test_root/output" 2>"$test_root/error"; then exit 1; fi
+jq -e '.control == null and (.peers.available | not)' "$test_root/output" >/dev/null
+grep -q 'Tailscale LocalAPI status is unavailable' "$test_root/error"
+test "$(grep -xc 'api status' "$actions")" -eq 1
+fixture_api_status=0
+
 for fixture_backend_state in InUseOtherUser FutureUnsupportedState; do
   if network_control_command tailscale status >"$test_root/output" 2>/dev/null; then exit 1; fi
   if network_control_command tailscale toggle >"$test_root/output" 2>/dev/null; then exit 1; fi

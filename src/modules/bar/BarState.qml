@@ -39,13 +39,14 @@ Scope {
     id: networkState
     backend: root.backend
     configPath: Quickshell.env("DESKTOP_SHELL_NETWORK_CONTROLS")
+    tailscaleDetailsActive: tailscaleState.detailsActive
   }
 
   NetworkModel { id: connectionState }
-  TailscaleModel { id: tailscaleState; enabled: networkState.controls.some(control => control.id === "tailscale") }
-  Connections {
-    target: networkState
-    function onStatusByIdChanged() { tailscaleState.refresh(); }
+  TailscaleModel {
+    id: tailscaleState
+    networkController: networkState
+    enabled: Boolean(networkState.tailscaleControl)
   }
 
   IpcHandler {
