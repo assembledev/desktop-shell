@@ -34,7 +34,9 @@ printf initial >"$test_root/scenario"
 export TEST_SCENARIO="$test_root/scenario"
 export DESKTOP_SHELL_BACKEND="$test_root/backend"
 export DESKTOP_SHELL_TEST_NETWORK_CONFIG="$test_root/network.json"
-printf '%s\n' '{"bar":{"networkControls":[{"id":"tailscale","label":"Tail"}]}}' >"$DESKTOP_SHELL_TEST_NETWORK_CONFIG"
+# Match the generated Home Manager provider, including empty command arrays.
+jq -n '{bar:{networkControls:[{id:"tailscale",label:"Tail",unit:null,statusCommand:[],toggleCommand:[],
+  selectCommand:[],startCommand:[],stopCommand:[],retryCommand:[]}]}}' >"$DESKTOP_SHELL_TEST_NETWORK_CONFIG"
 export TEST_UNEXPECTED_STATUS_READS="$test_root/unexpected-status-reads"
 export TEST_INBOX_FIXTURE="$test_root/inbox.py"
 export TEST_INBOX_LOG="$test_root/inbox-log"

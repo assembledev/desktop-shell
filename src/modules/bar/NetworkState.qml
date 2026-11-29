@@ -12,14 +12,18 @@ Item {
   property var statusById: ({})
   property var tailscaleSnapshot: ({})
   readonly property var tailscaleControl: controls.find(control => control.id === "tailscale")
-  readonly property bool sharedTailscaleStatus: isBuiltinTailscale(tailscaleControl)
+  readonly property bool sharedTailscaleStatus: isBuiltinTailscale("tailscale")
   signal pollRequested()
   signal statusRequested(string controlId)
   signal toggleRequested(string controlId)
   signal selectionRequested(string controlId, string profileId)
 
-  function isBuiltinTailscale(control) {
-    return control?.id === "tailscale" && control.unit == null && [
+  function isBuiltinTailscale(controlId) {
+    if (controlId !== "tailscale")
+      return false;
+    // Repeater delegates can expose nested arrays as QML sequences.
+    const control = controls.find(item => item.id === controlId);
+    return control != null && control.unit == null && [
       control.statusCommand, control.toggleCommand, control.selectCommand,
       control.startCommand, control.stopCommand, control.retryCommand
     ].every(command => command == null || (Array.isArray(command) && command.length === 0));
@@ -174,7 +178,7 @@ Item {
       delegate: Item {
         id: poller
         required property var modelData
-        readonly property bool sharedTailscale: network.isBuiltinTailscale(modelData)
+        readonly property bool sharedTailscale: network.isBuiltinTailscale(modelData?.id)
         property bool refreshPending: false
         property bool reconcilingAction: false
         property int transitionEpoch: 0
