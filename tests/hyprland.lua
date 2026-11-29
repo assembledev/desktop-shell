@@ -150,11 +150,16 @@ test("loader exposes API and registers shell rules and handlers", function()
     "bar", "batteryAnalysis", "calendar", "trayMenu", "trayShelf", "powerMenu", "launcher", "controlCenter",
     "network", "network-profiles", "tailscale", "controlCenterOsd", "notificationPopups", "nowPlaying", "clipboardHistory", "cheatsheet", "windowSwitcher",
   }
+  local qmlAnimated = {
+    calendar = true, cheatsheet = true, launcher = true, clipboardHistory = true,
+    controlCenter = true, windowSwitcher = true,
+  }
   equal(#s.rules, #expected)
   for index, namespace in ipairs(expected) do
     equal(s.rules[index].match.namespace, "quickshell:" .. namespace)
     equal(s.rules[index].blur, true)
     equal(s.rules[index].ignore_alpha, 0.5)
+    equal(s.rules[index].no_anim, qmlAnimated[namespace], namespace .. " animation ownership")
   end
   for _, event in ipairs({ "window.pin", "window.close", "window.move_to_workspace", "monitor.layout_changed", "monitor.removed", "config.reloaded" }) do
     equal(#s.handlers[event], 1, event .. " registration")

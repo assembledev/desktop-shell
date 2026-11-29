@@ -35,11 +35,22 @@ local blurLayers = {
   "quickshell:windowSwitcher",
 }
 
+-- These panels animate their entrance and exit in QML.
+local qmlAnimatedLayers = {
+  ["quickshell:calendar"] = true,
+  ["quickshell:cheatsheet"] = true,
+  ["quickshell:launcher"] = true,
+  ["quickshell:clipboardHistory"] = true,
+  ["quickshell:controlCenter"] = true,
+  ["quickshell:windowSwitcher"] = true,
+}
+
 for _, namespace in ipairs(blurLayers) do
   hl.layer_rule({
     match = { namespace = namespace },
     blur = true,
     ignore_alpha = 0.5,
+    no_anim = qmlAnimatedLayers[namespace],
   })
 end
 
