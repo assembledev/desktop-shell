@@ -80,6 +80,7 @@ let
         gawk
         gnugrep
         gnused
+        inotify-tools
         iproute2
         iputils
         iw

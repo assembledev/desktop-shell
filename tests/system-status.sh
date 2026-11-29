@@ -48,3 +48,31 @@ system_status_json "$test_root/current" "$test_root/profiles" |
   jq -e '.available and .state == "switch" and .registrationTime == null' >/dev/null
 system_status_json "$test_root/missing" "$test_root/profiles" |
   jq -e '.available == false' >/dev/null
+
+mkdir "$test_root/run"
+ln -s "$test_root/old" "$test_root/run/current-system"
+coproc SYSTEM_WATCH { system_status_watch "$test_root/run" "$test_root/profiles" 2>&1; }
+watch_pid="$SYSTEM_WATCH_PID"
+trap 'kill "$watch_pid" 2>/dev/null || true; wait "$watch_pid" 2>/dev/null || true; rm -rf -- "$test_root"' EXIT
+
+read_watch_event() {
+  local event
+  IFS= read -r -t 2 -u "${SYSTEM_WATCH[0]}" event
+  test "$event" = "$1"
+}
+
+read_watch_event 'Setting up watches.'
+read_watch_event 'Watches established.'
+touch "$test_root/run/unrelated"
+# Both paths already exist and their replacement targets can have equal mtimes.
+ln -s "$test_root/new" "$test_root/run/current-system.next"
+mv -Tf "$test_root/run/current-system.next" "$test_root/run/current-system"
+read_watch_event MOVED_TO
+ln -s system-1-link "$test_root/profiles/system.next"
+mv -Tf "$test_root/profiles/system.next" "$test_root/profiles/system"
+read_watch_event MOVED_TO
+ln -s "$test_root/test" "$test_root/profiles/system-3-link"
+read_watch_event CREATE
+rm "$test_root/run/current-system" "$test_root/profiles/system-3-link"
+read_watch_event DELETE
+read_watch_event DELETE

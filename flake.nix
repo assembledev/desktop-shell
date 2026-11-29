@@ -398,6 +398,7 @@
                   coreutils
                   findutils
                   gawk
+                  inotify-tools
                   jq
                   util-linux
                 ];

@@ -1427,16 +1427,17 @@ Scope {
   }
 
   function refreshAll() {
-    refreshSystemInfo();
     refreshBluetoothForPage();
     refreshBrightnessCapabilities();
   }
 
   function refreshSystemInfo() {
-    if (systemStatusProc.running)
+    if (systemStatusProc.running) {
+      systemStatusProc.refreshPending = true;
       return;
-    systemStatusProc.output = "";
-    systemStatusProc.running = true;
+    }
+    systemStatusProc.refreshPending = false;
+    systemStatusProc.exec(root.boundedBackendCommand(["system", "status-json"]));
   }
 
   function refreshBluetooth(includeDevices) {
@@ -2356,20 +2357,31 @@ Scope {
 
   Process {
     id: systemStatusProc
-    property string output: ""
-    command: root.boundedBackendCommand(["system", "status-json"])
-    running: true
-    stdout: StdioCollector {
-      onStreamFinished: systemStatusProc.output = text
+    property bool refreshPending: false
+    stdout: StdioCollector { id: systemStatusOutput }
+    onExited: exitCode => {
+      if (refreshPending)
+        Qt.callLater(root.refreshSystemInfo);
+      else
+        root.systemInfo = exitCode === 0 ? root.parseJson(systemStatusOutput.text, null) : null;
     }
-    onExited: exitCode => root.systemInfo = exitCode === 0 ? root.parseJson(output, null) : null
   }
 
-  Timer {
-    interval: 5000
-    running: root.open && root.page === "main"
-    repeat: true
-    onTriggered: root.refreshSystemInfo()
+  Process {
+    command: [root.backend, "system", "watch"]
+    running: root.backend.length > 0
+    stdout: SplitParser { onRead: Qt.callLater(root.refreshSystemInfo) }
+    stderr: SplitParser {
+      onRead: line => {
+        // Take the first snapshot after registration so an update cannot fall
+        // between reading the state and subscribing to changes.
+        if (line === "Watches established.")
+          Qt.callLater(root.refreshSystemInfo);
+        else if (line !== "Setting up watches.")
+          console.warn("system status watch: " + line);
+      }
+    }
+    onExited: Qt.callLater(root.refreshSystemInfo)
   }
 
   FileView {

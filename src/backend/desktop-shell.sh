@@ -180,11 +180,19 @@ if [ "${1:-}" = wait-ready ]; then
 fi
 
 # System metadata needs neither shell configuration nor device backends.
-if [ "${1:-}" = system ] && [ "${2:-}" = status-json ] && [ "$#" -eq 2 ]; then
+if [ "${1:-}" = system ] && [ "$#" -eq 2 ]; then
   # shellcheck source=lib/system-status.sh
   source "${BASH_SOURCE[0]%/*}/lib/system-status.sh"
-  system_status_json
-  exit
+  case "$2" in
+    status-json)
+      system_status_json
+      exit
+      ;;
+    watch)
+      system_status_watch
+      exit
+      ;;
+  esac
 fi
 
 # Brightness changes are latency-sensitive continuous controls. The brightness
