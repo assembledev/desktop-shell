@@ -23,33 +23,34 @@ TestCase {
   ControlCenter.NotificationPopupStack {
     id: stack
     width: 386
+    toasts: repeater
     Repeater {
       id: repeater
       model: rows
-      delegate: Rectangle {
-        required property int popupId
-        property bool closing: false
+      delegate: ControlCenter.NotificationPopupStack.Card {
+        stack: suite.popupStack
         property bool hasDefaultAction: true
-        function activateDefault() {
+        onActivateDefault: {
           if (!hasDefaultAction)
             return;
           closing = true;
           suite.activated = suite.activated.concat([popupId]);
         }
-        width: stack.width
         height: 86
-        implicitHeight: 86
-        color: "#23283b"
       }
     }
   }
 
-  function add(id) {
-    source.insert(0, {popupId: id, outputName: "one"});
+  readonly property alias popupStack: stack
+
+  function add(id, group = "app-" + id, output = "one") {
+    source.insert(0, {popupId: id, outputName: output, groupKey: group});
   }
 
   function init() {
+    mouseMove(suite, 395, 495);
     source.clear();
+    stack.hoveredGroup = "";
     activated = [];
     wait(0);
   }
@@ -58,10 +59,10 @@ TestCase {
     add(1);
     add(2);
     add(3);
-    stack.activateOldest(repeater);
-    stack.activateOldest(repeater);
-    stack.activateOldest(repeater);
-    stack.activateOldest(repeater);
+    stack.activateOldest();
+    stack.activateOldest();
+    stack.activateOldest();
+    stack.activateOldest();
     compare(activated, [1, 2, 3]);
   }
 
@@ -70,11 +71,12 @@ TestCase {
     add(2);
     add(3);
     repeater.itemAt(2).closing = true; // Expiring or dismissed, still animating.
-    source.insert(0, {popupId: 4, outputName: "two"});
-    stack.activateOldest(repeater);
+    add(4, "app-3", "two");
+    compare(repeater.itemAt(0).count, 1);
+    stack.activateOldest();
     compare(activated, [2]);
     source.clear(); // History entries are not in the popup model.
-    stack.activateOldest(repeater);
+    stack.activateOldest();
     compare(activated, [2]);
   }
 
@@ -82,7 +84,7 @@ TestCase {
     add(1);
     add(2);
     repeater.itemAt(1).hasDefaultAction = false;
-    stack.activateOldest(repeater);
+    stack.activateOldest();
     compare(activated, []);
   }
 
@@ -151,5 +153,48 @@ TestCase {
     verify(survivor.y > before && survivor.y < 192);
     source.remove(0);
     tryCompare(survivor, "y", 96);
+  }
+
+  function test_hoverExpandsOnlyItsGroupAndKeepsCards() {
+    add(1, "chat");
+    add(2, "mail");
+    add(3, "chat");
+    const newest = repeater.itemAt(0);
+    const other = repeater.itemAt(1);
+    const folded = repeater.itemAt(2);
+    tryCompare(stack, "height", 182);
+    compare(newest.count, 2);
+    verify(!folded.visible);
+
+    mouseMove(stack, 32, 35);
+    tryCompare(stack, "hoveredGroup", "chat");
+    verify(newest.expanded && folded.expanded);
+    verify(!other.expanded);
+    tryCompare(folded, "y", 92);
+    tryCompare(other, "y", 188);
+    mouseMove(stack, 32, 89);
+    wait(120);
+    verify(folded.visible, "crossing a gap within the group must keep it open");
+    mouseMove(stack, 32, 120);
+    compare(stack.hoveredGroup, "chat");
+
+    mouseMove(suite, 395, 495);
+    tryCompare(stack, "hoveredGroup", "");
+    verify(!folded.expanded && !folded.visible);
+    compare(repeater.itemAt(2), folded);
+    tryCompare(other, "y", 96);
+  }
+
+  function test_activationUsesVisibleCards() {
+    add(1, "chat");
+    add(2, "mail");
+    add(3, "chat");
+    stack.activateOldest();
+    compare(activated, [2]);
+
+    mouseMove(stack, 32, 35);
+    tryCompare(stack, "hoveredGroup", "chat");
+    stack.activateOldest();
+    compare(activated, [2, 1]);
   }
 }

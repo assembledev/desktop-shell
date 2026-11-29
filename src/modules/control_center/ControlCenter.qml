@@ -155,6 +155,7 @@ Scope {
   readonly property int clearUndoTimeout: 6000
   readonly property int notificationPopupDefaultWidth: 386
   readonly property int notificationPopupMaxWidth: 560
+  readonly property int notificationActionMinWidth: 112
   readonly property int notificationActionSpacing: 6
 
   property var sink: Pipewire.defaultAudioSink
@@ -347,6 +348,10 @@ Scope {
     return Qt.formatDateTime(new Date(Number(timestamp)), "MMM d");
   }
 
+  function notificationGroupKey(notification, priority = notificationIsCritical(notification) || notificationPopupPersistent(notification)) {
+    return (priority ? "priority:" : "recent:") + notificationAppName(notification).toLowerCase();
+  }
+
   function notificationGroups(priority) {
     const groupsByKey = {};
     const groups = [];
@@ -360,7 +365,7 @@ Scope {
         continue;
 
       const appName = notificationAppName(notification);
-      const key = (priority ? "priority:" : "recent:") + appName.toLowerCase();
+      const key = notificationGroupKey(notification, priority);
       let group = groupsByKey[key];
       if (!group) {
         group = {
@@ -487,15 +492,6 @@ Scope {
     return String(action?.text || "").trim();
   }
 
-  function actionEntries(actions, notification) {
-    return (actions || []).map(function (action) {
-      return {
-        action: action,
-        notification: notification
-      };
-    });
-  }
-
   function iconSource(icon) {
     const value = String(icon || "").trim();
     if (value.length === 0)
@@ -532,15 +528,13 @@ Scope {
   }
 
   function notificationActionsWidth(actions, notification) {
-    const current = actions || [];
     let width = 0;
-    for (let i = 0; i < current.length; i++) {
-      if (i > 0)
-        width += notificationActionSpacing;
-      const iconWidth = notificationActionIconSource(notification, current[i]).length > 0 ? 22 : 0;
-      width += Math.max(72, notificationActionFont.advanceWidth(actionLabel(current[i])) + 22 + iconWidth);
+    for (const action of actions) {
+      const iconWidth = notificationActionIconSource(notification, action).length > 0 ? 23 : 0;
+      const labelWidth = Math.ceil(notificationActionFont.advanceWidth(actionLabel(action)));
+      width += Math.max(notificationActionMinWidth, labelWidth + 20 + iconWidth) + notificationActionSpacing;
     }
-    return width;
+    return Math.max(0, width - notificationActionSpacing);
   }
 
   function notificationPopupWidth(outputName) {
@@ -1908,7 +1902,6 @@ Scope {
     id: notificationActionFont
     font.family: theme.uiFontFamily
     font.pixelSize: 12
-    font.bold: true
   }
 
   Timer {
@@ -2760,13 +2753,13 @@ Scope {
       exclusiveZone: 0
       WlrLayershell.namespace: "quickshell:notificationPopups"
       WlrLayershell.layer: WlrLayer.Overlay
-      WlrLayershell.keyboardFocus: popupKeyboardHover.hovered ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
+      WlrLayershell.keyboardFocus: popupColumn.hovered ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
 
       Connections {
         target: root
         function onNotificationPopupActivateRequested(outputName) {
           if (popupWindow.visible && String(popupWindow.modelData.name) === outputName)
-            popupColumn.activateOldest(popupRepeater);
+            popupColumn.activateOldest();
         }
       }
 
@@ -2785,6 +2778,7 @@ Scope {
 
       NotificationPopupStack {
         id: popupColumn
+        toasts: popupRepeater
         width: Math.min(root.notificationPopupWidth(String(popupWindow.modelData.name)), Math.max(1, Number(popupWindow.modelData?.width || 0) - 28))
         anchors.top: parent.top
         anchors.right: parent.right
@@ -2797,20 +2791,37 @@ Scope {
           // qmllint enable Quick.layout-positioning
         }
 
-        HoverHandler {
-          id: popupKeyboardHover
-        }
-
         Repeater {
           id: popupRepeater
           model: popupRows
-          delegate: NotificationToast {
-            required property int popupId
-            width: popupColumn.width
-            height: implicitHeight
-            item: root.popupData(popupId)
-            onDismiss: root.dismissNotification(popupId)
-            onHide: root.hidePopup(popupId)
+          delegate: NotificationPopupStack.Card {
+            id: popupCard
+            stack: popupColumn
+            groupKey: root.notificationGroupKey(popupToast.notification)
+            closing: popupToast.closing
+            height: popupToast.height + popupLayers.implicitHeight
+            onActivateDefault: popupToast.activateDefault()
+
+            NotificationStackLayers {
+              id: popupLayers
+              anchors.top: popupToast.bottom
+              width: parent.width
+              count: popupCard.front && !popupCard.expanded ? popupCard.count : 1
+              cornerRadius: popupToast.radius
+              colors: theme
+              opacity: popupToast.opacity
+            }
+
+            NotificationToast {
+              id: popupToast
+              width: parent.width
+              height: implicitHeight
+              item: root.popupData(popupCard.popupId)
+              groupSize: popupCard.front ? popupCard.count : 1
+              paused: popupCard.expanded
+              onDismiss: root.dismissNotification(popupCard.popupId)
+              onHide: root.hidePopup(popupCard.popupId)
+            }
           }
         }
       }
@@ -2945,17 +2956,33 @@ Scope {
           anchors.fill: parent
           anchors.rightMargin: 6
           clip: true
-          spacing: 10
           cacheBuffer: 0
           boundsBehavior: Flickable.StopAtBounds
           model: History.entries(root.notificationGroups(true).concat(root.notificationGroups(false)), root.expandedNotificationGroups)
-          delegate: NotificationItem {
+          delegate: Item {
+            id: historyRow
             required property var modelData
             width: historyList.width
-            item: modelData.item
-            group: modelData.group
-            firstInGroup: modelData.first
-            onDismiss: root.dismissNotification(item.id)
+            height: historyCard.implicitHeight + historyLayers.implicitHeight + (modelData.last ? 10 : -1)
+
+            NotificationStackLayers {
+              id: historyLayers
+              anchors.top: historyCard.bottom
+              width: parent.width
+              count: historyRow.modelData.first && historyRow.modelData.last ? historyRow.modelData.group.items.length : 1
+              colors: theme
+            }
+
+            NotificationItem {
+              id: historyCard
+              width: parent.width
+              height: implicitHeight
+              item: historyRow.modelData.item
+              group: historyRow.modelData.group
+              firstInGroup: historyRow.modelData.first
+              lastInGroup: historyRow.modelData.last
+              onDismiss: root.dismissNotification(item.id)
+            }
           }
           ScrollBar.vertical: ThemedScrollBar {
             visible: historyList.count > 0 && historyList.contentHeight > historyList.height
@@ -4471,11 +4498,93 @@ Scope {
     }
   }
 
+  component NotificationGroupBadge: Rectangle {
+    id: badge
+    property int count: 0
+    property string chevron: ""
+    property bool highlighted: false
+    property bool focused: false
+    readonly property color accent: highlighted ? theme.special : theme.info
+
+    implicitWidth: badgeContents.implicitWidth + 14
+    implicitHeight: 24
+    radius: theme.controlRadius
+    color: Qt.alpha(accent, highlighted ? 0.18 : 0.10)
+    border.color: focused ? theme.accent : Qt.alpha(accent, 0.26)
+    border.width: focused ? 2 : 1
+
+    Row {
+      id: badgeContents
+      anchors.centerIn: parent
+      spacing: 5
+
+      ShellSymbol {
+        anchors.verticalCenter: parent.verticalCenter
+        symbol: "stack"
+        size: 13
+        tint: badge.accent
+      }
+      Text {
+        anchors.verticalCenter: parent.verticalCenter
+        text: badge.count
+        font.family: theme.uiFontFamily
+        font.pixelSize: 11
+        font.bold: true
+        color: theme.textPrimary
+      }
+      ShellSymbol {
+        anchors.verticalCenter: parent.verticalCenter
+        visible: badge.chevron.length > 0
+        symbol: badge.chevron
+        size: 12
+        tint: badge.accent
+      }
+    }
+  }
+
+  component NotificationActions: Flow {
+    id: actionsFlow
+    required property var actions
+    required property var notification
+
+    Layout.fillWidth: true
+    visible: actions.length > 0
+    spacing: root.notificationActionSpacing
+
+    Repeater {
+      model: actionsFlow.actions
+      delegate: ActionButton {
+        id: notificationAction
+        required property var modelData
+        flatAction: true
+        implicitWidth: Math.min(actionsFlow.width, Math.max(root.notificationActionMinWidth, naturalWidth))
+        implicitHeight: 40
+        label: root.actionLabel(modelData)
+        imageSource: root.notificationActionIconSource(actionsFlow.notification, modelData)
+        tooltip: width < naturalWidth ? label : ""
+        onClicked: root.invokeNotificationAction(modelData)
+
+        background: Rectangle {
+          color: notificationAction.visualFocus ? theme.selectedBg
+            : notificationAction.down ? theme.bgHover
+            : notificationAction.hovered ? theme.surfaceHover : "transparent"
+
+          Behavior on color {
+            MotionColorAnimation { role: MotionNumberAnimation.Feedback }
+          }
+        }
+      }
+    }
+  }
+
   component NotificationItem: Rectangle {
     id: notifRow
     property var item
     property var group: ({})
     property bool firstInGroup: true
+    property bool lastInGroup: true
+    readonly property bool expanded: root.notificationGroupExpanded(group?.key || "")
+    readonly property string title: String(notification?.summary || "Notification")
     readonly property var notification: root.itemNotification(item)
     readonly property var actions: root.visibleNotificationActions(notification)
     readonly property string bodyText: root.sanitizeNotificationBody(notification?.body || "")
@@ -4497,10 +4606,13 @@ Scope {
         root.invokeDefaultNotificationAction(notification);
     }
     signal dismiss
-    Layout.fillWidth: true
-    implicitHeight: Math.max(100, notifColumn.implicitHeight + 24)
+    implicitHeight: notifColumn.implicitHeight + (firstInGroup ? 22 : 16)
     radius: theme.groupRadius
-    color: theme.surfaceRaised
+    topLeftRadius: firstInGroup ? radius : 0
+    topRightRadius: topLeftRadius
+    bottomLeftRadius: lastInGroup ? radius : 0
+    bottomRightRadius: bottomLeftRadius
+    color: firstInGroup ? theme.surfaceRaised : theme.surfaceSoft
     border.color: activeFocus ? theme.accent : theme.borderMuted
     border.width: activeFocus ? 2 : 1
 
@@ -4518,41 +4630,64 @@ Scope {
       anchors.right: parent.right
       anchors.top: parent.top
       anchors.margins: 12
-      spacing: 7
+      anchors.topMargin: notifRow.firstInGroup ? 10 : 7
+      spacing: notifRow.firstInGroup ? 6 : 3
       RowLayout {
         Layout.fillWidth: true
         spacing: 8
         NotificationVisual {
+          visible: notifRow.firstInGroup
           notification: notifRow.notification
-          visualSize: 20
-          Layout.preferredWidth: 20
-          Layout.preferredHeight: 20
+          visualSize: 24
         }
         Text {
           Layout.fillWidth: true
-          text: root.notificationAppName(notifRow.notification)
-          color: theme.textPrimary
+          Layout.minimumWidth: 0
+          text: notifRow.firstInGroup ? root.notificationAppName(notifRow.notification) : notifRow.title
+          textFormat: Text.PlainText
+          color: notifRow.firstInGroup ? theme.textMuted : theme.textPrimary
           font.family: theme.uiFontFamily
-          font.pixelSize: 10
+          font.pixelSize: notifRow.firstInGroup ? 11 : 13
           font.bold: true
+          wrapMode: notifRow.firstInGroup ? Text.NoWrap : Text.WrapAtWordBoundaryOrAnywhere
           elide: Text.ElideRight
         }
         Text {
           text: root.relativeNotificationTime(notifRow.item?.time || 0)
           color: theme.textMuted
           font.family: theme.uiFontFamily
-          font.pixelSize: 9
+          font.pixelSize: 10
+        }
+        ShellButtonBase {
+          id: groupButton
+          visible: notifRow.firstInGroup && (notifRow.group?.items?.length || 0) > 1
+          padding: 0
+          focusPolicy: Qt.StrongFocus
+          hoverEnabled: true
+          Accessible.name: (notifRow.expanded ? "Collapse " : "Expand ") + (notifRow.group?.items?.length || 0) + " notifications from " + root.notificationAppName(notifRow.notification)
+          background: null
+          contentItem: NotificationGroupBadge {
+            count: notifRow.group?.items?.length || 0
+            chevron: notifRow.expanded ? "up" : "down"
+            highlighted: notifRow.expanded || groupButton.hovered || groupButton.visualFocus
+            focused: groupButton.visualFocus
+          }
+          HoverHandler { cursorShape: Qt.PointingHandCursor }
+          onClicked: root.toggleNotificationGroup(notifRow.group.key)
         }
         IconButton {
           glyph: "close"
           tooltip: "Dismiss notification"
           flatAction: true
+          implicitWidth: notifRow.firstInGroup ? 30 : 26
+          implicitHeight: implicitWidth
           onClicked: notifRow.dismiss()
         }
       }
       Text {
         Layout.fillWidth: true
-        text: notifRow.notification?.summary || "Notification"
+        visible: notifRow.firstInGroup
+        text: notifRow.title
         textFormat: Text.PlainText
         color: theme.textPrimary
         font.family: theme.uiFontFamily
@@ -4580,28 +4715,9 @@ Scope {
       NotificationInlineReply {
         notification: notifRow.notification
       }
-      Flow {
-        Layout.fillWidth: true
-        Layout.preferredHeight: implicitHeight
-        visible: notifRow.actions.length > 0
-        spacing: 6
-        Repeater {
-          model: root.actionEntries(notifRow.actions, notifRow.notification)
-          delegate: ActionButton {
-            required property var modelData
-            maximumWidth: notifRow.width - 24
-            flatAction: true
-            label: root.actionLabel(modelData.action)
-            imageSource: root.notificationActionIconSource(modelData.notification, modelData.action)
-            onClicked: root.invokeNotificationAction(modelData.action)
-          }
-        }
-      }
-      ActionButton {
-        visible: notifRow.firstInGroup && (notifRow.group?.items?.length || 0) > 1
-        label: root.notificationGroupExpanded(notifRow.group.key) ? "Show less" : "Show " + (notifRow.group.items.length - 1) + " older"
-        flatAction: true
-        onClicked: root.toggleNotificationGroup(notifRow.group.key)
+      NotificationActions {
+        actions: notifRow.actions
+        notification: notifRow.notification
       }
     }
   }
@@ -4609,6 +4725,8 @@ Scope {
   component NotificationToast: Rectangle {
     id: toast
     property var item
+    property int groupSize: 1
+    property bool paused: false
     readonly property var notification: root.itemNotification(item)
     readonly property var actions: root.visibleNotificationActions(notification)
     readonly property string bodyText: root.sanitizeNotificationBody(notification?.body || "")
@@ -4616,12 +4734,11 @@ Scope {
     readonly property var progressData: root.notificationProgress(notification)
     readonly property bool persistent: root.notificationPopupPersistent(notification)
     readonly property bool hasDefaultAction: root.defaultNotificationAction(notification) !== null
-    readonly property int actionBottomGap: actions.length > 0 ? 8 : 0
     property bool closing: false
     property bool dismissOnClose: false
     signal dismiss
     signal hide
-    implicitHeight: Math.max(86, toastColumn.implicitHeight + 22 + actionBottomGap)
+    implicitHeight: Math.max(86, toastColumn.implicitHeight + toastColumn.anchors.margins + toastColumn.anchors.bottomMargin)
     radius: 12
     color: theme.surface
     border.color: theme.borderSubtle
@@ -4649,8 +4766,23 @@ Scope {
       hideAnim.start();
     }
 
+    function syncLifetimePause() {
+      if (closing)
+        return;
+      if (paused) {
+        lifetime.pause();
+      } else if (lifetime.hovered) {
+        lifetime.resume();
+        if (item?.id !== undefined)
+          root.patchPopup(item.id, {pausedMs: lifetime.pausedMs});
+      }
+    }
+
+    onPausedChanged: syncLifetimePause()
+
     Component.onCompleted: {
       lifetime.start(Number(item?.popupTime || Date.now()), Number(item?.pausedMs || 0));
+      syncLifetimePause();
       showAnim.start();
     }
 
@@ -4758,7 +4890,7 @@ Scope {
       id: toastColumn
       anchors.fill: parent
       anchors.margins: 13
-      anchors.bottomMargin: 16 + toast.actionBottomGap
+      anchors.bottomMargin: 16
       spacing: 8
 
       RowLayout {
@@ -4795,8 +4927,16 @@ Scope {
             elide: Text.ElideRight
           }
         }
+        NotificationGroupBadge {
+          visible: toast.groupSize > 1
+          count: toast.groupSize
+          highlighted: toast.paused
+          Layout.preferredWidth: implicitWidth
+          Layout.preferredHeight: implicitHeight
+        }
         IconButton {
-          glyph: ""
+          glyph: "close"
+          tooltip: "Dismiss notification"
           onClicked: toast.close(true)
         }
       }
@@ -4826,22 +4966,9 @@ Scope {
         notification: toast.notification
       }
 
-      Flow {
-        id: actionFlow
-        Layout.fillWidth: true
-        Layout.preferredHeight: childrenRect.height
-        visible: toast.actions.length > 0
-        spacing: root.notificationActionSpacing
-        Repeater {
-          model: root.actionEntries(toast.actions, toast.notification)
-          delegate: ActionButton {
-            required property var modelData
-            label: root.actionLabel(modelData.action)
-            imageSource: root.notificationActionIconSource(modelData.notification, modelData.action)
-            maximumWidth: actionFlow.width
-            onClicked: root.invokeNotificationAction(modelData.action)
-          }
-        }
+      NotificationActions {
+        actions: toast.actions
+        notification: toast.notification
       }
     }
 
@@ -4864,20 +4991,6 @@ Scope {
       }
     }
 
-    MouseArea {
-      anchors.fill: parent
-      hoverEnabled: true
-      acceptedButtons: Qt.NoButton
-      onEntered: lifetime.pause()
-      onExited: {
-        const popupId = toast.item?.id;
-        lifetime.resume();
-        if (popupId !== undefined)
-          root.patchPopup(popupId, {
-            pausedMs: lifetime.pausedMs
-          });
-      }
-    }
   }
 
   component BluetoothDeviceRow: Rectangle {

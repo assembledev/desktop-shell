@@ -6,7 +6,7 @@ function entries(groups, expanded) {
   for (const group of groups) {
     const items = expanded[group.key] ? group.items : group.items.slice(0, 1);
     for (let i = 0; i < items.length; i++)
-      rows.push({item: items[i], group: group, first: i === 0});
+      rows.push({item: items[i], group: group, first: i === 0, last: i === items.length - 1});
   }
   return rows;
 }

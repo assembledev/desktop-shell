@@ -67,8 +67,10 @@ address to copy it. Opening this panel also queries `ip.me` for the public IP
 address through your current connection. See [network commands](commands.md#network)
 for refresh intervals and data sources.
 
-Notification popups show compact previews. Open history to read the complete
-message; long messages scroll within the history pane.
+Notification popups from the same app and priority group stack on each display.
+Hover a stack to see its other cards and pause their countdowns. The countdowns
+resume when you move away. In Control Center, select the count badge to expand
+or collapse a group. History shows the complete messages and scrolls as needed.
 
 **Do Not Disturb** silences notification popups and sounds while retaining
 history. **Focus** hides the bar. These settings survive shell restarts. To

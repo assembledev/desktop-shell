@@ -464,6 +464,7 @@ TestCase {
     const collapsed = History.entries(groups, {});
     compare(collapsed.length, 2);
     compare(collapsed[0].item.id, 0);
+    verify(collapsed[0].first && collapsed[0].last);
     compare(collapsed[1].group.key, "recent:mail");
     const expanded = History.entries(groups, {
       "priority:chat": true,
@@ -473,7 +474,9 @@ TestCase {
     compare(expanded[999].item.id, 999);
     compare(expanded[1001].item.id, 1002);
     verify(expanded[1000].first);
+    verify(!expanded[1000].last);
     verify(!expanded[1001].first);
+    verify(expanded[1001].last);
     compare(one.length, 1000);
   }
 }
