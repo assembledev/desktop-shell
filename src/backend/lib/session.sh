@@ -25,10 +25,6 @@ keyboard_set_layout() {
   hyprctl switchxkblayout -- "$keyboard" "$index" >/dev/null 2>&1 || true
 }
 
-calendar_popup() {
-  quickshell ipc --path "${DESKTOP_SHELL_QML}"/shell.qml call calendar toggle >/dev/null 2>&1
-}
-
 session_capabilities() {
   local answer
   answer="$(busctl --system --timeout=2s call org.freedesktop.login1 \

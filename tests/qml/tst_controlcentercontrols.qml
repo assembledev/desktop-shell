@@ -154,7 +154,6 @@ TestCase {
     property bool wifiEnabled: true
     property bool wifiToggleAvailable: true
     property bool bluetoothEnabled: true
-    property bool bluetoothStatusReady: true
     property bool bluetoothAvailable: true
     property bool bluetoothBusy: false
     property bool focusMode: false

@@ -166,8 +166,9 @@ programs.desktop-shell.wallpaper = {
 ```
 
 The current selection is stored below
-`$XDG_STATE_HOME/desktop-shell/wallpaper/`. `hyprpaper` must be running; the
-module does not take ownership of its monitor policy.
+`$XDG_STATE_HOME/desktop-shell/wallpaper/`. Desktop Shell draws the wallpaper
+on each connected output. Disable other wallpaper daemons for the session to
+give the shell ownership of the background.
 
 ## Multiple displays
 

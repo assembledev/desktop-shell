@@ -28,41 +28,39 @@ read_current_wallpaper() {
   fi
 }
 
-preview_wallpaper() {
-  local path="$1" tries=25 snapshot monitors monitor
-  ensure_hypr_env || return
-  if [ ! -f "$path" ] || [ ! -r "$path" ]; then
+wallpaper_path() {
+  if [ ! -f "$1" ] || [ ! -r "$1" ]; then
     printf 'desktop-shell: Wallpaper image is not readable\n' >&2
     return 1
   fi
+  case "$1" in
+    /*) printf '%s\n' "$1" ;;
+    *) realpath -- "$1" ;;
+  esac
+}
 
-  while ! timeout --kill-after=1s 1s hyprctl hyprpaper listactive >/dev/null 2>&1; do
-    if [ "$tries" -eq 0 ]; then
-      printf 'desktop-shell: hyprpaper is not responding\n' >&2
-      return 1
-    fi
-    tries=$((tries - 1))
-    sleep 0.2
-  done
+preview_wallpaper() {
+  local path
+  path="$(wallpaper_path "$1")" || return
+  desktop_shell_ipc_call wallpaper preview "$path"
+}
 
-  if ! snapshot="$(timeout --kill-after=1s 8s hyprctl monitors -j 2>/dev/null)" ||
-    ! monitors="$(jq -er '[.[].name | select(type == "string" and length > 0)] | if length == 0 then empty else .[] end' <<<"$snapshot")"; then
-    printf 'desktop-shell: Could not read connected displays\n' >&2
-    return 1
-  fi
-  while IFS= read -r monitor; do
-    if ! timeout --kill-after=1s 8s hyprctl hyprpaper wallpaper "$monitor,$path,cover" >/dev/null; then
-      printf 'desktop-shell: Could not apply wallpaper to %s\n' "$monitor" >&2
-      return 1
-    fi
-  done <<<"$monitors"
+reload_wallpaper() {
+  local path
+  path="$(read_current_wallpaper)" || return
+  wallpaper_path "$path" >/dev/null || return
+  desktop_shell_ipc_call wallpaper reload
 }
 
 apply_wallpaper() {
-  local path="$1"
+  local path temporary
+  path="$(wallpaper_path "$1")" || return
   mkdir -p "$wallpaper_state_dir" || return 1
-  preview_wallpaper "$path" || return 1
-  printf '%s\n' "$path" >"$current_wallpaper_file" || return 1
+  temporary="$(mktemp "$wallpaper_state_dir/.current.XXXXXX")" || return
+  if ! printf '%s\n' "$path" >"$temporary" || ! mv -fT -- "$temporary" "$current_wallpaper_file"; then
+    rm -f -- "$temporary"
+    return 1
+  fi
   if [ -n "$login_wallpaper_sync" ]; then
     # Greeter cache synchronization is best-effort after the session selection.
     timeout --kill-after=1s 5s "$login_wallpaper_sync" "$path" >/dev/null 2>&1 || true

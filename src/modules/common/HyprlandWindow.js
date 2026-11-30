@@ -33,13 +33,13 @@ function dataForToplevel(toplevel) {
   });
 }
 
-function indexWindowsByWorkspace(windows, isEligible) {
+function indexWindowsByWorkspace(windows, isEligible, workspaceId = win => Number(win.workspace?.id || 0)) {
   const groups = Object.create(null);
   for (const win of windows || []) {
-    if (!isEligible(win))
+    if (!win || (isEligible && !isEligible(win)))
       continue;
 
-    const workspace = Number(win.workspace?.id || 0);
+    const workspace = workspaceId(win);
     if (!groups[workspace])
       groups[workspace] = [];
     groups[workspace].push(win);

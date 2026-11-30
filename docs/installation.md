@@ -48,7 +48,7 @@ already imported, add the shared module and user import to that configuration.
 Keep your existing `home.stateVersion`.
 
 The [example](../examples/home.nix) enables the shell, loads its Hyprland Lua
-integration, starts hyprpaper, and supplies starter shell keybindings with
+integration and supplies starter shell keybindings with
 matching cheat-sheet entries. It leaves applications, workspace bindings,
 layouts, and monitor rules to your Hyprland configuration. Review its shortcuts
 for conflicts before importing it.
@@ -89,7 +89,6 @@ Enable the desktop services you need in your system configuration:
 | Wi-Fi and network details | `networking.networkmanager.enable = true` |
 | Audio | PipeWire with WirePlumber; see [PipeWire](https://wiki.nixos.org/wiki/PipeWire) |
 | Bluetooth | `hardware.bluetooth.enable = true` |
-| Wallpaper | hyprpaper; enabled by the example |
 | File choosers, including Taildrop save | A configured desktop portal with a file chooser backend |
 
 UPower is the source of battery state and time estimates. Keep its normal

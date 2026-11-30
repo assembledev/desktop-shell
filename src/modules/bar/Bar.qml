@@ -71,8 +71,8 @@ Scope {
   readonly property string clockTimeText: Qt.formatDateTime(clock.date, "HH:mm")
   readonly property string clockDateText: Qt.formatDateTime(clock.date, "ddd, MMM d")
   readonly property bool metricsVisible: root.barOpen && !root.portraitMode && barWindow.backingWindowVisible
-  readonly property bool ramHovered: metricsVisible && desktopRam.visible && desktopRam.hovered
-  readonly property bool batteryHovered: battery.available && (portraitMode ? portraitBattery.hovered : Boolean(batterySegmentLoader.item?.hovered))
+  readonly property bool ramHovered: metricsVisible && Boolean(layoutLoader.item?.ramTrigger?.visible && layoutLoader.item?.ramTrigger?.hovered)
+  readonly property bool batteryHovered: battery.available && Boolean(layoutLoader.item?.batteryHovered)
   readonly property bool ramDetailsVisible: detailPopupKind === "ram" && detailPopupTransition.presented
   readonly property bool vramVisible: root.metricsVisible && root.showVram
   readonly property var metrics: sharedState.metrics
@@ -133,16 +133,16 @@ Scope {
   readonly property real desktopMinimumTrayWidth: BarLayout.minimumTrayWidth(trayItemCount, trayIconSize, trayOverflowButtonWidth)
   // Read preferred child sizes, never allocated widths: the compact decision
   // must not depend on the geometry it changes.
-  readonly property real desktopFullStatusWidth: fullStatusGroupWidth() + barSpacing.groupGap + desktopActionGroup.implicitWidth
+  readonly property real desktopFullStatusWidth: Number(layoutLoader.item?.fullStatusWidth || 0)
   readonly property bool desktopCompactNetwork: !portraitMode && BarLayout.shouldCompactNetwork(desktopSideAvailableWidth, desktopFullStatusWidth, desktopMinimumTrayWidth, barSpacing.groupGap)
   readonly property real desktopMinimumRightWidth: desktopFullStatusWidth + (desktopMinimumTrayWidth > 0 ? desktopMinimumTrayWidth + barSpacing.groupGap : 0)
-  readonly property real desktopFullClockWidth: Number(fullClockMeasure.implicitWidth || 0)
+  readonly property real desktopFullClockWidth: Number(layoutLoader.item?.clockMeasureWidth || 0)
   readonly property bool desktopCompactClock: !portraitMode && !recording && BarLayout.shouldUseCompactClock(Number(barWindow.width || 0), desktopFullClockWidth, desktopPreferredWorkspaceWidth, desktopMinimumRightWidth, desktopEdgeInset, desktopCenterClearance)
   readonly property string desktopClockText: desktopCompactClock ? clockTimeText : clockText
-  readonly property real desktopSideAvailableWidth: BarLayout.availableSideWidth(Number(barWindow.width || 0), Number(clockTarget.width || 0), desktopEdgeInset, desktopCenterClearance)
+  readonly property real desktopSideAvailableWidth: BarLayout.availableSideWidth(Number(barWindow.width || 0), Number(layoutLoader.item?.clockTrigger?.width || 0), desktopEdgeInset, desktopCenterClearance)
   readonly property bool desktopExpandActiveWorkspace: workspaceIcons && BarLayout.shouldExpandActiveWorkspace(desktopSideAvailableWidth, desktopWorkspaceCount, desktopWorkspaceCompactWidth, desktopWorkspaceExpandedWidth, desktopWorkspaceGap)
-  readonly property real desktopTrayWidthBudget: Number(barWindow.width || 0) / 2 - Number(clockTarget.width || 0) / 2 - desktopCenterClearance - desktopEdgeInset - Number(rightStatusRow.implicitWidth || 0) - barSpacing.groupGap
-  readonly property real portraitTrayWidthBudget: Number(barWindow.width || 0) - portraitTitleReserve - Number(portraitFixedStatusRow.implicitWidth || 0) - barSpacing.groupGap - barSpacing.portraitEdgeInset * 2 - barSpacing.itemGap
+  readonly property real desktopTrayWidthBudget: Number(barWindow.width || 0) / 2 - Number(layoutLoader.item?.clockTrigger?.width || 0) / 2 - desktopCenterClearance - desktopEdgeInset - Number(layoutLoader.item?.fixedStatusWidth || 0) - barSpacing.groupGap
+  readonly property real portraitTrayWidthBudget: Number(barWindow.width || 0) - portraitTitleReserve - Number(layoutLoader.item?.fixedStatusWidth || 0) - barSpacing.groupGap - barSpacing.portraitEdgeInset * 2 - barSpacing.itemGap
   readonly property real trayWidthBudget: Math.max(0, portraitMode ? portraitTrayWidthBudget : (desktopCompactNetwork ? Math.min(desktopTrayWidthBudget, desktopMinimumTrayWidth) : desktopTrayWidthBudget))
   readonly property int trayInlineCount: inlineTrayCountForBudget()
   readonly property var trayInlineItems: trayItems.slice(0, trayInlineCount)
@@ -175,14 +175,8 @@ Scope {
     return shellConfig.workspaceLabel(id);
   }
 
-  function toplevelWorkspaceId(toplevel) {
-    return Number(toplevel?.workspace?.id || toplevel?.lastIpcObject?.workspace?.id || 0);
-  }
-
   function workspaceToplevels(id) {
-    return Hyprland.toplevels.values.filter(function (toplevel) {
-      return root.toplevelWorkspaceId(toplevel) === id;
-    });
+    return sharedState.windowsByWorkspace?.[id] || [];
   }
 
   function workspaceOccupied(id) {
@@ -277,18 +271,6 @@ Scope {
     return attention.concat(regular);
   }
 
-  function fullStatusGroupWidth() {
-    let total = 0;
-    let count = 0;
-    for (const child of desktopStatusGroup.children) {
-      if (!child.visible)
-        continue;
-      const preferred = child === desktopNetworkControls ? desktopNetworkControls.fullWidth : (child.Layout.preferredWidth >= 0 ? child.Layout.preferredWidth : child.implicitWidth);
-      total += Math.ceil(preferred);
-      count++;
-    }
-    return total + Math.max(0, count - 1) * desktopStatusGroup.spacing;
-  }
 
   function inlineTrayCountForBudget() {
     return BarLayout.inlineTrayCount(trayItemCount, trayWidthBudget, trayIconSize, trayExpandedSpacing, trayCompactSpacing, trayOverflowButtonWidth);
@@ -504,9 +486,9 @@ Scope {
     readonly property var popupPeers: root.taskHost?.popupInputWindows || root.popupInputWindows
     function popupTrigger(kind) {
       let item;
-      if (kind === "calendar") item = root.portraitMode ? portraitClockTarget : clockTarget;
-      else if (kind === "network") item = root.portraitMode ? portraitConnection : desktopConnection;
-      else item = (root.portraitMode ? portraitNetworkControls : desktopNetworkControls).popupTrigger(kind);
+      if (kind === "calendar") item = layoutLoader.item?.clockTrigger;
+      else if (kind === "network") item = layoutLoader.item?.connectionTrigger;
+      else item = layoutLoader.item?.networkControls.popupTrigger(kind);
       return root.barOpen && item?.visible ? item : null;
     }
     screen: root.screen
@@ -551,247 +533,444 @@ Scope {
           color: theme.borderSubtle
         }
 
-        RowLayout {
-          visible: !root.portraitMode
-          anchors.left: parent.left
-          anchors.leftMargin: barSpacing.edgeInset
-          anchors.right: clockTarget.left
-          anchors.rightMargin: barSpacing.centerClearance
-          anchors.verticalCenter: parent.verticalCenter
-          spacing: barSpacing.groupGap
-
-          RowLayout {
-            spacing: root.workspaceIcons ? barSpacing.workspaceGap : barSpacing.workspaceTextGap
-
-            Repeater {
-              model: root.workspaceIcons ? shellConfig.workspaces : []
-              delegate: WorkspaceIconButton {
-                required property var modelData
-                workspaceId: modelData.id
-                label: modelData.label
-                active: root.workspaceActive(workspaceId)
-                occupied: root.workspaceOccupied(workspaceId)
-                applications: {
-                  root.workspaceIconRevision;
-                  return root.workspaceApplications(workspaceId);
-                }
-                activeTitle: active ? root.activeTitle : ""
-                activeColor: root.outputFocused ? theme.info : theme.textMuted
-                textColor: theme.textPrimary
-                mutedColor: theme.textMuted
-                hoverColor: theme.surfaceAccent
-                compactWidth: root.desktopWorkspaceCompactWidth
-                expandedWidth: root.desktopWorkspaceExpandedWidth
-                expandActive: root.desktopExpandActiveWorkspace
-                targetHeight: root.desktopBarHeight
-                onClicked: root.focusWorkspace(workspaceId)
-              }
-            }
-
-            Repeater {
-              model: root.workspaceIcons ? [] : shellConfig.workspaces
-              delegate: WorkspaceButton {
-                required property var modelData
-                workspaceId: modelData.id
-                label: modelData.label
-                active: root.workspaceActive(workspaceId)
-                occupied: root.workspaceOccupied(workspaceId)
-                onClicked: root.focusWorkspace(workspaceId)
-              }
-            }
-          }
-
-          Text {
-            visible: !root.workspaceIcons
-            Layout.fillWidth: true
-            text: root.activeTitle
-            color: text.length > 0 ? theme.textPrimary : "transparent"
-            font.family: theme.uiFontFamily
-            font.pixelSize: 16
-            font.bold: true
-            elide: Text.ElideRight
-            verticalAlignment: Text.AlignVCenter
-            topPadding: root.textOpticalYOffset
-          }
+        Loader {
+          id: layoutLoader
+          anchors.fill: parent
+          sourceComponent: root.portraitMode ? portraitLayout : desktopLayout
         }
 
-        Item {
-          id: clockTarget
-          visible: !root.portraitMode
-          anchors.centerIn: parent
-          width: root.recording ? recordingClock.implicitWidth : clockLabel.implicitWidth
-          height: root.barHeight
-
-          Text {
-            id: clockLabel
-            visible: !root.recording
-            anchors.centerIn: parent
-            anchors.verticalCenterOffset: root.textOpticalYOffset
-            text: root.desktopClockText
-            color: theme.textPrimary
-            font.family: theme.uiFontFamily
-            font.pixelSize: 16
-            font.bold: true
-          }
-
-          Text {
-            id: fullClockMeasure
-            visible: false
-            text: root.clockText
-            font.family: theme.uiFontFamily
-            font.pixelSize: 16
-            font.bold: true
-          }
-
-          RecordingIndicator {
-            id: recordingClock
-            visible: root.recording
-            anchors.centerIn: parent
-            width: implicitWidth
-            height: implicitHeight
-            elapsed: root.recordingElapsed
-            clockTime: root.clockTimeText
-          }
-
-          MouseArea {
-            anchors.fill: parent
-            cursorShape: Qt.PointingHandCursor
-            onClicked: root.calendarToggleRequested(clockTarget)
-          }
-        }
-
-        RowLayout {
-          visible: !root.portraitMode
-          anchors.right: parent.right
-          anchors.rightMargin: barSpacing.edgeInset
-          anchors.verticalCenter: parent.verticalCenter
-          spacing: barSpacing.groupGap
+        Component {
+          id: desktopLayout
 
           Item {
-            visible: root.trayItemCount > 0
-            Layout.preferredWidth: visible ? trayInlineRow.implicitWidth : 0
-            Layout.preferredHeight: root.barHeight
+            property alias clockTrigger: clockTarget
+            property alias connectionTrigger: desktopConnection
+            property alias networkControls: desktopNetworkControls
+            property alias trayTrigger: desktopOverflow
+            property alias batteryTrigger: batterySegmentLoader
+            property alias ramTrigger: desktopRam
+            property alias powerTrigger: powerIcon
+
+            readonly property real fullStatusWidth: fullStatusGroupWidth() + barSpacing.groupGap + desktopActionGroup.implicitWidth
+            readonly property real clockMeasureWidth: fullClockMeasure.implicitWidth
+            readonly property real fixedStatusWidth: rightStatusRow.implicitWidth
+            readonly property bool batteryHovered: Boolean(batterySegmentLoader.item?.hovered)
+
+            function fullStatusGroupWidth() {
+              let total = 0;
+              let count = 0;
+              for (const child of desktopStatusGroup.children) {
+                if (!child.visible)
+                  continue;
+                const preferred = child === desktopNetworkControls ? desktopNetworkControls.fullWidth : (child.Layout.preferredWidth >= 0 ? child.Layout.preferredWidth : child.implicitWidth);
+                total += Math.ceil(preferred);
+                count++;
+              }
+              return total + Math.max(0, count - 1) * desktopStatusGroup.spacing;
+            }
 
             RowLayout {
-              id: trayInlineRow
-              anchors.centerIn: parent
-              spacing: root.trayOverflowCount > 0 ? root.trayCompactSpacing : root.trayExpandedSpacing
+              anchors.left: parent.left
+              anchors.leftMargin: barSpacing.edgeInset
+              anchors.right: clockTarget.left
+              anchors.rightMargin: barSpacing.centerClearance
+              anchors.verticalCenter: parent.verticalCenter
+              spacing: barSpacing.groupGap
 
-              Repeater {
-                model: root.trayInlineItems
-                delegate: TrayIcon {
-                  required property SystemTrayItem modelData
-                  item: modelData
+              RowLayout {
+                spacing: root.workspaceIcons ? barSpacing.workspaceGap : barSpacing.workspaceTextGap
+
+                Repeater {
+                  model: root.workspaceIcons ? shellConfig.workspaces : []
+                  delegate: WorkspaceIconButton {
+                    required property var modelData
+                    workspaceId: modelData.id
+                    label: modelData.label
+                    active: root.workspaceActive(workspaceId)
+                    occupied: root.workspaceOccupied(workspaceId)
+                    applications: {
+                      root.workspaceIconRevision;
+                      return root.workspaceApplications(workspaceId);
+                    }
+                    activeTitle: active ? root.activeTitle : ""
+                    activeColor: root.outputFocused ? theme.info : theme.textMuted
+                    textColor: theme.textPrimary
+                    mutedColor: theme.textMuted
+                    hoverColor: theme.surfaceAccent
+                    compactWidth: root.desktopWorkspaceCompactWidth
+                    expandedWidth: root.desktopWorkspaceExpandedWidth
+                    expandActive: root.desktopExpandActiveWorkspace
+                    targetHeight: root.desktopBarHeight
+                    onClicked: root.focusWorkspace(workspaceId)
+                  }
+                }
+
+                Repeater {
+                  model: root.workspaceIcons ? [] : shellConfig.workspaces
+                  delegate: WorkspaceButton {
+                    required property var modelData
+                    workspaceId: modelData.id
+                    label: modelData.label
+                    active: root.workspaceActive(workspaceId)
+                    occupied: root.workspaceOccupied(workspaceId)
+                    onClicked: root.focusWorkspace(workspaceId)
+                  }
                 }
               }
 
-              TrayOverflowButton {
-                id: desktopOverflow
-                visible: root.trayOverflowCount > 0
-                items: root.trayOverflowItems
-                onHoveredChanged: {
-                  root.trayTriggerHovered = hovered;
-                  root.updateTrayShelfOpen();
+              Text {
+                visible: !root.workspaceIcons
+                Layout.fillWidth: true
+                text: root.activeTitle
+                color: text.length > 0 ? theme.textPrimary : "transparent"
+                font.family: theme.uiFontFamily
+                font.pixelSize: 16
+                font.bold: true
+                elide: Text.ElideRight
+                verticalAlignment: Text.AlignVCenter
+                topPadding: root.textOpticalYOffset
+              }
+            }
+
+            Item {
+              id: clockTarget
+              anchors.centerIn: parent
+              width: root.recording ? recordingClock.implicitWidth : clockLabel.implicitWidth
+              height: root.barHeight
+
+              Text {
+                id: clockLabel
+                visible: !root.recording
+                anchors.centerIn: parent
+                anchors.verticalCenterOffset: root.textOpticalYOffset
+                text: root.desktopClockText
+                color: theme.textPrimary
+                font.family: theme.uiFontFamily
+                font.pixelSize: 16
+                font.bold: true
+              }
+
+              Text {
+                id: fullClockMeasure
+                visible: false
+                text: root.clockText
+                font.family: theme.uiFontFamily
+                font.pixelSize: 16
+                font.bold: true
+              }
+
+              RecordingIndicator {
+                id: recordingClock
+                visible: root.recording
+                anchors.centerIn: parent
+                width: implicitWidth
+                height: implicitHeight
+                elapsed: root.recordingElapsed
+                clockTime: root.clockTimeText
+              }
+
+              MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.calendarToggleRequested(clockTarget)
+              }
+            }
+
+            RowLayout {
+              anchors.right: parent.right
+              anchors.rightMargin: barSpacing.edgeInset
+              anchors.verticalCenter: parent.verticalCenter
+              spacing: barSpacing.groupGap
+
+              Item {
+                visible: root.trayItemCount > 0
+                Layout.preferredWidth: visible ? trayInlineRow.implicitWidth : 0
+                Layout.preferredHeight: root.barHeight
+
+                RowLayout {
+                  id: trayInlineRow
+                  anchors.centerIn: parent
+                  spacing: root.trayOverflowCount > 0 ? root.trayCompactSpacing : root.trayExpandedSpacing
+
+                  Repeater {
+                    model: root.trayInlineItems
+                    delegate: TrayIcon {
+                      required property SystemTrayItem modelData
+                      item: modelData
+                    }
+                  }
+
+                  TrayOverflowButton {
+                    id: desktopOverflow
+                    visible: root.trayOverflowCount > 0
+                    items: root.trayOverflowItems
+                    onHoveredChanged: {
+                      root.trayTriggerHovered = hovered;
+                      root.updateTrayShelfOpen();
+                    }
+                    onClicked: {
+                      root.trayShelfPinned = !root.trayShelfPinned;
+                      root.updateTrayShelfOpen();
+                    }
+                  }
                 }
-                onClicked: {
-                  root.trayShelfPinned = !root.trayShelfPinned;
-                  root.updateTrayShelfOpen();
+              }
+
+              RowLayout {
+                id: rightStatusRow
+                spacing: barSpacing.groupGap
+
+                RowLayout {
+                  id: desktopStatusGroup
+                  spacing: barSpacing.itemGap
+
+                  MicrophoneIndicator {}
+
+                  BarSegment {
+                    visible: Boolean(root.sink?.ready && root.sink?.audio)
+                    symbol: AudioStatus.icon(root.sink?.audio)
+                    label: root.sink?.audio?.muted ? "OFF" : Math.round((root.sink?.audio?.volume || 0) * 100) + "%"
+                    iconColor: AudioStatus.accent(root.sink?.audio, theme)
+                    clickable: true
+                    onClicked: {
+                      if (root.sink?.audio)
+                        root.sink.audio.muted = !root.sink.audio.muted;
+                    }
+                  }
+
+                  NetworkControls {
+                    id: desktopNetworkControls
+                    compactLabels: root.desktopCompactNetwork
+                    controller: root.sharedState.network
+                    tailscaleModel: root.sharedState.tailscale
+                    tailscaleDetailsOpen: root.tailscaleDetailsOpen
+                    onTailscaleDetailsRequested: trigger => root.tailscaleToggleRequested(trigger)
+                    profileDetailsId: root.profileDetailsId
+                    onProfilesRequested: (controlId, trigger) => root.profilesToggleRequested(controlId, trigger)
+                    itemPadding: barSpacing.itemPadding
+                    itemGap: barSpacing.itemGap
+                    contentGap: barSpacing.contentGap
+                  }
+
+                  BarSegment {
+                    id: desktopRam
+                    icon: "󰟜"
+                    label: String(root.metrics.ramText || "--").split("/")[0]
+                    iconColor: theme.resource
+                  }
+
+                  BarSegment {
+                    visible: root.showVram && root.metrics.hasVram
+                    icon: "󰢮"
+                    label: String(root.metrics.vramText || "--").split("/")[0]
+                    iconColor: theme.info
+                  }
+
+                  Loader {
+                    id: batterySegmentLoader
+                    active: root.battery.available
+                    visible: active
+                    Layout.preferredWidth: active && item ? item.preferredWidth : 0
+                    Layout.preferredHeight: root.barHeight
+
+                    sourceComponent: BarSegment {
+                      icon: batteryState.icon
+                      label: batteryState.label
+                      iconColor: root.batteryColor()
+                      textColor: root.batteryTextColor()
+                    }
+                  }
+                }
+
+                RowLayout {
+                  id: desktopActionGroup
+                  spacing: barSpacing.itemGap
+
+                  BarSegment {
+                    label: keyboardState.label
+                  }
+
+                  ConnectionSegment { id: desktopConnection }
+
+                  NotificationSegment {
+                    icon: root.notificationStatus.text || ""
+                    unread: root.notificationUnread
+                    dnd: root.dnd
+                    onClicked: root.controlCenterToggleRequested()
+                  }
+
+                  ShellSymbol {
+                    id: powerIcon
+                    Layout.preferredWidth: barSpacing.actionSize
+                    Layout.preferredHeight: root.barHeight
+                    symbol: "power"
+                    size: 20
+                    tint: powerMouse.containsMouse || root.powerMenuOpen ? theme.dangerStrong : theme.danger
+                    scale: powerMouse.pressed ? 0.86 : (powerMouse.containsMouse ? 1.08 : 1)
+
+                    Behavior on tint {
+                      MotionColorAnimation {
+                        role: MotionNumberAnimation.Feedback
+                      }
+                    }
+                    Behavior on scale {
+                      MotionNumberAnimation {
+                        role: MotionNumberAnimation.Feedback
+                      }
+                    }
+
+                    MouseArea {
+                      id: powerMouse
+                      anchors.fill: parent
+                      hoverEnabled: true
+                      cursorShape: Qt.PointingHandCursor
+                      onClicked: root.power("toggle")
+                    }
+                  }
                 }
               }
             }
           }
+        }
 
-          RowLayout {
-            id: rightStatusRow
-            spacing: barSpacing.groupGap
+        Component {
+          id: portraitLayout
+
+          Item {
+            property alias clockTrigger: portraitClockTarget
+            property alias connectionTrigger: portraitConnection
+            property alias networkControls: portraitNetworkControls
+            property alias trayTrigger: portraitOverflow
+            property alias batteryTrigger: portraitBattery
+            property alias powerTrigger: portraitPowerIcon
+            readonly property real fixedStatusWidth: portraitFixedStatusRow.implicitWidth
+            readonly property bool batteryHovered: portraitBattery.hovered
+
+            Rectangle {
+              anchors.left: parent.left
+              anchors.leftMargin: barSpacing.portraitEdgeInset
+              anchors.right: parent.right
+              anchors.rightMargin: barSpacing.portraitEdgeInset
+              y: root.portraitPrimaryHeight
+              height: 1
+              color: theme.borderSubtle
+            }
 
             RowLayout {
-              id: desktopStatusGroup
-              spacing: barSpacing.itemGap
+              id: portraitWorkspaceRow
+              anchors.left: parent.left
+              anchors.leftMargin: barSpacing.portraitEdgeInset
+              anchors.top: parent.top
+              height: root.portraitPrimaryHeight
+              spacing: root.workspaceIcons ? barSpacing.workspaceGap : barSpacing.workspaceTextGap
 
-              MicrophoneIndicator {}
-
-              BarSegment {
-                visible: Boolean(root.sink?.ready && root.sink?.audio)
-                symbol: AudioStatus.icon(root.sink?.audio)
-                label: root.sink?.audio?.muted ? "OFF" : Math.round((root.sink?.audio?.volume || 0) * 100) + "%"
-                iconColor: AudioStatus.accent(root.sink?.audio, theme)
-                clickable: true
-                onClicked: {
-                  if (root.sink?.audio)
-                    root.sink.audio.muted = !root.sink.audio.muted;
+              Repeater {
+                model: root.workspaceIcons ? shellConfig.workspaces : []
+                delegate: WorkspaceIconButton {
+                  required property var modelData
+                  workspaceId: modelData.id
+                  label: modelData.label
+                  active: root.workspaceActive(workspaceId)
+                  occupied: root.workspaceOccupied(workspaceId)
+                  applications: {
+                    root.workspaceIconRevision;
+                    return root.workspaceApplications(workspaceId);
+                  }
+                  activeTitle: ""
+                  activeColor: root.outputFocused ? theme.info : theme.textMuted
+                  textColor: theme.textPrimary
+                  mutedColor: theme.textMuted
+                  hoverColor: theme.surfaceAccent
+                  compactWidth: root.desktopWorkspaceCompactWidth
+                  expandActive: false
+                  targetHeight: root.portraitPrimaryHeight
+                  onClicked: root.focusWorkspace(workspaceId)
                 }
               }
 
-              NetworkControls {
-                id: desktopNetworkControls
-                compactLabels: root.desktopCompactNetwork
-                controller: root.sharedState.network
-                tailscaleModel: root.sharedState.tailscale
-                tailscaleDetailsOpen: root.tailscaleDetailsOpen
-                onTailscaleDetailsRequested: trigger => root.tailscaleToggleRequested(trigger)
-                profileDetailsId: root.profileDetailsId
-                onProfilesRequested: (controlId, trigger) => root.profilesToggleRequested(controlId, trigger)
-                itemPadding: barSpacing.itemPadding
-                itemGap: barSpacing.itemGap
-                contentGap: barSpacing.contentGap
-              }
-
-              BarSegment {
-                id: desktopRam
-                icon: "󰟜"
-                label: String(root.metrics.ramText || "--").split("/")[0]
-                iconColor: theme.resource
-              }
-
-              BarSegment {
-                visible: root.showVram && root.metrics.hasVram
-                icon: "󰢮"
-                label: String(root.metrics.vramText || "--").split("/")[0]
-                iconColor: theme.info
-              }
-
-              Loader {
-                id: batterySegmentLoader
-                active: root.battery.available
-                visible: active
-                Layout.preferredWidth: active && item ? item.preferredWidth : 0
-                Layout.preferredHeight: root.barHeight
-
-                sourceComponent: BarSegment {
-                  icon: batteryState.icon
-                  label: batteryState.label
-                  iconColor: root.batteryColor()
-                  textColor: root.batteryTextColor()
+              Repeater {
+                model: root.workspaceIcons ? [] : shellConfig.workspaces
+                delegate: WorkspaceButton {
+                  required property var modelData
+                  workspaceId: modelData.id
+                  label: modelData.label
+                  active: root.workspaceActive(workspaceId)
+                  occupied: root.workspaceOccupied(workspaceId)
+                  targetHeight: root.portraitPrimaryHeight
+                  onClicked: root.focusWorkspace(workspaceId)
                 }
               }
             }
 
+            Item {
+              id: portraitClockTarget
+              width: root.portraitNarrow ? 92 : 138
+              height: root.portraitPrimaryHeight
+              anchors.top: parent.top
+              anchors.horizontalCenter: parent.horizontalCenter
+
+              Column {
+                anchors.centerIn: parent
+                spacing: -1
+
+                Text {
+                  anchors.horizontalCenter: parent.horizontalCenter
+                  text: root.clockTimeText
+                  color: theme.textPrimary
+                  font.family: theme.uiFontFamily
+                  font.pixelSize: 18
+                  font.bold: true
+                }
+
+                Text {
+                  anchors.horizontalCenter: parent.horizontalCenter
+                  visible: !root.portraitNarrow
+                  text: root.clockDateText
+                  color: theme.textMuted
+                  font.family: theme.uiFontFamily
+                  font.pixelSize: 9
+                  font.bold: true
+                }
+              }
+
+              MouseArea {
+                anchors.fill: parent
+                cursorShape: Qt.PointingHandCursor
+                onClicked: root.calendarToggleRequested(portraitClockTarget)
+              }
+            }
+
             RowLayout {
-              id: desktopActionGroup
+              anchors.right: parent.right
+              anchors.rightMargin: barSpacing.portraitEdgeInset
+              anchors.top: parent.top
+              height: root.portraitPrimaryHeight
               spacing: barSpacing.itemGap
 
               BarSegment {
+                visible: !root.portraitNarrow
                 label: keyboardState.label
+                targetHeight: root.portraitPrimaryHeight
               }
 
-              ConnectionSegment { id: desktopConnection }
+              ConnectionSegment { id: portraitConnection; targetHeight: root.portraitPrimaryHeight }
 
               NotificationSegment {
                 icon: root.notificationStatus.text || ""
                 unread: root.notificationUnread
                 dnd: root.dnd
+                targetHeight: root.portraitPrimaryHeight
                 onClicked: root.controlCenterToggleRequested()
               }
 
               ShellSymbol {
-                id: powerIcon
+                id: portraitPowerIcon
                 Layout.preferredWidth: barSpacing.actionSize
-                Layout.preferredHeight: root.barHeight
+                Layout.preferredHeight: root.portraitPrimaryHeight
                 symbol: "power"
                 size: 20
-                tint: powerMouse.containsMouse || root.powerMenuOpen ? theme.dangerStrong : theme.danger
-                scale: powerMouse.pressed ? 0.86 : (powerMouse.containsMouse ? 1.08 : 1)
+                tint: portraitPowerMouse.containsMouse || root.powerMenuOpen ? theme.dangerStrong : theme.danger
+                scale: portraitPowerMouse.pressed ? 0.86 : (portraitPowerMouse.containsMouse ? 1.08 : 1)
 
                 Behavior on tint {
                   MotionColorAnimation {
@@ -805,7 +984,7 @@ Scope {
                 }
 
                 MouseArea {
-                  id: powerMouse
+                  id: portraitPowerMouse
                   anchors.fill: parent
                   hoverEnabled: true
                   cursorShape: Qt.PointingHandCursor
@@ -813,267 +992,114 @@ Scope {
                 }
               }
             }
-          }
-        }
-
-        Item {
-          id: portraitBarLayout
-          visible: root.portraitMode
-          anchors.fill: parent
-
-          Rectangle {
-            anchors.left: parent.left
-            anchors.leftMargin: barSpacing.portraitEdgeInset
-            anchors.right: parent.right
-            anchors.rightMargin: barSpacing.portraitEdgeInset
-            y: root.portraitPrimaryHeight
-            height: 1
-            color: theme.borderSubtle
-          }
-
-          RowLayout {
-            id: portraitWorkspaceRow
-            anchors.left: parent.left
-            anchors.leftMargin: barSpacing.portraitEdgeInset
-            anchors.top: parent.top
-            height: root.portraitPrimaryHeight
-            spacing: root.workspaceIcons ? barSpacing.workspaceGap : barSpacing.workspaceTextGap
-
-            Repeater {
-              model: root.workspaceIcons ? shellConfig.workspaces : []
-              delegate: WorkspaceIconButton {
-                required property var modelData
-                workspaceId: modelData.id
-                label: modelData.label
-                active: root.workspaceActive(workspaceId)
-                occupied: root.workspaceOccupied(workspaceId)
-                applications: {
-                  root.workspaceIconRevision;
-                  return root.workspaceApplications(workspaceId);
-                }
-                activeTitle: ""
-                activeColor: root.outputFocused ? theme.info : theme.textMuted
-                textColor: theme.textPrimary
-                mutedColor: theme.textMuted
-                hoverColor: theme.surfaceAccent
-                compactWidth: root.desktopWorkspaceCompactWidth
-                expandActive: false
-                targetHeight: root.portraitPrimaryHeight
-                onClicked: root.focusWorkspace(workspaceId)
-              }
-            }
-
-            Repeater {
-              model: root.workspaceIcons ? [] : shellConfig.workspaces
-              delegate: WorkspaceButton {
-                required property var modelData
-                workspaceId: modelData.id
-                label: modelData.label
-                active: root.workspaceActive(workspaceId)
-                occupied: root.workspaceOccupied(workspaceId)
-                targetHeight: root.portraitPrimaryHeight
-                onClicked: root.focusWorkspace(workspaceId)
-              }
-            }
-          }
-
-          Item {
-            id: portraitClockTarget
-            width: root.portraitNarrow ? 92 : 138
-            height: root.portraitPrimaryHeight
-            anchors.top: parent.top
-            anchors.horizontalCenter: parent.horizontalCenter
-
-            Column {
-              anchors.centerIn: parent
-              spacing: -1
-
-              Text {
-                anchors.horizontalCenter: parent.horizontalCenter
-                text: root.clockTimeText
-                color: theme.textPrimary
-                font.family: theme.uiFontFamily
-                font.pixelSize: 18
-                font.bold: true
-              }
-
-              Text {
-                anchors.horizontalCenter: parent.horizontalCenter
-                visible: !root.portraitNarrow
-                text: root.clockDateText
-                color: theme.textMuted
-                font.family: theme.uiFontFamily
-                font.pixelSize: 9
-                font.bold: true
-              }
-            }
-
-            MouseArea {
-              anchors.fill: parent
-              cursorShape: Qt.PointingHandCursor
-              onClicked: root.calendarToggleRequested(portraitClockTarget)
-            }
-          }
-
-          RowLayout {
-            anchors.right: parent.right
-            anchors.rightMargin: barSpacing.portraitEdgeInset
-            anchors.top: parent.top
-            height: root.portraitPrimaryHeight
-            spacing: barSpacing.itemGap
-
-            BarSegment {
-              visible: !root.portraitNarrow
-              label: keyboardState.label
-              targetHeight: root.portraitPrimaryHeight
-            }
-
-            ConnectionSegment { id: portraitConnection; targetHeight: root.portraitPrimaryHeight }
-
-            NotificationSegment {
-              icon: root.notificationStatus.text || ""
-              unread: root.notificationUnread
-              dnd: root.dnd
-              targetHeight: root.portraitPrimaryHeight
-              onClicked: root.controlCenterToggleRequested()
-            }
-
-            ShellSymbol {
-              id: portraitPowerIcon
-              Layout.preferredWidth: barSpacing.actionSize
-              Layout.preferredHeight: root.portraitPrimaryHeight
-              symbol: "power"
-              size: 20
-              tint: portraitPowerMouse.containsMouse || root.powerMenuOpen ? theme.dangerStrong : theme.danger
-              scale: portraitPowerMouse.pressed ? 0.86 : (portraitPowerMouse.containsMouse ? 1.08 : 1)
-
-              Behavior on tint {
-                MotionColorAnimation {
-                  role: MotionNumberAnimation.Feedback
-                }
-              }
-              Behavior on scale {
-                MotionNumberAnimation {
-                  role: MotionNumberAnimation.Feedback
-                }
-              }
-
-              MouseArea {
-                id: portraitPowerMouse
-                anchors.fill: parent
-                hoverEnabled: true
-                cursorShape: Qt.PointingHandCursor
-                onClicked: root.power("toggle")
-              }
-            }
-          }
-
-          RowLayout {
-            anchors.left: parent.left
-            anchors.leftMargin: barSpacing.portraitEdgeInset
-            anchors.right: parent.right
-            anchors.rightMargin: barSpacing.portraitEdgeInset
-            anchors.top: parent.top
-            anchors.topMargin: root.portraitPrimaryHeight + 1
-            anchors.bottom: parent.bottom
-            spacing: barSpacing.groupGap
-
-            Text {
-              Layout.fillWidth: true
-              Layout.minimumWidth: root.portraitTitleReserve
-              text: root.activeTitle
-              color: text.length > 0 ? theme.textPrimary : theme.textMuted
-              font.family: theme.uiFontFamily
-              font.pixelSize: 14
-              font.bold: true
-              elide: Text.ElideRight
-              verticalAlignment: Text.AlignVCenter
-            }
-
-            RecordingIndicator {
-              visible: root.recording
-              elapsed: root.recordingElapsed
-            }
-
-            Item {
-              visible: root.trayItemCount > 0
-              Layout.preferredWidth: visible ? portraitTrayInlineRow.implicitWidth : 0
-              Layout.preferredHeight: root.portraitSecondaryHeight
-
-              RowLayout {
-                id: portraitTrayInlineRow
-                anchors.centerIn: parent
-                spacing: root.trayOverflowCount > 0 ? root.trayCompactSpacing : root.trayExpandedSpacing
-
-                Repeater {
-                  model: root.trayInlineItems
-                  delegate: TrayIcon {
-                    required property SystemTrayItem modelData
-                    item: modelData
-                  }
-                }
-
-                TrayOverflowButton {
-                  id: portraitOverflow
-                  visible: root.trayOverflowCount > 0
-                  items: root.trayOverflowItems
-                  onHoveredChanged: {
-                    root.trayTriggerHovered = hovered;
-                    root.updateTrayShelfOpen();
-                  }
-                  onClicked: {
-                    root.trayShelfPinned = !root.trayShelfPinned;
-                    root.updateTrayShelfOpen();
-                  }
-                }
-              }
-            }
 
             RowLayout {
-              id: portraitFixedStatusRow
-              spacing: barSpacing.itemGap
+              anchors.left: parent.left
+              anchors.leftMargin: barSpacing.portraitEdgeInset
+              anchors.right: parent.right
+              anchors.rightMargin: barSpacing.portraitEdgeInset
+              anchors.top: parent.top
+              anchors.topMargin: root.portraitPrimaryHeight + 1
+              anchors.bottom: parent.bottom
+              spacing: barSpacing.groupGap
 
-              MicrophoneIndicator {}
+              Text {
+                Layout.fillWidth: true
+                Layout.minimumWidth: root.portraitTitleReserve
+                text: root.activeTitle
+                color: text.length > 0 ? theme.textPrimary : theme.textMuted
+                font.family: theme.uiFontFamily
+                font.pixelSize: 14
+                font.bold: true
+                elide: Text.ElideRight
+                verticalAlignment: Text.AlignVCenter
+              }
 
-              BarSegment {
-                visible: Boolean(root.sink?.ready && root.sink?.audio)
-                symbol: AudioStatus.icon(root.sink?.audio)
-                label: root.sink?.audio?.muted ? "OFF" : Math.round((root.sink?.audio?.volume || 0) * 100) + "%"
-                iconColor: AudioStatus.accent(root.sink?.audio, theme)
-                clickable: true
-                targetHeight: root.portraitSecondaryHeight
-                onClicked: {
-                  if (root.sink?.audio)
-                    root.sink.audio.muted = !root.sink.audio.muted;
+              RecordingIndicator {
+                visible: root.recording
+                elapsed: root.recordingElapsed
+              }
+
+              Item {
+                visible: root.trayItemCount > 0
+                Layout.preferredWidth: visible ? portraitTrayInlineRow.implicitWidth : 0
+                Layout.preferredHeight: root.portraitSecondaryHeight
+
+                RowLayout {
+                  id: portraitTrayInlineRow
+                  anchors.centerIn: parent
+                  spacing: root.trayOverflowCount > 0 ? root.trayCompactSpacing : root.trayExpandedSpacing
+
+                  Repeater {
+                    model: root.trayInlineItems
+                    delegate: TrayIcon {
+                      required property SystemTrayItem modelData
+                      item: modelData
+                    }
+                  }
+
+                  TrayOverflowButton {
+                    id: portraitOverflow
+                    visible: root.trayOverflowCount > 0
+                    items: root.trayOverflowItems
+                    onHoveredChanged: {
+                      root.trayTriggerHovered = hovered;
+                      root.updateTrayShelfOpen();
+                    }
+                    onClicked: {
+                      root.trayShelfPinned = !root.trayShelfPinned;
+                      root.updateTrayShelfOpen();
+                    }
+                  }
                 }
               }
 
-              NetworkControls {
-                id: portraitNetworkControls
-                controller: root.sharedState.network
-                tailscaleModel: root.sharedState.tailscale
-                tailscaleDetailsOpen: root.tailscaleDetailsOpen
-                onTailscaleDetailsRequested: trigger => root.tailscaleToggleRequested(trigger)
-                profileDetailsId: root.profileDetailsId
-                onProfilesRequested: (controlId, trigger) => root.profilesToggleRequested(controlId, trigger)
-                targetHeight: root.portraitSecondaryHeight
-                itemPadding: barSpacing.itemPadding
-                itemGap: barSpacing.itemGap
-                contentGap: barSpacing.contentGap
-              }
+              RowLayout {
+                id: portraitFixedStatusRow
+                spacing: barSpacing.itemGap
 
-              BarSegment {
-                id: portraitBattery
-                visible: root.battery.available
-                icon: batteryState.icon
-                label: batteryState.label
-                iconColor: root.batteryColor()
-                textColor: root.batteryTextColor()
-                clickable: true
-                targetHeight: root.portraitSecondaryHeight
-                onClicked: {
-                  root.batteryAnalysisPinned = !root.batteryAnalysisPinned;
-                  root.updateDetailPopup();
+                MicrophoneIndicator {}
+
+                BarSegment {
+                  visible: Boolean(root.sink?.ready && root.sink?.audio)
+                  symbol: AudioStatus.icon(root.sink?.audio)
+                  label: root.sink?.audio?.muted ? "OFF" : Math.round((root.sink?.audio?.volume || 0) * 100) + "%"
+                  iconColor: AudioStatus.accent(root.sink?.audio, theme)
+                  clickable: true
+                  targetHeight: root.portraitSecondaryHeight
+                  onClicked: {
+                    if (root.sink?.audio)
+                      root.sink.audio.muted = !root.sink.audio.muted;
+                  }
+                }
+
+                NetworkControls {
+                  id: portraitNetworkControls
+                  controller: root.sharedState.network
+                  tailscaleModel: root.sharedState.tailscale
+                  tailscaleDetailsOpen: root.tailscaleDetailsOpen
+                  onTailscaleDetailsRequested: trigger => root.tailscaleToggleRequested(trigger)
+                  profileDetailsId: root.profileDetailsId
+                  onProfilesRequested: (controlId, trigger) => root.profilesToggleRequested(controlId, trigger)
+                  targetHeight: root.portraitSecondaryHeight
+                  itemPadding: barSpacing.itemPadding
+                  itemGap: barSpacing.itemGap
+                  contentGap: barSpacing.contentGap
+                }
+
+                BarSegment {
+                  id: portraitBattery
+                  visible: root.battery.available
+                  icon: batteryState.icon
+                  label: batteryState.label
+                  iconColor: root.batteryColor()
+                  textColor: root.batteryTextColor()
+                  clickable: true
+                  targetHeight: root.portraitSecondaryHeight
+                  onClicked: {
+                    root.batteryAnalysisPinned = !root.batteryAnalysisPinned;
+                    root.updateDetailPopup();
+                  }
                 }
               }
             }
@@ -1085,7 +1111,7 @@ Scope {
 
   BarPopupPlacement {
     id: shelfPlacement
-    trigger: root.portraitMode ? portraitOverflow : desktopOverflow
+    trigger: layoutLoader.item?.trayTrigger || null
     screenWidth: root.screen?.width || 0
     screenHeight: root.screen?.height || 0
     barHeight: root.barHeight
@@ -1184,7 +1210,7 @@ Scope {
 
   BarPopupPlacement {
     id: detailPopupPlacement
-    trigger: root.detailPopupKind === "ram" ? desktopRam : (root.portraitMode ? portraitBattery : batterySegmentLoader)
+    trigger: (root.detailPopupKind === "ram" ? layoutLoader.item?.ramTrigger : layoutLoader.item?.batteryTrigger) || null
     screenWidth: root.screen?.width || 0
     screenHeight: root.screen?.height || 0
     barHeight: root.barHeight
@@ -1302,7 +1328,7 @@ Scope {
 
   BarPopupPlacement {
     id: powerPlacement
-    trigger: root.portraitMode ? portraitPowerIcon : powerIcon
+    trigger: layoutLoader.item?.powerTrigger || null
     screenWidth: root.screen?.width || 0
     screenHeight: root.screen?.height || 0
     barHeight: root.barHeight

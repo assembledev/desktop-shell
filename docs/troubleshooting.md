@@ -88,7 +88,7 @@ Check the backend for the affected control:
 | Wi-Fi | NetworkManager is enabled and manages the wireless interface |
 | Bluetooth | BlueZ is enabled, the adapter is powered, and one pairing agent is running |
 | Audio | PipeWire and WirePlumber are running in the user session |
-| Wallpaper | hyprpaper is running and the configured directory contains images |
+| Wallpaper | The shell is running and the configured directory contains readable images. Check the user journal for image loading errors |
 | Laptop brightness | A kernel backlight is exposed to brightnessctl |
 | Monitor brightness | DDC/CI is enabled in the monitor and the user can access its I2C device |
 

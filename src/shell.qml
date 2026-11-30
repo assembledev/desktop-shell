@@ -172,6 +172,7 @@ ShellRoot {
   Launcher { taskHost: root }
   LockPreview {}
   NowPlaying {}
-  WallpaperPicker { taskHost: root }
+  WallpaperBackground { id: wallpaperBackground }
+  WallpaperPicker { taskHost: root; wallpaper: wallpaperBackground }
   WindowSwitcher { taskHost: root }
 }

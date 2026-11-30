@@ -16,6 +16,8 @@ Scope {
   property var ping: ({ target: "1.1.1.1", state: "idle", milliseconds: null })
   property var publicIp: ({ state: "idle", address: "" })
   property int epoch: 0
+  property int snapshotRevision: 0
+  readonly property string countersPath: (Quickshell.env("DESKTOP_SHELL_PROC_ROOT") || "/proc") + "/net/dev"
   readonly property bool connected: Boolean(data.connected)
   readonly property var device: Networking.devices.values.find(candidate => candidate.name === root.data.interface) || null
   readonly property var activeNetwork: device && device.type === DeviceType.Wifi
@@ -39,15 +41,37 @@ Scope {
   readonly property string icon: !connected ? "network-off" : data.type === "ethernet" ? "ethernet" : Status.signalLevel(signalStrength)
   readonly property string tooltip: !data.available ? "Network service unavailable" : !connected ? "Disconnected"
     : data.type === "ethernet" ? "Ethernet · " + data.interface : (ssid || "Wi-Fi") + (signalStrength === null ? "" : " · " + signalStrength + "%")
-  readonly property string nativeState: JSON.stringify(Networking.devices.values.map(candidate => ({ name: candidate.name, connected: candidate.connected, state: candidate.state })))
+  readonly property string nativeState: JSON.stringify(Networking.devices.values
+    .filter(candidate => candidate.type === DeviceType.Wifi || candidate.type === DeviceType.Wired)
+    .map(candidate => [candidate.name, candidate.connected, candidate.state]))
+
+  function scheduleRefresh() {
+    snapshotRevision++;
+    snapshotTimer.restart();
+  }
 
   function refresh() {
     sample.refreshPending = sample.running;
     if (sample.refreshPending)
       return;
-    sample.requestEpoch = epoch;
-    sample.detailed = detailsActive;
+    sample.revision = snapshotRevision;
     sample.exec(["timeout", "--kill-after=1s", "5s", backend, "network", "snapshot", detailsActive ? "details" : "link"]);
+  }
+
+  function resetCounters() {
+    previousCounters = null;
+    receiveRate = null;
+    transmitRate = null;
+  }
+
+  function updateCounters() {
+    if (!detailsActive || !connected)
+      return;
+    const counters = Status.interfaceCounters(countersFile.text(), data.interface);
+    const traffic = Status.traffic(previousCounters, counters, Date.now());
+    previousCounters = traffic.baseline;
+    receiveRate = traffic.receive;
+    transmitRate = traffic.transmit;
   }
 
   function refreshPing() {
@@ -68,44 +92,89 @@ Scope {
 
   function snapshot() {
     return Object.assign({}, data, { ssid: ssid, signal: signalStrength, security: security,
-      detailsActive: detailsActive, receiveBytesPerSecond: receiveRate, transmitBytesPerSecond: transmitRate, ping: ping, publicIp: publicIp });
+      detailsActive: detailsActive, rxBytes: previousCounters?.rx ?? null, txBytes: previousCounters?.tx ?? null,
+      receiveBytesPerSecond: receiveRate, transmitBytesPerSecond: transmitRate, ping: ping, publicIp: publicIp });
   }
 
-  onNativeStateChanged: refresh()
+  onNativeStateChanged: scheduleRefresh()
+  onActiveNetworkChanged: if (detailsActive) scheduleRefresh()
+  Component.onCompleted: scheduleRefresh()
   onDetailsActiveChanged: {
     epoch++;
-    sample.running = false;
-    probe.running = false;
-    publicProbe.running = false;
-    publicIp = { state: detailsActive ? "pending" : "idle", address: "" };
-    previousCounters = null;
-    receiveRate = null;
-    transmitRate = null;
-    ping = { target: "1.1.1.1", state: detailsActive ? "pending" : "idle", milliseconds: null };
-    refresh();
+    resetCounters();
+    probeReset();
+    ipConfigMonitor.running = detailsActive;
+    if (detailsActive || sample.running)
+      scheduleRefresh();
+    if (!detailsActive && data.detailed)
+      data = Object.assign({}, data, { detailed: false });
     refreshPing();
     refreshPublicIP();
   }
 
   Timer {
-    interval: root.detailsActive ? 2000 : 10000
-    running: true
-    repeat: true
-    triggeredOnStart: true
+    id: snapshotTimer
+    interval: 100
     onTriggered: root.refresh()
+  }
+  Timer {
+    id: routeRestartTimer
+    interval: 5000
+    onTriggered: routeMonitor.running = true
+  }
+  Process {
+    id: routeMonitor
+    running: true
+    command: ["stdbuf", "-oL", "ip", "-o", "monitor", "route", "address"]
+    onStarted: root.scheduleRefresh()
+    onExited: routeRestartTimer.restart()
+    stdout: SplitParser {
+      onRead: data => {
+        const line = String(data).trim();
+        // Main-table default routes can change the uplink even when both
+        // devices remain connected. Address changes matter to the details.
+        if (/^(?:Deleted )?default\s/.test(line)
+            || (root.detailsActive && /^(?:Deleted )?\d+: \S+\s+inet6?\s/.test(line)))
+          root.scheduleRefresh();
+      }
+    }
+  }
+  Process {
+    id: ipConfigMonitor
+    command: ["stdbuf", "-oL", "gdbus", "monitor", "--system", "--dest", "org.freedesktop.NetworkManager"]
+    stdout: SplitParser {
+      onRead: data => {
+        // DHCP and DNS updates may leave the interface and routes unchanged.
+        if (root.detailsActive && /^\/org\/freedesktop\/NetworkManager\/IP[46]Config\/[^:]+: org\.freedesktop\.DBus\.Properties\.PropertiesChanged\s/.test(String(data)))
+          root.scheduleRefresh();
+      }
+    }
+  }
+  FileView {
+    id: countersFile
+    path: root.detailsActive && root.connected ? root.countersPath : ""
+    preload: true
+    blockLoading: false
+    blockAllReads: false
+    onLoaded: root.updateCounters()
+    onLoadFailed: root.resetCounters()
   }
   Timer {
     interval: 2000
     running: root.detailsActive && root.connected
     repeat: true
-    triggeredOnStart: true
+    onTriggered: countersFile.reload()
+  }
+  Timer {
+    interval: 2000
+    running: root.detailsActive && root.connected
+    repeat: true
     onTriggered: root.refreshPing()
   }
   Timer {
     interval: 30000
     running: root.detailsActive && root.connected
     repeat: true
-    triggeredOnStart: true
     onTriggered: root.refreshPublicIP()
   }
   Process {
@@ -115,11 +184,10 @@ Scope {
       if (!running && refreshPending)
         root.refresh();
     }
-    property int requestEpoch: 0
-    property bool detailed: false
+    property int revision: 0
     stdout: StdioCollector { id: sampleOutput }
     onExited: function(exitCode) {
-      if (requestEpoch !== root.epoch)
+      if (revision !== root.snapshotRevision)
         return;
       let next;
       try {
@@ -130,19 +198,13 @@ Scope {
       const changed = next.interface !== root.data.interface || next.connected !== root.connected;
       if (changed) {
         root.epoch++;
-        root.previousCounters = null;
-        root.receiveRate = null;
-        root.transmitRate = null;
+        root.resetCounters();
         root.probeReset();
       }
-      if (detailed && root.detailsActive && next.connected) {
-        const traffic = Status.traffic(root.previousCounters, next, Date.now());
-        root.previousCounters = traffic.baseline;
-        root.receiveRate = traffic.receive;
-        root.transmitRate = traffic.transmit;
-      }
-      root.data = !detailed && !changed ? Object.assign({}, root.data, next) : next;
+      root.data = next;
       if (changed) {
+        if (root.detailsActive && root.connected)
+          countersFile.reload();
         root.refreshPing();
         root.refreshPublicIP();
       }

@@ -63,60 +63,28 @@ test "$(cat "$XDG_STATE_HOME/desktop-shell/preferences/focus")" = 1
 write_preference focus 0
 test "$(cat "$XDG_STATE_HOME/desktop-shell/preferences/focus")" = 0
 
-# Wallpaper failures must leave the saved selection unchanged, including an
-# early output failure followed by an output that would have succeeded.
+# A rejected selection or a transient preview must leave the saved path alone.
 (
   # shellcheck source=../src/backend/lib/wallpaper.sh
   source "$source_root/src/backend/lib/wallpaper.sh"
-  ensure_hypr_env() { :; }
-  sleep() { :; }
-  wallpaper_mode=success
   wallpaper_calls="$test_root/wallpaper-calls"
   current_wallpaper_file="$test_root/current-wallpaper"
   login_wallpaper_sync=
   wallpaper_image="$test_root/image.jpg"
+  desktop_shell_ipc_call() { printf '%s\n' "$@" >>"$wallpaper_calls"; }
   touch "$wallpaper_image"
   printf 'previous\n' >"$current_wallpaper_file"
-  mkdir -p "$test_root/wallpaper-bin"
-  export wallpaper_mode wallpaper_calls
-  export PATH="$test_root/wallpaper-bin:$PATH"
-  printf '#!%s\n' "$(command -v bash)" >"$test_root/wallpaper-bin/hyprctl"
-  cat >>"$test_root/wallpaper-bin/hyprctl" <<'SH'
-set -eu
-case "$1:$2" in
-  hyprpaper:listactive) test "$wallpaper_mode" != unavailable ;;
-  monitors:-j)
-    case "$wallpaper_mode" in
-      invalid-monitors) printf 'invalid\n' ;;
-      no-monitors) printf '[]\n' ;;
-      *) printf '[{"name":"ONE"},{"name":"TWO"}]\n' ;;
-    esac
-    test "$wallpaper_mode" != monitor-error
-    ;;
-  hyprpaper:wallpaper)
-    printf '%s\n' "$3" >>"$wallpaper_calls"
-    test "$wallpaper_mode" != apply-error || [[ "$3" != ONE,* ]]
-    ;;
-  *) exit 2 ;;
-esac
-SH
-  chmod +x "$test_root/wallpaper-bin/hyprctl"
   if (apply_wallpaper "$test_root/missing.jpg") 2>/dev/null; then
     printf 'missing wallpaper must fail\n' >&2
     exit 1
   fi
-  for wallpaper_mode in unavailable monitor-error invalid-monitors no-monitors apply-error; do
-    if (apply_wallpaper "$wallpaper_image") 2>/dev/null; then
-      printf 'wallpaper %s must fail\n' "$wallpaper_mode" >&2
-      exit 1
-    fi
-    test "$(cat "$current_wallpaper_file")" = previous
-  done
-  wallpaper_mode=success
-  : >"$wallpaper_calls"
+  preview_wallpaper "$wallpaper_image"
+  test "$(cat "$current_wallpaper_file")" = previous
+  test "$(cat "$wallpaper_calls")" = "$(printf '%s\n' wallpaper preview "$wallpaper_image")"
   apply_wallpaper "$wallpaper_image"
   test "$(cat "$current_wallpaper_file")" = "$wallpaper_image"
-  test "$(wc -l <"$wallpaper_calls")" -eq 2
+  reload_wallpaper
+  test "$(tail -n 2 "$wallpaper_calls")" = $'wallpaper\nreload'
 
   # A failed or stalled optional greeter sync cannot undo a saved wallpaper or
   # turn the session selection into a failed command.
@@ -506,164 +474,91 @@ test "${captured_fast_ipc_args[3]}" = call
 test "${captured_fast_ipc_args[4]}" = clipboardHistory
 test "${captured_fast_ipc_args[5]}" = refresh
 
+# Malformed arity is rejected before config loading or IPC dispatch.
+rm -f "$fast_ipc_args"
+for route in 'open extra' 'launcher toggle extra' 'ipc list extra' 'clipboard list-json extra' 'display status-json extra'; do
+  read -ra args <<<"$route"
+  for rejected_config in "$config_fixture" "$invalid_config"; do
+    status=0
+    DESKTOP_SHELL_TEST_FAST_IPC_ARGS="$fast_ipc_args" \
+      DESKTOP_SHELL_CONFIG="$rejected_config" PATH="$test_bin:$PATH" \
+      bash "$source_root/src/backend/desktop-shell.sh" "${args[@]}" >/dev/null 2>&1 || status="$?"
+    test "$status" = 2
+  done
+done
+test ! -e "$fast_ipc_args"
+
 clipboard_list="$test_root/clipboard-list"
+export DESKTOP_SHELL_TEST_CLIPBOARD_LIST="$clipboard_list"
 printf '%s\n' \
   $'101\tText with <markup> and a tab\tinside' \
   $'102\t[[ binary data 12 KiB png 640x480 ]]' \
-  'record-without-a-tab' >"$clipboard_list"
-printf '%s\n' \
-  "#!$(command -v bash)" \
-  'test "${1:-}" = list' \
-  'cat "$DESKTOP_SHELL_TEST_CLIPBOARD_LIST"' >"$test_bin/cliphist"
-chmod +x "$test_bin/cliphist"
-clipboard_json="$(
-  DESKTOP_SHELL_TEST_CLIPBOARD_LIST="$clipboard_list" \
-    DESKTOP_SHELL_CONFIG="$invalid_config" \
-    DESKTOP_SHELL_DEFAULT_CONFIG="$invalid_config" \
-    PATH="$test_bin:$PATH" \
-    bash "$source_root/src/backend/desktop-shell.sh" clipboard list-json
-)"
-jq -e \
-  --arg text_record "$(printf '%s' $'101\tText with <markup> and a tab\tinside' | base64 -w0)" \
-  --arg image_record "$(printf '%s' $'102\t[[ binary data 12 KiB png 640x480 ]]' | base64 -w0)" \
-  --arg fallback_record "$(printf '%s' 'record-without-a-tab' | base64 -w0)" \
-  '
-    length == 3 and
-    .[0] == {
-      entryId: "101",
-      label: "Text with <markup> and a tab\tinside",
-      record: $text_record,
-      preview: "",
-      kind: "text",
-      dimensions: "",
-      size: "",
-      createdAt: 0,
-      image: false
-    } and
-    .[1] == {
-      entryId: "102",
-      label: "[[ binary data 12 KiB png 640x480 ]]",
-      record: $image_record,
-      preview: "",
-      kind: "png",
-      dimensions: "640x480",
-      size: "12 KiB",
-      createdAt: 0,
-      image: true
-    } and
-    .[2] == {
-      entryId: "record-without-a-tab",
-      label: "record-without-a-tab",
-      record: $fallback_record,
-      preview: "",
-      kind: "text",
-      dimensions: "",
-      size: "",
-      createdAt: 0,
-      image: false
-    }
-  ' <<<"$clipboard_json" >/dev/null
-
-# Capture ages are recorded only for a successful new head, survive reads, and
-# disappear with their records. Old or reused IDs must never acquire false ages.
-# shellcheck source=../src/backend/lib/clipboard.sh
-source "$source_root/src/backend/lib/clipboard.sh"
-export DESKTOP_SHELL_TEST_CLIPBOARD_LIST="$clipboard_list"
-export DESKTOP_SHELL_TEST_CLIPBOARD_NEXT="$test_root/clipboard-next"
+  'record-without-an-id' >"$clipboard_list"
 printf '#!%s\n' "$(command -v bash)" >"$test_bin/cliphist"
 cat >>"$test_bin/cliphist" <<'CLIPHIST'
 case "$1" in
-  list) cat "$DESKTOP_SHELL_TEST_CLIPBOARD_LIST" ;;
-  store)
-    cat >/dev/null
-    [ "${DESKTOP_SHELL_TEST_STORE_FAIL:-0}" = 0 ] || exit 1
-    cp "$DESKTOP_SHELL_TEST_CLIPBOARD_NEXT" "$DESKTOP_SHELL_TEST_CLIPBOARD_LIST"
+  list)
+    case "${DESKTOP_SHELL_TEST_CLIPBOARD_LIST_STATUS:-}" in
+      empty) printf 'opening db: please store something first\n' >&2; exit 1 ;;
+      busy) printf 'opening db: timeout\n' >&2; exit 1 ;;
+      *) cat "$DESKTOP_SHELL_TEST_CLIPBOARD_LIST" ;;
+    esac
     ;;
-  delete)
-    IFS=$'\t' read -r id rest
-    awk -F '\t' -v id="$id" '$1 != id' "$DESKTOP_SHELL_TEST_CLIPBOARD_LIST" >"$DESKTOP_SHELL_TEST_CLIPBOARD_NEXT"
-    cp "$DESKTOP_SHELL_TEST_CLIPBOARD_NEXT" "$DESKTOP_SHELL_TEST_CLIPBOARD_LIST"
+  decode)
+    [ "$#" -eq 2 ] && [ "$2" = 101 ] || exit 1
+    printf 'clipboard fixture'
     ;;
-  wipe) : >"$DESKTOP_SHELL_TEST_CLIPBOARD_LIST" ;;
+  delete) cat >"$DESKTOP_SHELL_TEST_CLIPBOARD_DELETE" ;;
 esac
 CLIPHIST
-chmod +x "$test_bin/cliphist"
-printf '%s\n' $'103\thttps://example.com' >"$DESKTOP_SHELL_TEST_CLIPBOARD_NEXT"
-cat "$clipboard_list" >>"$DESKTOP_SHELL_TEST_CLIPBOARD_NEXT"
-printf sample | PATH="$test_bin:$PATH" \
-  DESKTOP_SHELL_CONFIG="$invalid_config" \
-  bash "$source_root/src/backend/desktop-shell.sh" clipboard store
-aged_json="$(PATH="$test_bin:$PATH" clipboard_list_json)"
-jq -e '.[0].createdAt > 0 and (.[1:] | all(.createdAt == 0))' <<<"$aged_json" >/dev/null
-ages_file="$(clipboard_age_file)"
-test "$(stat -c %a "$ages_file")" = 600
-saved_ages="$(cat "$ages_file")"
-# An ignored capture has the same head and must preserve its age.
-printf ignored | PATH="$test_bin:$PATH" clipboard_store
-test "$(cat "$ages_file")" = "$saved_ages"
-if printf failure | PATH="$test_bin:$PATH" DESKTOP_SHELL_TEST_STORE_FAIL=1 \
-  bash "$source_root/src/backend/desktop-shell.sh" clipboard store; then
-  printf 'failed store must propagate failure\n' >&2
+printf '#!%s\n' "$(command -v bash)" >"$test_bin/wl-copy"
+cat >>"$test_bin/wl-copy" <<'COPY'
+cat >"$DESKTOP_SHELL_TEST_COPY_OUTPUT"
+sleep 0.05
+touch "$DESKTOP_SHELL_TEST_COPY_DONE"
+exit "${DESKTOP_SHELL_TEST_COPY_STATUS:-0}"
+COPY
+printf '%s\n' \
+  "#!$(command -v bash)" \
+  'test "${19:-}" = "png:-[0]" || exit 1' \
+  'cat' >"$test_bin/magick"
+chmod +x "$test_bin/cliphist" "$test_bin/wl-copy" "$test_bin/magick"
+clipboard_cli() {
+  DESKTOP_SHELL_CONFIG="$invalid_config" DESKTOP_SHELL_DEFAULT_CONFIG="$invalid_config" \
+    PATH="$test_bin:$PATH" bash "$source_root/src/backend/desktop-shell.sh" clipboard "$@"
+}
+clipboard_cli list-json | jq -e '
+  . == [
+    {entryId:"101",label:"Text with <markup> and a tab\tinside",kind:"text",dimensions:"",size:"",image:false},
+    {entryId:"102",label:"[[ binary data 12 KiB png 640x480 ]]",kind:"png",dimensions:"640x480",size:"12 KiB",image:true}
+  ]
+' >/dev/null
+test "$(DESKTOP_SHELL_TEST_CLIPBOARD_LIST_STATUS=empty clipboard_cli list-json)" = '[]'
+if DESKTOP_SHELL_TEST_CLIPBOARD_LIST_STATUS=busy clipboard_cli list-json 2>/dev/null; then
+  printf 'clipboard list must report database errors\n' >&2
   exit 1
 fi
-test "$(cat "$ages_file")" = "$saved_ages"
-# Both MIME receivers must drain their pipes even while history is locked.
-# A browser can send a large image before servicing its text representation.
-mkfifo "$test_root/image-pipe" "$test_root/text-pipe"
-PATH="$test_bin:$PATH" timeout 5 bash -euo pipefail -c '
-  source "$1/src/backend/lib/clipboard.sh"
-  exec 8>"$(clipboard_age_file).lock"
-  flock 8
-  clipboard_store 8>&- <"$2/text-pipe" &
-  text_pid=$!
-  clipboard_store 8>&- <"$2/image-pipe" &
-  image_pid=$!
-  head -c 1048576 /dev/zero >"$2/image-pipe"
-  printf text >"$2/text-pipe"
-  flock -u 8
-  wait "$text_pid" "$image_pid"
-' bash "$source_root" "$test_root"
 
-# Same ID with different content is not the timestamped record.
-printf '%s\n' $'103\treused ID' >"$clipboard_list"
-PATH="$test_bin:$PATH" clipboard_list_json | jq -e '.[0].createdAt == 0' >/dev/null
-printf '%s\n' $'104\tnew capture' >"$DESKTOP_SHELL_TEST_CLIPBOARD_NEXT"
-printf sample | PATH="$test_bin:$PATH" clipboard_store
-jq -e 'keys == ["104"]' "$ages_file" >/dev/null
-# Delete clears metadata; a successful wipe clears the file entirely.
-delete_record="$(printf '%s' $'104\tnew capture' | base64 -w0)"
-PATH="$test_bin:$PATH" clipboard_delete "$delete_record" 104 text
-jq -e 'length == 0' "$ages_file" >/dev/null
-printf sample | PATH="$test_bin:$PATH" clipboard_store
-PATH="$test_bin:$PATH" clipboard_wipe
-test ! -e "$ages_file"
-
-# Copying must not load shell configuration, and must wait for the writer.
-printf '%s\n' \
-  "#!$(command -v bash)" \
-  'test "${1:-}" = decode || exit 1' \
-  'cat' >"$test_bin/cliphist"
-printf '%s\n' \
-  "#!$(command -v bash)" \
-  'cat >"$DESKTOP_SHELL_TEST_COPY_OUTPUT"' \
-  'sleep 0.05' \
-  'touch "$DESKTOP_SHELL_TEST_COPY_DONE"' \
-  'exit "${DESKTOP_SHELL_TEST_COPY_STATUS:-0}"' >"$test_bin/wl-copy"
-chmod +x "$test_bin/cliphist" "$test_bin/wl-copy"
 export DESKTOP_SHELL_TEST_COPY_OUTPUT="$test_root/copied"
 export DESKTOP_SHELL_TEST_COPY_DONE="$test_root/copy-done"
-copy_record="$(printf '%s' $'101\tsample' | base64 -w0)"
-DESKTOP_SHELL_CONFIG="$invalid_config" \
-  DESKTOP_SHELL_DEFAULT_CONFIG="$invalid_config" \
-  PATH="$test_bin:$PATH" \
-  bash "$source_root/src/backend/desktop-shell.sh" clipboard copy "$copy_record"
-test "$(cat "$DESKTOP_SHELL_TEST_COPY_OUTPUT")" = $'101\tsample'
+export DESKTOP_SHELL_TEST_CLIPBOARD_DELETE="$test_root/deleted"
+clipboard_cli copy 101
+test "$(cat "$DESKTOP_SHELL_TEST_COPY_OUTPUT")" = 'clipboard fixture'
 test -f "$DESKTOP_SHELL_TEST_COPY_DONE"
-if DESKTOP_SHELL_TEST_COPY_STATUS=1 PATH="$test_bin:$PATH" \
-  bash "$source_root/src/backend/desktop-shell.sh" clipboard copy "$copy_record"; then
+test "$(clipboard_cli preview 101 png | base64 -d)" = 'clipboard fixture'
+clipboard_cli delete 102
+test "$(cat "$DESKTOP_SHELL_TEST_CLIPBOARD_DELETE")" = 102
+rm "$DESKTOP_SHELL_TEST_COPY_DONE"
+if clipboard_cli copy 999; then
+  printf 'clipboard copy must propagate decode failure\n' >&2
+  exit 1
+fi
+test ! -e "$DESKTOP_SHELL_TEST_COPY_DONE"
+if DESKTOP_SHELL_TEST_COPY_STATUS=1 clipboard_cli copy 101; then
   printf 'clipboard copy must propagate writer failure\n' >&2
   exit 1
 fi
+test -z "$(find "$XDG_RUNTIME_DIR" -maxdepth 1 -name 'desktop-shell-copy.*' -print)"
 
 profile_ipc_args="$test_root/profile-ipc-args"
 printf '#!%s\nif [ "${6:-}" = profileReady ]; then printf "true\\n"; else printf "%%s\\n" "$@" >"$DESKTOP_SHELL_TEST_PROFILE_IPC_ARGS"; fi\n' \
@@ -980,6 +875,22 @@ jq -e '(.profiles | length == 1) and .profiles[0].outputs[1].transform == 1' "$d
 # or discard the pending rollback. Cover both removal and addition of an output.
 cp "$monitors_json" "$test_root/connected-monitors.json"
 cp "$display_profiles_file" "$test_root/saved-profiles.json"
+
+# A Keep request arriving after the deadline loses even if the timer is pending.
+apply_result="$(PATH="$test_bin:$PATH" display_apply_request '{"preset":"extend","primary":"eDP-1"}')"
+display_token="$(jq -r '.token' <<<"$apply_result")"
+jq --argjson now "$(date +%s)" '.deadline = $now - 1' "$display_pending_file" >"$display_pending_file.next"
+mv "$display_pending_file.next" "$display_pending_file"
+if PATH="$test_bin:$PATH" display_keep "$display_token" 2>"$test_root/display-error"; then
+  printf 'confirmation must fail after the deadline\n' >&2
+  exit 1
+fi
+grep -Fx 'desktop-shell: display confirmation expired' "$test_root/display-error" >/dev/null
+cmp "$display_profiles_file" "$test_root/saved-profiles.json"
+test -r "$display_pending_file"
+PATH="$test_bin:$PATH" display_rollback "$display_token"
+grep -Fx -- '--timer-property=AccuracySec=1s' "$systemd_run_args" >/dev/null
+
 for topology_change in unplug plug; do
   apply_result="$(PATH="$test_bin:$PATH" display_apply_request '{"preset":"extend","primary":"eDP-1"}')"
   display_token="$(jq -r '.token' <<<"$apply_result")"

@@ -23,8 +23,9 @@ case "$2" in
   list-json)
     printf 'list\n' >>"$TEST_LIST_LOG"
     generation="$(wc -l <"$TEST_LIST_LOG")"
-    printf '[{"entryId":"fixture","record":"fixture","label":"Example","kind":"text","preview":"","dimensions":"","image":false,"size":7,"createdAt":0,"generation":%s}]\n' "$generation"
+    printf '[{"entryId":"fixture","label":"Example","kind":"text","dimensions":"","image":false,"size":7,"generation":%s}]\n' "$generation"
     ;;
+  watch) exec sleep 60 ;;
   delete)
     printf 'delete %s\n' "$3" >>"$TEST_ACTION_LOG"
     [ "$3" != failed ]
@@ -41,8 +42,6 @@ chmod +x "$test_root/backend"
 export DESKTOP_SHELL_BACKEND="$test_root/backend"
 export TEST_ACTION_LOG="$test_root/actions"
 export TEST_LIST_LOG="$test_root/lists"
-export TEST_PREVIEW_PATH="$test_root/preview.svg"
-printf '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>\n' >"$TEST_PREVIEW_PATH"
 : >"$TEST_ACTION_LOG"
 : >"$TEST_LIST_LOG"
 mkdir -m 700 "$test_root/runtime" "$test_root/data" "$test_root/user-data" "$test_root/home" "$test_root/config" "$test_root/state"

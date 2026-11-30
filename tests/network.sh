@@ -12,6 +12,7 @@ printf '2000\n' >"$DESKTOP_SHELL_SYS_ROOT/class/net/wlan0/statistics/tx_bytes"
 printf '1000\n' >"$DESKTOP_SHELL_SYS_ROOT/class/net/eth0/speed"
 fixture_devices=$'wlan0:wifi:connected\neth0:ethernet:connected\nvpn0:tun:connected (externally)'
 fixture_routes='[{"dev":"wlan0","metric":100},{"dev":"eth0","metric":200},{"dev":"vpn0","metric":0}]'
+fixture_routes6='[]'
 fixture_nm_failure=0
 fixture_ping_status=0
 nmcli() {
@@ -26,7 +27,13 @@ nmcli() {
     return 2
   fi
 }
-ip() { if [ "$2" = -4 ]; then printf '%s\n' "$fixture_routes"; else printf '[]\n'; fi; }
+ip() {
+  if [ "$2" = -4 ]; then
+    printf '%s\n' "$fixture_routes"
+  else
+    printf '%s\n' "$fixture_routes6"
+  fi
+}
 iw() { printf 'freq: 5300.0\ntx bitrate: 866.7 MBit/s 80MHz\n'; }
 ping() {
   [ "$*" = '-n -c 1 -W 1 -w 2 1.1.1.1' ] || return 2
@@ -41,7 +48,13 @@ network_snapshot_json details | jq -e '
   and .rxBytes == 1000 and .txBytes == 2000' >/dev/null
 fixture_routes='[{"dev":"eth0","metric":10},{"dev":"wlan0","metric":100}]'
 network_snapshot_json details | jq -e '.type == "ethernet" and .interface == "eth0" and .linkMbps == 1000 and .rxBytes == null' >/dev/null
+fixture_routes='[{"dev":"vpn0","metric":0}]'
+fixture_routes6='[{"dev":"wlan0","metric":100}]'
+network_snapshot_json link | jq -e '.interface == "wlan0"' >/dev/null
+fixture_routes='[{"dev":"eth0","metric":200}]'
+network_snapshot_json link | jq -e '.interface == "eth0"' >/dev/null
 fixture_routes='[]'
+fixture_routes6='[]'
 network_snapshot_json link | jq -e '.type == "ethernet"' >/dev/null
 fixture_devices=$'vpn0:tun:connected (externally)\nwlan0:wifi:disconnected'
 network_snapshot_json details | jq -e '.available and (.connected | not) and .interface == "" and (has("ipv4") | not)' >/dev/null

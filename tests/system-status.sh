@@ -12,6 +12,7 @@ mkdir -p "$test_root/profiles" "$test_root/old/specialisation" "$test_root/new" 
 ln -s "$test_root/old" "$test_root/profiles/system-1-link"
 ln -s "$test_root/new" "$test_root/profiles/system-2-link"
 ln -s system-2-link "$test_root/profiles/system"
+ln -s "$test_root/missing" "$test_root/profiles/system-10-link"
 ln -s "$test_root/special" "$test_root/old/specialisation/demo"
 ln -s "$test_root/old" "$test_root/current"
 

@@ -32,8 +32,8 @@ manager stay in your configuration.
   keybinding reference.
 - A separate PAM-backed lock screen and an optional greetd login screen.
 
-NetworkManager supplies Wi-Fi controls, PipeWire supplies audio, BlueZ supplies
-Bluetooth, and hyprpaper applies wallpapers. Hardware controls appear as their
+NetworkManager supplies Wi-Fi controls, PipeWire supplies audio, and BlueZ supplies
+Bluetooth. Hardware controls appear as their
 backends become available. Tailscale and browser tabs are optional integrations.
 
 ## Documentation

@@ -12,6 +12,7 @@ import "../common"
 
 Scope {
   id: shell
+  required property WallpaperBackground wallpaper
   property var taskHost: null
   function cancelTask() {
     if (applyPath.length > 0)
@@ -42,26 +43,14 @@ Scope {
   }
 
   property string backend: Quickshell.env("WALLPAPER_PICKER_BACKEND")
-  property string currentPath: ""
+  readonly property string currentPath: wallpaper.savedPath
   property var allWallpapers: []
   property bool open: false
   property bool ready: false
-  property bool accepted: false
   property bool closing: false
-  property bool currentLoaded: false
-  property bool listLoaded: false
   property string pendingPreviewPath: ""
-  property string previewStartedPath: ""
   property string applyPath: ""
   property string applyError: ""
-
-  function imageUrl(path) {
-    if (!path)
-      return "";
-
-    var encoded = encodeURI(path).replace(/#/g, "%23").replace(/\?/g, "%3F");
-    return encoded[0] === "/" ? "file://" + encoded : encoded;
-  }
 
   function itemAt(index) {
     if (index < 0 || index >= filteredModel.count)
@@ -99,19 +88,17 @@ Scope {
   }
 
   function previewCurrent() {
-    if (!open || closing || !ready || filteredModel.count === 0)
+    if (!open || closing || !ready)
       return;
 
-    var item = currentItem();
-    if (item) {
-      pendingPreviewPath = item.path;
-      previewDebounce.restart();
-    }
+    const path = currentItem()?.path || currentPath;
+    if (pendingPreviewPath === path)
+      return;
+    pendingPreviewPath = path;
+    previewDebounce.restart();
   }
 
   function finishLoading() {
-    if (!currentLoaded || !listLoaded)
-      return;
     ready = true;
     applyFilter();
     if (open)
@@ -130,9 +117,31 @@ Scope {
     applyError = "";
     applyPath = item.path;
     previewDebounce.stop();
-    // Finish the current preview before committing the selected image.
-    if (!previewProc.running)
+    applyTimeout.restart();
+    wallpaper.previewPath = applyPath;
+    finishPreview();
+  }
+
+  function finishPreview() {
+    if (!applyPath || applyProc.running || wallpaper.requestedPath !== applyPath)
+      return;
+    if (wallpaper.failed) {
+      failApply("Could not load wallpaper");
+    } else if (wallpaper.ready) {
+      applyTimeout.stop();
       applyProc.running = true;
+    }
+  }
+
+  function failApply(message) {
+    applyTimeout.stop();
+    applyPath = "";
+    closing = false;
+    applyError = message;
+    if (open)
+      carousel.forceActiveFocus();
+    else
+      wallpaper.clearPreview();
   }
 
   function cancel() {
@@ -141,10 +150,7 @@ Scope {
 
     closing = true;
     previewDebounce.stop();
-    if (!accepted && currentPath.length > 0) {
-      pendingPreviewPath = currentPath;
-      previewDebounce.restart();
-    }
+    wallpaper.clearPreview();
     close();
   }
 
@@ -155,17 +161,13 @@ Scope {
       taskHost.requestTask(shell, placement.screen);
     if (open)
       return;
-    accepted = false;
     closing = false;
     ready = false;
-    currentLoaded = false;
-    listLoaded = false;
     pendingPreviewPath = "";
     applyError = "";
     search.text = "";
     filteredModel.clear();
     open = true;
-    currentProc.running = true;
     listProc.running = true;
   }
 
@@ -177,18 +179,6 @@ Scope {
     target: "wallpaperPicker"
     function pick() { shell.openPicker(); }
     function close() { shell.cancel(); }
-  }
-
-  Process {
-    id: currentProc
-    command: [shell.backend, "current"]
-    stdout: StdioCollector {
-      onStreamFinished: {
-        shell.currentPath = text.trim();
-        shell.currentLoaded = true;
-        shell.finishLoading();
-      }
-    }
   }
 
   Process {
@@ -205,7 +195,6 @@ Scope {
           console.error("wallpaper-picker: failed to parse wallpaper list: " + error);
         }
 
-        shell.listLoaded = true;
         shell.finishLoading();
       }
     }
@@ -214,26 +203,19 @@ Scope {
   Timer {
     id: previewDebounce
     interval: 120
-    onTriggered: {
-      if (shell.pendingPreviewPath.length === 0 || shell.applyPath.length > 0)
-        return;
-      if (previewProc.running) {
-        restart();
-        return;
-      }
-      shell.previewStartedPath = shell.pendingPreviewPath;
-      previewProc.exec(["timeout", "--kill-after=1s", "8s", shell.backend, "preview", shell.previewStartedPath]);
-    }
+    onTriggered: shell.wallpaper.previewPath = shell.pendingPreviewPath === shell.currentPath ? "" : shell.pendingPreviewPath
   }
 
-  Process {
-    id: previewProc
-    onExited: {
-      if (shell.applyPath.length > 0)
-        applyProc.running = true;
-      else if (shell.pendingPreviewPath.length > 0 && shell.pendingPreviewPath !== shell.previewStartedPath)
-        previewDebounce.restart();
-    }
+  Connections {
+    target: shell.wallpaper
+    function onReadyChanged() { shell.finishPreview(); }
+    function onFailedChanged() { shell.finishPreview(); }
+  }
+
+  Timer {
+    id: applyTimeout
+    interval: 8000
+    onTriggered: shell.failApply("Wallpaper did not finish loading")
   }
 
   Process {
@@ -244,26 +226,16 @@ Scope {
     stderr: StdioCollector { onStreamFinished: applyProc.errorOutput = text }
     onRunningChanged: {
       // FailedToStart has no exited signal. Normal exits clear applyPath first.
-      if (!running && shell.applyPath.length > 0) {
-        shell.applyPath = "";
-        shell.closing = false;
-        shell.applyError = "Could not start wallpaper command";
-        if (shell.open)
-          carousel.forceActiveFocus();
-      }
+      if (!running && shell.applyPath.length > 0)
+        shell.failApply("Could not start wallpaper command");
     }
     onExited: function(exitCode, exitStatus) {
       if (exitCode === 0 && exitStatus === 0) {
-        shell.accepted = true;
-        shell.currentPath = shell.applyPath;
+        shell.wallpaper.accept(shell.applyPath);
         shell.applyPath = "";
         shell.close();
       } else {
-        shell.applyPath = "";
-        shell.closing = false;
-        shell.applyError = errorOutput.trim().replace(/^desktop-shell: /, "") || "Could not apply wallpaper";
-        if (shell.open)
-          carousel.forceActiveFocus();
+        shell.failApply(errorOutput.trim().replace(/^desktop-shell: /, "") || "Could not apply wallpaper");
       }
     }
   }
@@ -470,7 +442,7 @@ Scope {
               id: image
               anchors.fill: parent
               opacity: 1
-              source: shell.imageUrl(tile.path)
+              source: shell.wallpaper.imageUrl(tile.path)
               sourceSize.width: Math.max(1, Math.ceil(width * Screen.devicePixelRatio))
               sourceSize.height: Math.max(1, Math.ceil(height * Screen.devicePixelRatio))
               asynchronous: true

@@ -14,6 +14,14 @@ TestCase {
     ];
   }
   function test_signal_levels(data) { compare(Status.signalLevel(data.signal), data.icon); }
+  function test_counters_read_one_interface() {
+    const text = "Inter-| Receive | Transmit\n"
+      + " wlan0: 1000 2 0 0 0 0 0 0 2000 3 0 0 0 0 0 0\n"
+      + " eth0: 3000 4 0 0 0 0 0 0 4000 5 0 0 0 0 0 0\n";
+    compare(Status.interfaceCounters(text, "eth0"), { interface: "eth0", rxBytes: 3000, txBytes: 4000 });
+    compare(Status.interfaceCounters(text, "wg0"), { interface: "wg0", rxBytes: null, txBytes: null });
+    compare(Status.interfaceCounters("eth0: 5 6\n", "eth0"), { interface: "eth0", rxBytes: null, txBytes: null });
+  }
   function test_traffic_handover_reset_and_suspend() {
     const sample = { interface: "wlan0", rxBytes: 1000, txBytes: 2000 };
     const first = Status.traffic(null, sample, 1000);

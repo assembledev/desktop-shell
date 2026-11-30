@@ -20,11 +20,15 @@ ShellRoot {
     if (!condition) { console.error("FAIL clipboard actions: " + message); Qt.exit(1); }
   }
   function generation() { return Number(history.entries[0]?.generation || 0); }
-  function item(record) { return {record: record, entryId: "fixture", kind: "text"}; }
+  function item(entryId) { return {entryId: entryId}; }
   Timer {
     interval: 50; running: true; repeat: true
     onTriggered: {
-      if (!history.hydrated) return;
+      if (!history.hydrated) {
+        if (!history.open)
+          history.open = true;
+        return;
+      }
       switch (suite.step) {
       case 0:
         history.open = true;
@@ -48,7 +52,6 @@ ShellRoot {
         break;
       case 2:
         if (suite.generation() <= suite.lastGeneration) return;
-        history.previewPaths = {fixture: Quickshell.env("TEST_PREVIEW_PATH")};
         suite.lastGeneration = suite.generation();
         history.deleteItem(suite.item("failed"));
         history.deleteItem(suite.item("ignored"));
@@ -83,7 +86,6 @@ ShellRoot {
       case 6:
         if (suite.generation() <= suite.lastGeneration) return;
         suite.verify(history.message === "Failed to wipe clipboard history", "crashed wipe was not reported");
-        suite.verify(history.previewPaths.fixture === Quickshell.env("TEST_PREVIEW_PATH"), "failed wipe discarded preview state");
         suite.workingBackend = history.backend;
         history.backend = suite.workingBackend + "-missing";
         history.deleteItem(suite.item("missing"));

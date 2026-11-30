@@ -13,7 +13,7 @@ system_status_watch() {
 system_status_json() {
   local system_path="${1:-/run/current-system}"
   local profiles="${2:-/nix/var/nix/profiles}"
-  local running profile candidate specialisation state=test timestamp
+  local running profile specialisation state=test timestamp
 
   if ! running="$(readlink -e -- "$system_path")"; then
     printf '{"available":false}\n'
@@ -21,13 +21,12 @@ system_status_json() {
   fi
 
   for profile in "$profiles"/system-*-link; do
-    candidate="$(readlink -e -- "$profile")" || continue
-    if [ "$candidate" = "$running" ]; then
+    if [[ "$profile" -ef "$running" ]]; then
       state=switch
       break
     fi
-    for specialisation in "$candidate"/specialisation/*; do
-      if [ "$(readlink -e -- "$specialisation" 2>/dev/null)" = "$running" ]; then
+    for specialisation in "$profile"/specialisation/*; do
+      if [[ "$specialisation" -ef "$running" ]]; then
         state=switch
         break 2
       fi

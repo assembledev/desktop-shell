@@ -35,9 +35,8 @@ Scope {
   property bool loading: false
   property bool hydrated: false
   property bool refreshPending: false
+  property int openRevision: 0
   property var entries: []
-  property var previewPaths: ({})
-  property double ageNow: Date.now() / 1000
   property string readError: ""
   property string actionError: ""
   readonly property string message: actionError || readError
@@ -45,7 +44,14 @@ Scope {
   property bool wipeArmed: false
 
   onOpenChanged: {
-    if (!open) {
+    openRevision++;
+    if (open) {
+      entries = [];
+      applyFilter();
+      refresh(true);
+    } else {
+      refreshTimer.stop();
+      refreshPending = false;
       if (taskHost)
         taskHost.releaseTask(root);
       wipeArmed = false;
@@ -53,47 +59,10 @@ Scope {
     }
   }
 
-  function imageUrl(path) {
-    if (!path)
-      return "";
-    const encoded = encodeURI(path).replace(/#/g, "%23").replace(/\?/g, "%3F");
-    return encoded[0] === "/" ? "file://" + encoded : encoded;
-  }
-
-  function recordAge(createdAt) {
-    if (!(createdAt > 0))
-      return "";
-    const seconds = Math.max(0, ageNow - createdAt);
-    if (seconds < 60)
-      return "now";
-    if (seconds < 3600)
-      return Math.floor(seconds / 60) + "m";
-    if (seconds < 86400)
-      return Math.floor(seconds / 3600) + "h";
-    return Math.floor(seconds / 86400) + "d";
-  }
-
   function displayLabel(item) {
     if (item.image)
       return "Image " + (item.dimensions || "");
     return String(item.label || "").replace(/\s+/g, " ").trim();
-  }
-
-  function rememberPreview(entryId, path) {
-    if (path.length > 0) {
-      const next = Object.assign({}, previewPaths);
-      next[entryId] = path;
-      previewPaths = next;
-    }
-  }
-
-  function prunePreviews() {
-    const next = ({});
-    for (const item of entries) {
-      if (previewPaths[item.entryId])
-        next[item.entryId] = previewPaths[item.entryId];
-    }
-    previewPaths = next;
   }
 
   function applyFilter() {
@@ -130,12 +99,15 @@ Scope {
   }
 
   function refresh(showLoading) {
+    if (!open)
+      return;
     if (showLoading && entries.length === 0)
       loading = true;
     if (listProc.running) {
       refreshPending = true;
       return;
     }
+    listProc.revision = openRevision;
     listProc.running = true;
   }
 
@@ -149,18 +121,12 @@ Scope {
       return;
     }
     inputIntent.claimKeyboard();
-    ageNow = Date.now() / 1000;
     open = true;
     actionError = "";
     if (search.text.length > 0)
       search.text = "";
     else
       applyFilter();
-    if (!hydrated) {
-      loading = true;
-      if (!listProc.running)
-        refresh(true);
-    }
     Qt.callLater(function() { search.forceActiveFocus(); });
   }
 
@@ -186,17 +152,17 @@ Scope {
   }
 
   function copyItem(item) {
-    if (!item || !item.record || actionInProgress())
+    if (!item || !item.entryId || actionInProgress())
       return;
     actionError = "";
-    copyProc.exec([backend, "clipboard", "copy", item.record]);
+    copyProc.exec([backend, "clipboard", "copy", item.entryId]);
   }
 
   function deleteItem(item) {
-    if (!item || !item.record || actionInProgress())
+    if (!item || !item.entryId || actionInProgress())
       return;
     actionError = "";
-    deleteProc.exec([backend, "clipboard", "delete", item.record, item.entryId, item.kind]);
+    deleteProc.exec([backend, "clipboard", "delete", item.entryId]);
   }
 
   function wipe() {
@@ -214,10 +180,24 @@ Scope {
   }
 
   Timer {
-    interval: 15000
-    repeat: true
+    id: refreshTimer
+    interval: 100
+    onTriggered: root.refresh(false)
+  }
+
+  Process {
     running: root.open
-    onTriggered: root.ageNow = Date.now() / 1000
+    command: [root.backend, "clipboard", "watch"]
+    stdout: SplitParser {
+      onRead: if (root.open) refreshTimer.restart()
+    }
+    stderr: SplitParser {
+      // Reconcile writes that landed before the directory watch was registered.
+      onRead: function(line) {
+        if (root.open && line === "Watches established.")
+          refreshTimer.restart();
+      }
+    }
   }
 
   Timer {
@@ -244,9 +224,12 @@ Scope {
 
   Process {
     id: listProc
+    property int revision: 0
     command: [root.backend, "clipboard", "list-json"]
     stdout: StdioCollector {
       onStreamFinished: {
+        if (listProc.revision !== root.openRevision)
+          return;
         try {
           const entries = JSON.parse(text);
           if (!Array.isArray(entries))
@@ -260,14 +243,15 @@ Scope {
           console.error("clipboard-history: JSON parse failed: " + error);
         }
         root.loading = false;
-        root.prunePreviews();
         root.applyFilter();
       }
     }
     onExited: function(exitCode, exitStatus) {
-      root.loading = false;
-      if (exitCode !== 0 || exitStatus !== 0)
-        root.readError = "Failed to read clipboard";
+      if (revision === root.openRevision) {
+        root.loading = false;
+        if (exitCode !== 0 || exitStatus !== 0)
+          root.readError = "Failed to read clipboard";
+      }
       if (root.refreshPending) {
         root.refreshPending = false;
         Qt.callLater(function() { root.refresh(false); });
@@ -325,15 +309,11 @@ Scope {
     }
     command: [root.backend, "clipboard", "wipe"]
     onExited: function(exitCode, exitStatus) {
-      if (exitCode === 0 && exitStatus === 0)
-        root.previewPaths = ({});
-      else
+      if (exitCode !== 0 || exitStatus !== 0)
         root.actionError = "Failed to wipe clipboard history";
       root.refresh(false);
     }
   }
-
-  Component.onCompleted: root.refresh(false)
 
   ListModel {
     id: filteredModel
@@ -602,18 +582,18 @@ Scope {
             required property int index
             required property string entryId
             required property string label
-            required property string record
-            required property string preview
             required property string kind
             required property string dimensions
             required property bool image
             required property string size
-            required property double createdAt
 
             readonly property bool selected: ListView.isCurrentItem
             readonly property bool link: !image && /^https?:\/\/[^\s]+$/i.test(label.trim())
             readonly property string cleanLabel: root.displayLabel(item)
-            readonly property string previewPath: root.previewPaths[entryId] || preview
+            readonly property bool previewVisible: y + height > list.contentY
+              && y < list.contentY + list.height
+            property bool previewLoaded: false
+            property string previewData: ""
 
             width: list.width - (scrollBar.visible ? scrollBar.width + 6 : 0)
             height: image ? 112 : 64
@@ -642,16 +622,15 @@ Scope {
               onClicked: root.copyItem(item)
             }
 
-            Component.onCompleted: {
-              if (item.image && item.previewPath.length === 0)
-                previewProc.running = true;
-            }
-
             Process {
-              id: previewProc
-              command: [root.backend, "clipboard", "preview", item.record, item.entryId, item.kind]
-              stdout: StdioCollector {
-                onStreamFinished: root.rememberPreview(item.entryId, text.trim())
+              running: root.open && item.image && item.previewVisible && !item.previewLoaded
+              command: [root.backend, "clipboard", "preview", item.entryId, item.kind]
+              stdout: StdioCollector { id: previewOutput }
+              onExited: function(code) {
+                if (code === 0)
+                  item.previewData = previewOutput.text;
+                if (code === 0 || item.previewVisible)
+                  item.previewLoaded = true;
               }
             }
 
@@ -670,10 +649,14 @@ Scope {
                 clip: true
 
                 Image {
-                  visible: item.image && item.previewPath.length > 0
+                  id: thumbnail
+                  visible: status === Image.Ready
                   anchors.fill: parent
                   anchors.margins: 1
-                  source: root.imageUrl(item.previewPath)
+                  source: item.previewData
+                    ? "data:image/png;base64," + item.previewData
+                    : ""
+                  cache: false
                   sourceSize.width: Math.max(1, Math.ceil(width * Screen.devicePixelRatio))
                   sourceSize.height: Math.max(1, Math.ceil(height * Screen.devicePixelRatio))
                   asynchronous: true
@@ -682,7 +665,7 @@ Scope {
                 }
 
                 ShellSymbol {
-                  visible: !item.image || item.previewPath.length === 0
+                  visible: thumbnail.status !== Image.Ready
                   anchors.centerIn: parent
                   symbol: item.image ? "image" : item.link ? "link" : "document"
                   tint: item.image ? theme.info : theme.textSecondary
@@ -722,15 +705,6 @@ Scope {
               Item {
                 Layout.preferredWidth: 40
                 Layout.fillHeight: true
-
-                Text {
-                  anchors.top: parent.top
-                  anchors.right: parent.right
-                  text: root.recordAge(item.createdAt)
-                  color: theme.textMuted
-                  font.family: theme.uiFontFamily
-                  font.pixelSize: 11
-                }
 
                 IconButton {
                   anchors.right: parent.right

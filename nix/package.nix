@@ -18,21 +18,18 @@ let
       }
       ''
         export LANG=C.UTF-8
-        status=0
-        while IFS= read -r -d $'\0' file; do
-          qmllint \
-            --ignore-settings \
-            --import error \
-            --Quick.layout-positioning error \
-            --unqualified disable \
-            --missing-property disable \
-            --incompatible-type disable \
-            --uncreatable-type disable \
-            -I ${pkgs.kdePackages.qtdeclarative}/lib/qt-6/qml \
-            -I ${pkgs.quickshell}/lib/qt-6/qml \
-            "$file" || status=1
-        done < <(find ${sources.qml}/src -type f -name '*.qml' -print0)
-        test "$status" -eq 0
+        mapfile -d $'\0' -t files < <(find ${sources.qml}/src -type f -name '*.qml' -print0)
+        qmllint \
+          --ignore-settings \
+          --import error \
+          --Quick.layout-positioning error \
+          --unqualified disable \
+          --missing-property disable \
+          --incompatible-type disable \
+          --uncreatable-type disable \
+          -I ${pkgs.kdePackages.qtdeclarative}/lib/qt-6/qml \
+          -I ${pkgs.quickshell}/lib/qt-6/qml \
+          "''${files[@]}"
 
         mkdir -p "$out/share/desktop-shell/qml"
         cp -R ${sources.qml}/src/modules "$out/share/desktop-shell/qml/modules"
@@ -78,8 +75,10 @@ let
         ddcutil
         findutils
         gawk
+        glib
         gnugrep
         gnused
+        imagemagick
         inotify-tools
         iproute2
         iputils

@@ -4,6 +4,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Bluetooth
 import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Networking
@@ -72,17 +73,19 @@ Scope {
   property string connectionTargetSsid: ""
   readonly property bool wifiBusy: wifi.busy
   readonly property bool wifiToggleAvailable: wifi.backendAvailable && wifi.hardwareEnabled && wifi.device !== null && !wifiBusy
-  property bool bluetoothAvailable: false
-  property bool bluetoothEnabled: false
-  property bool bluetoothDiscoverable: false
-  property bool bluetoothPairable: false
-  property bool bluetoothDiscovering: false
-  property bool bluetoothStatusReady: false
-  property bool bluetoothDevicesReady: false
-  property var bluetoothDevices: []
+  readonly property BluetoothAdapter bluetoothAdapter: Bluetooth.defaultAdapter
+  readonly property bool bluetoothAvailable: bluetoothAdapter !== null
+  readonly property bool bluetoothEnabled: bluetoothAdapter?.enabled ?? false
+  readonly property bool bluetoothDiscoverable: bluetoothAdapter?.discoverable ?? false
+  readonly property bool bluetoothPageActive: open && page === "bluetooth"
+  readonly property var bluetoothDevices: bluetoothEnabled
+    ? Array.from(bluetoothAdapter.devices.values).sort(function (a, b) {
+      if (a.connected !== b.connected)
+        return a.connected ? -1 : 1;
+      return a.name.localeCompare(b.name);
+    }) : []
   property string bluetoothOperation: ""
   property string bluetoothOperationAddress: ""
-  property string bluetoothOperationName: ""
   property string bluetoothError: ""
   property bool bluetoothSessionActive: false
   property bool bluetoothSessionClosing: false
@@ -90,10 +93,7 @@ Scope {
   property bool bluetoothDiscoveryStopRequested: false
   property string pendingBluetoothForgetAddress: ""
   readonly property bool bluetoothBusy: bluetoothOperation.length > 0
-  property int bluetoothGeneration: 0
-  property double lastBluetoothPollAt: 0
-  readonly property int bluetoothPollInterval: 3000
-  readonly property int bluetoothStaleAfter: 10000
+  property double lastBluetoothPageTick: 0
   readonly property int backendQueryTimeout: 6
   property real brightness: 0
   property string brightnessBackend: "backlight"
@@ -143,6 +143,7 @@ Scope {
   property var notifications: []
   property var clearedNotifications: []
   property var expandedNotificationGroups: ({})
+  property var notificationReplyDrafts: ({})
   property double notificationTimelineNow: Date.now()
   property var notificationPopupById: ({})
   property bool focusMode: false
@@ -295,6 +296,17 @@ Scope {
 
   function itemNotification(item) {
     return item?.notification || null;
+  }
+
+  function setNotificationReplyDraft(id, text) {
+    if (id === undefined || id === null || (notificationReplyDrafts[id] ?? "") === text)
+      return;
+    const drafts = Object.assign({}, notificationReplyDrafts);
+    if (text.length > 0)
+      drafts[id] = text;
+    else
+      delete drafts[id];
+    notificationReplyDrafts = drafts;
   }
 
   function notificationAppName(notification) {
@@ -676,8 +688,6 @@ Scope {
   }
 
   function bluetoothSummaryText() {
-    if (!bluetoothStatusReady)
-      return "Checking";
     if (!bluetoothAvailable)
       return "Unavailable";
     if (bluetoothOperation === "enable")
@@ -695,16 +705,7 @@ Scope {
     return "On · private";
   }
 
-  function bluetoothHeaderTitle() {
-    if (!bluetoothStatusReady)
-      return "Bluetooth";
-    const connected = bluetoothConnectedDevices();
-    return connected.length === 1 ? connected[0].name : "Bluetooth";
-  }
-
   function bluetoothHeaderSubtitle() {
-    if (!bluetoothStatusReady)
-      return "Checking Bluetooth state…";
     if (!bluetoothAvailable)
       return "No Bluetooth adapter is available";
     if (bluetoothOperation === "enable")
@@ -746,10 +747,8 @@ Scope {
     else
       details.push("Nearby");
 
-    if (device?.battery !== null && device?.battery !== undefined)
-      details.push(device.battery + "% battery");
-    else if (!device?.paired && device?.signal !== null && device?.signal !== undefined)
-      details.push(device.signal + "% signal");
+    if (device?.batteryAvailable)
+      details.push(Math.round(device.battery * 100) + "% battery");
     return details.join(" · ");
   }
 
@@ -900,6 +899,7 @@ Scope {
   }
 
   function removeNotification(id, dismissOriginal) {
+    setNotificationReplyDraft(id, "");
     const popupItem = popupData(id);
     const index = notifications.findIndex(function (n) {
       return n.id === id;
@@ -972,9 +972,10 @@ Scope {
     const current = clearedNotifications.slice();
     clearedNotifications = [];
 
-    for (let i = 0; i < current.length; i++) {
-      if (current[i]?.notification)
-        current[i].notification.dismiss();
+    for (const item of current) {
+      setNotificationReplyDraft(item.id, "");
+      if (item.notification)
+        item.notification.dismiss();
     }
   }
 
@@ -1132,59 +1133,6 @@ Scope {
   function boundedBackendCommand(args, timeoutSeconds) {
     const seconds = timeoutSeconds || backendQueryTimeout;
     return ["timeout", "--kill-after=1s", String(seconds) + "s", backend].concat(args);
-  }
-
-  function invalidateBluetoothSnapshot(includeDevices) {
-    bluetoothStatusReady = false;
-    bluetoothAvailable = false;
-    bluetoothEnabled = false;
-    bluetoothDiscoverable = false;
-    bluetoothPairable = false;
-    bluetoothDiscovering = false;
-    if (includeDevices) {
-      bluetoothDevicesReady = false;
-      bluetoothDevices = [];
-    }
-  }
-
-  function invalidateBluetoothForPage() {
-    if (page === "main" || page === "bluetooth") {
-      bluetoothGeneration++;
-      invalidateBluetoothSnapshot(true);
-    }
-  }
-
-  function requestBluetoothRefresh(process) {
-    if (process.running) {
-      process.refreshPending = true;
-      return;
-    }
-    process.refreshPending = false;
-    process.output = "";
-    process.generation = bluetoothGeneration;
-    process.running = true;
-  }
-
-  function finishBluetoothRefresh(process, relevant) {
-    const rerun = process.refreshPending && open && relevant;
-    process.refreshPending = false;
-    if (rerun)
-      Qt.callLater(function () {
-        root.requestBluetoothRefresh(process);
-      });
-  }
-
-  function refreshBluetoothForPage() {
-    if (!open)
-      return;
-    if (page === "main" || page === "bluetooth")
-      refreshBluetooth(true);
-  }
-
-  function handleBluetoothGap() {
-    if (page === "bluetooth")
-      endBluetoothSession();
-    invalidateBluetoothForPage();
   }
 
   readonly property bool displayHasChanges: displayPrimary !== displayInitialPrimary || displays.some(function (output) {
@@ -1426,11 +1374,6 @@ Scope {
     displayResetProc.running = true;
   }
 
-  function refreshAll() {
-    refreshBluetoothForPage();
-    refreshBrightnessCapabilities();
-  }
-
   function refreshSystemInfo() {
     if (systemStatusProc.running) {
       systemStatusProc.refreshPending = true;
@@ -1440,14 +1383,8 @@ Scope {
     systemStatusProc.exec(root.boundedBackendCommand(["system", "status-json"]));
   }
 
-  function refreshBluetooth(includeDevices) {
-    requestBluetoothRefresh(bluetoothStatusProc);
-    if (includeDevices !== false)
-      requestBluetoothRefresh(bluetoothDevicesProc);
-  }
-
   function beginBluetoothSession() {
-    if (!open || page !== "bluetooth" || !bluetoothAvailable || !bluetoothEnabled || bluetoothOperation === "disable")
+    if (!bluetoothPageActive || !bluetoothEnabled || bluetoothOperation === "disable" || bluetoothOperation === "enable")
       return;
     if (bluetoothSessionActive || bluetoothSessionProc.running)
       return;
@@ -1493,14 +1430,14 @@ Scope {
   }
 
   function restartBluetoothDiscovery() {
-    if (!bluetoothSessionActive)
+    if (!bluetoothSessionActive) {
+      beginBluetoothSession();
       return;
+    }
     if (bluetoothDiscoveryProc.running)
       stopBluetoothDiscovery();
     else
       bluetoothDiscoveryRestartTimer.restart();
-    bluetoothDevicesReady = false;
-    refreshBluetooth();
   }
 
   function refreshBrightnessCapabilities() {
@@ -1628,11 +1565,8 @@ Scope {
     bluetoothError = "";
     bluetoothOperation = bluetoothEnabled ? "disable" : "enable";
     bluetoothOperationAddress = "";
-    bluetoothOperationName = "";
     if (bluetoothEnabled)
       endBluetoothSession();
-    else
-      bluetoothDevicesReady = false;
     startBluetoothToggle();
   }
 
@@ -1655,7 +1589,6 @@ Scope {
     bluetoothError = "";
     bluetoothOperation = device.connected ? "disconnect" : (device.paired ? "connect" : "pair");
     bluetoothOperationAddress = String(device.address);
-    bluetoothOperationName = String(device.name || device.address);
     bluetoothActionProc.output = "";
     bluetoothActionProc.exec(boundedBackendCommand(["bluetooth", bluetoothOperation, bluetoothOperationAddress], 35));
   }
@@ -1667,7 +1600,6 @@ Scope {
     bluetoothError = "";
     bluetoothOperation = "remove";
     bluetoothOperationAddress = String(device.address);
-    bluetoothOperationName = String(device.name || device.address);
     bluetoothActionProc.output = "";
     bluetoothActionProc.exec(boundedBackendCommand(["bluetooth", "remove", bluetoothOperationAddress], 20));
   }
@@ -1689,15 +1621,15 @@ Scope {
   }
 
   function finishBluetoothOperation(exitCode, output, fallbackError) {
+    const resumePairing = bluetoothOperation === "enable" || (bluetoothOperation === "disable" && exitCode !== 0);
     if (exitCode !== 0)
       bluetoothError = cleanBluetoothError(output, fallbackError);
     bluetoothOperation = "";
     bluetoothOperationAddress = "";
-    bluetoothOperationName = "";
     pendingBluetoothForgetAddress = "";
     bluetoothForgetTimer.stop();
-    refreshBluetooth();
-    bluetoothSettleTimer.restart();
+    if (resumePairing)
+      beginBluetoothSession();
   }
 
   function parseJson(text, fallback) {
@@ -1713,7 +1645,7 @@ Scope {
     dnd = dndFile.text().trim() === "1";
     focusMode = focusFile.text().trim() === "1";
     updateNotificationCount();
-    refreshAll();
+    refreshBrightnessCapabilities();
     displayRestoreProc.running = true;
   }
 
@@ -1726,14 +1658,7 @@ Scope {
     if (page !== "bluetooth") {
       pendingBluetoothForgetAddress = "";
       bluetoothForgetTimer.stop();
-      endBluetoothSession();
     }
-    if (open) {
-      invalidateBluetoothForPage();
-      refreshBluetoothForPage();
-    }
-    if (page === "bluetooth" && open)
-      beginBluetoothSession();
     if (page === "display" && open)
       refreshDisplays();
 
@@ -1752,13 +1677,10 @@ Scope {
     if (open) {
       mainInputIntent.claimKeyboard();
       notificationTimelineNow = Date.now();
-      lastBluetoothPollAt = Date.now();
-      invalidateBluetoothForPage();
-      refreshAll();
+      refreshBrightnessCapabilities();
     } else {
       if (taskHost)
         taskHost.releaseTask(root);
-      lastBluetoothPollAt = 0;
       pendingBluetoothForgetAddress = "";
       bluetoothForgetTimer.stop();
       pendingSsid = "";
@@ -1767,10 +1689,6 @@ Scope {
     }
     if (open)
       revealFocusBar();
-    if (open && page === "bluetooth")
-      beginBluetoothSession();
-    else if (!open)
-      endBluetoothSession();
     if (open && page === "display")
       refreshDisplays();
   }
@@ -1818,24 +1736,34 @@ Scope {
     }
   }
 
-  Timer {
-    interval: root.bluetoothPollInterval
-    running: root.open
-    repeat: true
-    onTriggered: {
-      const now = Date.now();
-      if ((root.page === "main" || root.page === "bluetooth") && root.lastBluetoothPollAt > 0 && now - root.lastBluetoothPollAt > root.bluetoothStaleAfter)
-        root.handleBluetoothGap();
-      root.lastBluetoothPollAt = now;
-      root.refreshBluetoothForPage();
-    }
+  onBluetoothPageActiveChanged: {
+    lastBluetoothPageTick = Date.now();
+    if (bluetoothPageActive)
+      beginBluetoothSession();
+    else
+      endBluetoothSession();
+  }
+
+  onBluetoothEnabledChanged: {
+    if (bluetoothEnabled)
+      beginBluetoothSession();
+    else if (bluetoothPageActive)
+      endBluetoothSession();
   }
 
   Timer {
-    id: bluetoothSettleTimer
-    interval: 900
-    repeat: false
-    onTriggered: root.refreshBluetooth()
+    // A suspend can invalidate the discovery session while this page is open.
+    interval: 3000
+    running: root.bluetoothPageActive
+    repeat: true
+    onTriggered: {
+      const now = Date.now();
+      if (now - root.lastBluetoothPageTick > 10000) {
+        root.endBluetoothSession();
+        root.beginBluetoothSession();
+      }
+      root.lastBluetoothPageTick = now;
+    }
   }
 
   Timer {
@@ -2059,60 +1987,6 @@ Scope {
   }
 
   Process {
-    id: bluetoothStatusProc
-    property string output: ""
-    property int generation: -1
-    property bool refreshPending: false
-    command: root.boundedBackendCommand(["bluetooth", "status-json"])
-    stdout: StdioCollector {
-      onStreamFinished: bluetoothStatusProc.output = text
-    }
-    onExited: function (exitCode) {
-      if (exitCode === 0 && generation === root.bluetoothGeneration) {
-        const data = parseJson(output, null);
-        if (data && typeof data.available === "boolean" && typeof data.enabled === "boolean") {
-          bluetoothAvailable = data.available;
-          bluetoothEnabled = data.enabled;
-          bluetoothDiscoverable = Boolean(data.discoverable);
-          bluetoothPairable = Boolean(data.pairable);
-          bluetoothDiscovering = Boolean(data.discovering);
-          bluetoothStatusReady = true;
-          if (!bluetoothEnabled) {
-            bluetoothDevices = [];
-            bluetoothDevicesReady = true;
-            if (bluetoothSessionActive)
-              endBluetoothSession();
-          } else if (root.open && root.page === "bluetooth") {
-            beginBluetoothSession();
-          }
-        }
-      }
-      root.finishBluetoothRefresh(bluetoothStatusProc, root.page === "main" || root.page === "bluetooth");
-    }
-  }
-
-  Process {
-    id: bluetoothDevicesProc
-    property string output: ""
-    property int generation: -1
-    property bool refreshPending: false
-    command: root.boundedBackendCommand(["bluetooth", "devices-json"])
-    stdout: StdioCollector {
-      onStreamFinished: bluetoothDevicesProc.output = text
-    }
-    onExited: function (exitCode) {
-      if (exitCode === 0 && generation === root.bluetoothGeneration) {
-        const data = parseJson(output, null);
-        if (Array.isArray(data)) {
-          bluetoothDevices = data;
-          bluetoothDevicesReady = true;
-        }
-      }
-      root.finishBluetoothRefresh(bluetoothDevicesProc, root.page === "main" || root.page === "bluetooth");
-    }
-  }
-
-  Process {
     id: bluetoothSessionProc
     property string output: ""
     stdinEnabled: true
@@ -2124,7 +1998,6 @@ Scope {
         if (line === "ready" && !root.bluetoothSessionClosing && root.bluetoothOperation !== "disable" && root.open && root.page === "bluetooth" && root.bluetoothEnabled) {
           root.bluetoothSessionActive = true;
           root.startBluetoothDiscovery();
-          root.refreshBluetooth();
         }
       }
     }
@@ -2527,18 +2400,15 @@ Scope {
     function open() {
       root.page = "main";
       if (root.open)
-        root.refreshAll();
+        root.refreshBrightnessCapabilities();
       root.openPanel();
     }
     function wifiPage() {
       root.openWifiPage();
     }
     function bluetoothPage() {
-      const refresh = root.open && root.page === "bluetooth";
       root.page = "bluetooth";
       root.openPanel();
-      if (refresh)
-        root.refreshBluetooth(true);
     }
     function audioPage() {
       root.page = "audio";
@@ -2965,23 +2835,36 @@ Scope {
         ListView {
           id: historyList
           objectName: "notificationHistory"
+          readonly property var historyRows: History.entries(root.notificationGroups(true).concat(root.notificationGroups(false)), root.expandedNotificationGroups)
+          readonly property var rowsById: {
+            const rows = Object.create(null);
+            for (const row of historyRows)
+              rows[row.item.id] = row;
+            return rows;
+          }
           anchors.fill: parent
           anchors.rightMargin: 6
           clip: true
           cacheBuffer: 0
           boundsBehavior: Flickable.StopAtBounds
-          model: History.entries(root.notificationGroups(true).concat(root.notificationGroups(false)), root.expandedNotificationGroups)
+          // History has no selected row. A new first row should not take
+          // keyboard focus from a reply composer.
+          currentIndex: -1
+          model: ScriptModel {
+            values: historyList.historyRows.map(row => row.item.id)
+          }
           delegate: Item {
             id: historyRow
             required property var modelData
+            readonly property var row: historyList.rowsById[modelData]
             width: historyList.width
-            height: historyCard.implicitHeight + historyLayers.implicitHeight + (modelData.last ? 10 : -1)
+            height: historyCard.implicitHeight + historyLayers.implicitHeight + (row?.last ? 10 : -1)
 
             NotificationStackLayers {
               id: historyLayers
               anchors.top: historyCard.bottom
               width: parent.width
-              count: historyRow.modelData.first && historyRow.modelData.last ? historyRow.modelData.group.items.length : 1
+              count: historyRow.row?.first && historyRow.row?.last ? historyRow.row.group.items.length : 1
               colors: theme
             }
 
@@ -2989,10 +2872,10 @@ Scope {
               id: historyCard
               width: parent.width
               height: implicitHeight
-              item: historyRow.modelData.item
-              group: historyRow.modelData.group
-              firstInGroup: historyRow.modelData.first
-              lastInGroup: historyRow.modelData.last
+              item: historyRow.row?.item ?? null
+              group: historyRow.row?.group ?? {}
+              firstInGroup: historyRow.row?.first ?? false
+              lastInGroup: historyRow.row?.last ?? false
               onDismiss: root.dismissNotification(item.id)
             }
           }
@@ -3504,7 +3387,7 @@ Scope {
           Layout.fillWidth: true
           spacing: 3
           Text {
-            text: !root.bluetoothStatusReady ? "Checking…" : root.bluetoothEnabled ? "On" : "Off"
+            text: !root.bluetoothAvailable ? "Unavailable" : root.bluetoothEnabled ? "On" : "Off"
             color: theme.textPrimary
             font.family: theme.uiFontFamily
             font.pixelSize: 14
@@ -3524,7 +3407,7 @@ Scope {
           checked: root.bluetoothEnabled
           busy: root.bluetoothOperation === "enable" || root.bluetoothOperation === "disable"
           accent: theme.special
-          enabled: root.bluetoothStatusReady && root.bluetoothAvailable && !root.bluetoothBusy
+          enabled: root.bluetoothAvailable && !root.bluetoothBusy
           onClicked: root.toggleBluetooth()
         }
       }
@@ -3625,13 +3508,13 @@ Scope {
           visible: !bluetoothScroll.visible
           glyph: "bluetooth"
           accent: theme.special
-          title: !root.bluetoothStatusReady ? "Checking Bluetooth" : !root.bluetoothAvailable ? "Bluetooth is unavailable" : !root.bluetoothEnabled ? "Bluetooth is off" : !root.bluetoothDevicesReady ? "Looking for devices" : "No devices found"
-          message: !root.bluetoothStatusReady ? "Reading the current BlueZ state…" : !root.bluetoothAvailable ? "No controller is ready on this system." : !root.bluetoothEnabled ? "Turn it on to reconnect paired devices or add a new one." : "Put the accessory in pairing mode. It will appear here automatically."
-          showAction: root.bluetoothStatusReady && root.bluetoothAvailable
+          title: !root.bluetoothAvailable ? "Bluetooth is unavailable" : !root.bluetoothEnabled ? "Bluetooth is off" : "No devices found"
+          message: !root.bluetoothAvailable ? "No controller is ready on this system." : !root.bluetoothEnabled ? "Turn it on to reconnect paired devices or add a new one." : "Put the accessory in pairing mode. It will appear here automatically."
+          showAction: root.bluetoothAvailable
           actionLabel: root.bluetoothEnabled ? "Scan again" : "Turn on Bluetooth"
           actionGlyph: root.bluetoothEnabled ? "refresh" : "bluetooth"
           actionEnabled: !root.bluetoothBusy
-          onTriggered: root.bluetoothEnabled ? root.refreshBluetooth(true) : root.toggleBluetooth()
+          onTriggered: root.bluetoothEnabled ? root.restartBluetoothDiscovery() : root.toggleBluetooth()
         }
       }
     }
@@ -4470,8 +4353,8 @@ Scope {
       if (!available || message.length === 0)
         return;
 
+      root.setNotificationReplyDraft(notification.id, "");
       notification.sendInlineReply(message);
-      replyField.text = "";
       if (!root.notificationIsResident(notification))
         notification.dismiss();
     }
@@ -4484,6 +4367,7 @@ Scope {
       id: replyField
       Layout.fillWidth: true
       implicitHeight: 34
+      text: root.notificationReplyDrafts[inlineReply.notification?.id] ?? ""
       placeholderText: String(inlineReply.notification?.inlineReplyPlaceholder || "Reply")
       color: theme.textSecondary
       selectionColor: theme.accent
@@ -4492,6 +4376,7 @@ Scope {
       font.family: theme.uiFontFamily
       font.pixelSize: 11
       selectByMouse: true
+      onTextEdited: root.setNotificationReplyDraft(inlineReply.notification?.id, text)
       onAccepted: inlineReply.submit()
 
       background: Rectangle {

@@ -403,6 +403,7 @@ display_apply_request() (
   mv -f "$pending_tmp" "$display_pending_file"
 
   if ! systemd-run --user --quiet --collect --unit "$unit" --on-active="${display_confirm_seconds}s" \
+    --timer-property=AccuracySec=1s \
     "$desktop_shell_executable" display rollback "$token"; then
     rm -f "$display_pending_file"
     printf 'desktop-shell: could not arm display rollback timer\n' >&2
@@ -424,7 +425,8 @@ display_keep() (
   exec 9>"$display_lock_file"
   flock 9
 
-  pending="$(jq -ce --arg token "$token" 'select(.token == $token)' "$display_pending_file" 2>/dev/null)" || {
+  pending="$(jq -ce --arg token "$token" --argjson now "$(date +%s)" \
+    'select(.token == $token and .deadline > $now)' "$display_pending_file" 2>/dev/null)" || {
     printf 'desktop-shell: display confirmation expired\n' >&2
     return 1
   }

@@ -7,6 +7,23 @@ function signalLevel(signal) {
   return percent >= 75 ? "wifi" : percent >= 50 ? "wifi-medium" : percent >= 25 ? "wifi-weak" : "wifi-minimal";
 }
 
+function interfaceCounters(text, interfaceName) {
+  const counters = { interface: interfaceName, rxBytes: null, txBytes: null };
+  for (const line of text.split("\n")) {
+    const separator = line.indexOf(":");
+    if (separator < 0 || line.slice(0, separator).trim() !== interfaceName)
+      continue;
+    // /proc/net/dev groups eight receive fields before the transmit fields.
+    const fields = line.slice(separator + 1).trim().split(/\s+/);
+    if (fields.length === 16 && /^\d+$/.test(fields[0]) && /^\d+$/.test(fields[8])) {
+      counters.rxBytes = Number(fields[0]);
+      counters.txBytes = Number(fields[8]);
+    }
+    break;
+  }
+  return counters;
+}
+
 function traffic(previous, next, now) {
   const baseline = { interface: next.interface, rx: next.rxBytes, tx: next.txBytes, time: now };
   const elapsed = previous ? (now - previous.time) / 1000 : 0;

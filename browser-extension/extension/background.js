@@ -1,10 +1,11 @@
 const NATIVE_HOST = "io.desktop_shell.browser_tabs";
-const SNAPSHOT_DEBOUNCE_MS = 60;
+const SNAPSHOT_INTERVAL_MS = 60;
 const RECONNECT_MAX_MS = 30000;
 
 let nativePort = null;
 let publishTimer = null;
-let publishGeneration = 0;
+let publishInFlight = false;
+let publishPending = false;
 let reconnectTimer = null;
 let reconnectDelayMs = 1000;
 
@@ -70,10 +71,11 @@ async function publishSnapshot() {
     return;
 
   const port = nativePort;
-  const generation = publishGeneration;
+  publishInFlight = true;
+  publishPending = false;
   try {
     const tabs = await collectSnapshot();
-    if (port !== nativePort || generation !== publishGeneration)
+    if (port !== nativePort)
       return;
     port.postMessage({
       type: "snapshot",
@@ -82,16 +84,22 @@ async function publishSnapshot() {
     });
   } catch (error) {
     console.error("desktop-shell-tabs: failed to publish tab snapshot", error);
+  } finally {
+    publishInFlight = false;
+    if (publishPending && nativePort)
+      schedulePublish();
   }
 }
 
 function schedulePublish() {
-  publishGeneration += 1;
-  if (!nativePort)
+  publishPending = true;
+  if (!nativePort) {
     connectNativeHost();
-  if (publishTimer !== null)
-    clearTimeout(publishTimer);
-  publishTimer = setTimeout(publishSnapshot, SNAPSHOT_DEBOUNCE_MS);
+    return;
+  }
+  // Keep the first timer during a burst and queue one refresh during collection.
+  if (publishTimer === null && !publishInFlight)
+    publishTimer = setTimeout(publishSnapshot, SNAPSHOT_INTERVAL_MS);
 }
 
 async function activateTab(message) {
@@ -145,6 +153,10 @@ function connectNativeHost() {
       if (nativePort !== port)
         return;
       nativePort = null;
+      if (publishTimer !== null) {
+        clearTimeout(publishTimer);
+        publishTimer = null;
+      }
       scheduleReconnect();
     });
     schedulePublish();
@@ -161,13 +173,14 @@ function connectNativeHost() {
   browser.tabs.onDetached,
   browser.tabs.onMoved,
   browser.tabs.onRemoved,
-  browser.tabs.onUpdated,
   browser.windows.onCreated,
   browser.windows.onFocusChanged,
   browser.windows.onRemoved
 ].forEach(event => event.addListener(schedulePublish));
 
+const observedTabProperties = ["audible", "mutedInfo", "pinned", "title", "url"];
 if (browser.tabGroups) {
+  observedTabProperties.push("groupId");
   [
     browser.tabGroups.onCreated,
     browser.tabGroups.onMoved,
@@ -175,6 +188,7 @@ if (browser.tabGroups) {
     browser.tabGroups.onUpdated
   ].forEach(event => event.addListener(schedulePublish));
 }
+browser.tabs.onUpdated.addListener(schedulePublish, { properties: observedTabProperties });
 
 browser.runtime.onStartup.addListener(connectNativeHost);
 connectNativeHost();

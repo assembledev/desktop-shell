@@ -134,9 +134,22 @@ startup rules removes the saved profile for that set and reloads Hyprland.
 ## Desktop services and commands
 
 The shell reads current state from PipeWire, NetworkManager, BlueZ, MPRIS,
-UPower, and Hyprland. hyprpaper applies wallpapers; cliphist stores clipboard content.
+UPower, and Hyprland. The shell owns one wallpaper layer per output and loads
+images asynchronously. Picker previews update those layers. A confirmed
+selection writes the saved path for the desktop, lock screen, and optional
+greeter integration. cliphist stores clipboard content.
 Optional Tailscale controls use LocalAPI for status and peers and the CLI for
 supported actions.
+
+The Control Center observes Bluetooth adapter and device changes through
+Quickshell. Its Bluetooth page owns the temporary pairing and discovery
+session. The host pairing agent handles authentication, and the backend owns
+radio actions.
+
+The network popover follows physical uplink changes from NetworkManager and
+kernel route events. It watches IP configuration and reads interface counters
+while open, then stops the diagnostics when dismissed. VPN routes do not
+replace the displayed Wi-Fi or Ethernet link.
 
 `lib/commands.sh` exposes semantic JSON endpoints through the existing QML
 owners for audio, Wi-Fi, media, notifications, and profiles. Reads do not open
@@ -170,14 +183,13 @@ and desktop services.
 ## State
 
 Persistent state lives below `$XDG_STATE_HOME/desktop-shell/`: preferences,
-launcher usage, telemetry, clipboard previews and capture ages, wallpaper
-selection, and confirmed display profiles. Search queries are not recorded;
+launcher usage, telemetry, wallpaper selection, and confirmed display profiles. Search queries are not recorded;
 launcher history stores desktop-entry IDs, counts, and timestamps. Invalid or
 missing state is treated as empty where it can be rebuilt.
 
-Clipboard watchers store content through cliphist and atomically update capture
-ages. The age file retains record identities so a reused ID cannot inherit an
-old timestamp. Entries captured elsewhere have unknown ages.
+Clipboard watchers write directly to cliphist. The picker reads history when
+opened and watches the database for changes while visible. Image previews are
+decoded into memory for visible rows.
 
 Transient IPC, browser-tab snapshots, and display rollback data live below
 `$XDG_RUNTIME_DIR/desktop-shell/`. The browser bridge's permissions, lifetime,

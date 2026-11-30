@@ -78,7 +78,7 @@ HELP
       printf '%s\n' 'Usage: desktop-shell display [status-json|apply <json>|keep <token>|rollback <token>|restore|reset]' 'apply validates a display request and arms a 20-second rollback deadline.' 'Use the returned token with keep or rollback. status-json reports pending state and connected outputs.' 'restore applies a saved physical-display profile; reset removes it and reloads declarative monitor rules.'
       ;;
     clipboard)
-      printf '%s\n' 'Usage: desktop-shell clipboard [open|close|toggle|refresh|list-json|copy <record>|delete <record> [id] [kind]|wipe]' 'list-json returns history previews and opaque base64 records; copy takes the record from that query.' 'Clipboard contents are private. store reads stdin and is owned by the capture watchers.'
+      printf '%s\n' 'Usage: desktop-shell clipboard [open|close|toggle|refresh|list-json|copy <id>|delete <id>|wipe]' 'list-json returns entry IDs and previews. Copy and delete take the entry ID from that query.' 'Clipboard contents are private. Capture watchers write directly to cliphist.'
       ;;
     volume)
       printf '%s\n' 'Usage: desktop-shell volume <up|down|mute>' 'Legacy output shortcuts: change volume by 2 percent, or toggle mute.' 'Use audio for explicit volume/mute settings, input devices and application streams.'
@@ -87,7 +87,7 @@ HELP
       printf '%s\n' 'Usage: desktop-shell power [status-json|set <profile>]' 'Queries ACPI platform power profiles. set requires a configured privileged helper.'
       ;;
     network-control)
-      printf '%s\n' 'Usage: desktop-shell network-control <status|toggle> <id>' 'Inspects or toggles a configured custom, Tailscale or systemd-service provider; does not grant extra privileges.'
+      printf '%s\n' 'Usage: desktop-shell network-control <status|toggle> <id> | select <id> <profile-id>' 'Inspects or toggles a configured custom, Tailscale or systemd-service provider; does not grant extra privileges.'
       ;;
     config | ipc | browser-tabs | system)
       printf '%s\n' 'Inspection commands:' '  config path | config show' '  ipc list | ipc call <target> <method> [arguments...]' '  browser-tabs state-path' '  system status-json' 'Raw IPC and browser-tabs activate are internal/debug interfaces; prefer named commands.'

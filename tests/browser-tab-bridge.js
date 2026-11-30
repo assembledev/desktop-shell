@@ -13,8 +13,13 @@ const source = fs.readFileSync(path.join(sourceRoot, "browser-extension/extensio
 function event() {
   return {
     listeners: [],
-    addListener(callback) { this.listeners.push(callback); },
-    emit(...args) { this.listeners.forEach(callback => callback(...args)); }
+    addListener(callback, filter) { this.listeners.push({ callback, filter }); },
+    emit(...args) {
+      for (const { callback, filter } of this.listeners) {
+        if (!filter?.properties || filter.properties.some(property => Object.hasOwn(args[1], property)))
+          callback(...args);
+      }
+    }
   };
 }
 
@@ -52,8 +57,13 @@ function harness() {
   });
   return {
     browser, ports,
+    publishId() {
+      return [...timers].find(([, timer]) => timer.delay === 60)?.[0] ?? null;
+    },
     publish() {
-      const [id, timer] = [...timers].find(([, value]) => value.delay === 60);
+      const id = this.publishId();
+      assert.notEqual(id, null, "a snapshot must be scheduled");
+      const timer = timers.get(id);
       timers.delete(id);
       return timer.callback();
     },
@@ -70,7 +80,8 @@ const failed = harness();
 for (const delay of [1000, 2000, 4000, 8000, 16000, 30000, 30000]) {
   failed.ports.at(-1).onDisconnect.emit();
   const attempts = failed.ports.length;
-  failed.browser.tabs.onUpdated.emit();
+  assert.equal(failed.publishId(), null, "disconnect must cancel a scheduled snapshot");
+  failed.browser.tabs.onUpdated.emit(1, { title: "updated" });
   failed.browser.runtime.onStartup.emit();
   assert.equal(failed.ports.length, attempts, "events must respect reconnect backoff");
   failed.reconnect(delay);
@@ -164,31 +175,46 @@ async function checkSignalCleanup() {
   }
 }
 
-async function checkSnapshotOrdering() {
+async function checkSnapshots() {
   const h = harness();
   const pending = [];
   h.browser.tabs.query = () => new Promise(resolve => pending.push(resolve));
   h.browser.windows.getAll = async () => [];
   const tab = title => [{ id: 1, windowId: 1, title }];
+  const changed = () => h.browser.tabs.onUpdated.emit(1, { title: "updated" });
 
+  const firstTimer = h.publishId();
+  assert.notEqual(firstTimer, null);
+  for (let i = 0; i < 40; i++) {
+    changed();
+    assert.equal(h.publishId(), firstTimer, "tab churn must not postpone the first snapshot");
+  }
   const first = h.publish();
-  h.browser.tabs.onUpdated.emit();
-  const second = h.publish();
-  pending[1](tab("newer"));
-  await second;
-  pending[0](tab("older"));
+  for (let i = 0; i < 40; i++)
+    changed();
+  assert.equal(pending.length, 1, "only one collection can run at a time");
+  assert.equal(h.publishId(), null, "in-flight changes share a follow-up");
+  pending[0](tab("first"));
   await first;
-  assert.deepEqual(h.ports[0].messages.map(message => message.tabs[0].title), ["newer"],
-    "late collections must not overwrite a newer snapshot");
+  assert.equal(h.ports[0].messages[0].tabs[0].title, "first",
+    "updates during a collection must not starve publication");
 
-  h.browser.tabs.onUpdated.emit();
+  const followUp = h.publish();
+  pending[1](tab("latest"));
+  await followUp;
+  assert.deepEqual(h.ports[0].messages.map(message => message.tabs[0].title), ["first", "latest"]);
+  assert.equal(h.publishId(), null, "a clean snapshot must not schedule another collection");
+  h.browser.tabs.onUpdated.emit(1, { status: "loading", favIconUrl: "https://example.invalid/icon" });
+  assert.equal(h.publishId(), null, "unpublished tab fields should not cause snapshots");
+
+  changed();
   const disconnected = h.publish();
   h.ports[0].onDisconnect.emit();
   h.reconnect(1000);
   pending[2](tab("old connection"));
   await disconnected;
-  assert.equal(h.ports[1].messages.length, 0,
-    "a collection from the old connection must not publish to the new host");
+  assert.equal(h.ports[0].messages.length, 2, "the old port must not receive a late snapshot");
+  assert.equal(h.ports[1].messages.length, 0, "the new port must not receive a snapshot from an old collection");
   const reconnected = h.publish();
   pending[3](tab("new connection"));
   await reconnected;
@@ -196,7 +222,7 @@ async function checkSnapshotOrdering() {
 }
 
 async function main() {
-  await checkSnapshotOrdering();
+  await checkSnapshots();
   await checkSignalCleanup();
 }
 

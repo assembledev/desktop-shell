@@ -133,25 +133,27 @@ network_control_command() {
 # Choose a connected physical uplink from the main routing table. Policy-routed
 # VPNs must not replace the Wi-Fi/Ethernet identity or its local addresses.
 network_snapshot_json() {
-  local mode="${1:-link}" devices routes selected interface kind
+  local mode="${1:-link}" devices routes4 routes6 selected interface kind
   local properties='' link='' frequency='' speed='' rx='' tx='' sys_root
   case "$mode" in link | details) ;; *) return 2 ;; esac
   if ! devices="$(nmcli --wait 2 --terse --escape no --fields DEVICE,TYPE,STATE device status 2>/dev/null)"; then
     printf '{"available":false,"connected":false,"interface":"","type":""}\n'
     return
   fi
-  routes="$(ip -j -4 route show default 2>/dev/null)" || routes='[]'
-  if [ "$(jq 'length' <<<"$routes")" -eq 0 ]; then
-    routes="$(ip -j -6 route show default 2>/dev/null)" || routes='[]'
-  fi
-  selected="$(jq -Rsc --argjson routes "$routes" '
+  routes4="$(ip -j -4 route show default 2>/dev/null)" || routes4='[]'
+  routes6="$(ip -j -6 route show default 2>/dev/null)" || routes6='[]'
+  selected="$(jq -Rsc --argjson routes4 "$routes4" --argjson routes6 "$routes6" '
+    def metric($routes; $interface):
+      [$routes[] | select(.dev == $interface) | (.metric // 0)] | min;
     [split("\n")[] | split(":")
       | select(length >= 3 and (.[1] == "wifi" or .[1] == "ethernet") and (.[2] | startswith("connected")))
       | {interface: .[0], type: .[1]}]
     | sort_by(
       .interface as $interface |
-      ([$routes[] | select(.dev == $interface) | (.metric // 0)] | min) as $metric |
-      [if $metric == null then 1 else 0 end, ($metric // 0), (if .type == "ethernet" then 0 else 1 end), .interface]
+      metric($routes4; $interface) as $ipv4 |
+      metric($routes6; $interface) as $ipv6 |
+      [if $ipv4 != null then 0 elif $ipv6 != null then 1 else 2 end,
+       ($ipv4 // $ipv6 // 0), (if .type == "ethernet" then 0 else 1 end), .interface]
     ) | first // null
   ' <<<"$devices")"
   if [ "$selected" = null ]; then

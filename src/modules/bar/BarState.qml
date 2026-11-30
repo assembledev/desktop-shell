@@ -1,8 +1,10 @@
 import QtQuick
 import Quickshell
+import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Services.Pipewire
 import "../common"
+import "../common/HyprlandWindow.js" as HyprlandWindow
 import "../network"
 import "../tailscale"
 
@@ -32,6 +34,9 @@ Scope {
   readonly property var network: networkState
   readonly property var connection: connectionState
   readonly property var tailscale: tailscaleState
+  readonly property var windowsByWorkspace: HyprlandWindow.indexWindowsByWorkspace(
+    Hyprland.toplevels.values, null, window => Number(window.workspace?.id || window.lastIpcObject?.workspace?.id || 0)
+  )
   readonly property var microphoneLinks: Pipewire.linkGroups.values.filter(link => Boolean(link.source?.audio && !link.source.isStream && !link.source.isSink))
   signal powerRequested(string action)
 

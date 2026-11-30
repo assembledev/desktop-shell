@@ -66,7 +66,11 @@ Scope {
   property string mode: "launch"
   property var windows: []
   property var activeWindow: ({})
-  property var apps: []
+  readonly property var apps: DesktopEntries.applications.values.filter(function(app) {
+    return app && !app.noDisplay && String(app.name || "").length > 0;
+  }).sort(function(a, b) {
+    return a.name.localeCompare(b.name);
+  })
   readonly property var windowIndexApps: LauncherSearch.prepareWindowIndexApps(apps)
   readonly property var windowIndex: LauncherSearch.indexWindows(windowIndexApps, windows)
   property var filtered: []
@@ -74,16 +78,11 @@ Scope {
   property var pendingHistoryRecords: ({})
   property var browserTabState: ({ connected: false, session: "", tabs: [] })
   property int selectedIndex: 0
-  property int appReloadAttempts: 0
-  property int warmReloadAttempts: 0
-  property bool loadingApps: false
   property bool historyLoaded: false
   property var pendingFocusTarget: null
   property string pendingProfileApplyId: ""
   property bool stateRefreshQueued: false
 
-  readonly property int maxAppReloadAttempts: 30
-  readonly property int maxWarmReloadAttempts: 40
   readonly property bool browserTabsEnabled: Quickshell.env("DESKTOP_SHELL_BROWSER_TABS") === "1"
   readonly property string browserName: Quickshell.env("DESKTOP_SHELL_BROWSER_NAME") || "Browser"
   readonly property string browserEntryId: Quickshell.env("DESKTOP_SHELL_BROWSER_ENTRY_ID") || "firefox"
@@ -122,11 +121,9 @@ Scope {
     open = true;
     mode = "launch";
     selectedIndex = 0;
-    appReloadAttempts = 0;
-    loadingApps = true;
     search.text = "";
     windows = [];
-    reloadApps();
+    applyFilter();
     refreshState();
     refreshHistory();
     Qt.callLater(function() { search.forceActiveFocus(); });
@@ -140,7 +137,6 @@ Scope {
 
   function closeLauncher() {
     open = false;
-    appReloadTimer.stop();
   }
 
   function toggleLauncher(screen) {
@@ -148,39 +144,6 @@ Scope {
       closeLauncher();
     else
       openLauncher(screen);
-  }
-
-  function reloadApps() {
-    const entries = DesktopEntries.applications.values || [];
-    apps = entries.filter(function(app) {
-      return app && !app.noDisplay && String(app.name || "").length > 0;
-    }).sort(function(a, b) {
-      return String(a.name || "").localeCompare(String(b.name || ""));
-    });
-    loadingApps = open && apps.length === 0 && appReloadAttempts < maxAppReloadAttempts;
-    applyFilter();
-    if (loadingApps)
-      appReloadTimer.restart();
-  }
-
-  function retryReloadApps() {
-    if (!open || apps.length > 0 || appReloadAttempts >= maxAppReloadAttempts) {
-      loadingApps = false;
-      return;
-    }
-
-    appReloadAttempts++;
-    reloadApps();
-  }
-
-  function warmReloadApps() {
-    if (open || apps.length > 0 || warmReloadAttempts >= maxWarmReloadAttempts) {
-      appWarmupTimer.stop();
-      return;
-    }
-
-    warmReloadAttempts++;
-    reloadApps();
   }
 
   function desktopId(app) {
@@ -306,8 +269,6 @@ Scope {
   }
 
   function emptyResultTitle() {
-    if (loadingApps)
-      return "Loading applications";
     if (launchProfileQuery() !== null)
       return "No profile found";
     if (mode === "launch")
@@ -323,8 +284,6 @@ Scope {
   }
 
   function emptyResultDetail() {
-    if (loadingApps)
-      return "Desktop entries are still becoming available";
     if (focusTabsOnly() && !browserTabsEnabled)
       return "Browser tab integration is disabled";
     if (focusTabsOnly() && !browserTabState?.connected)
@@ -363,12 +322,10 @@ Scope {
   }
 
   function profileReady(profileId) {
-    reloadApps();
     return profileController.profileReady(profileId);
   }
 
   function applyProfile(profileId) {
-    reloadApps();
     return profileController.applyProfile(profileId);
   }
 
@@ -810,25 +767,11 @@ Scope {
     function onActiveToplevelChanged() { root.scheduleStateSnapshot(); }
   }
 
-  Timer {
-    id: appReloadTimer
-    interval: 100
-    repeat: false
-    onTriggered: root.retryReloadApps()
-  }
+  onAppsChanged: Qt.callLater(function() {
+    root.applyFilter(root.selectedEntryId(), root.selectedWindowAddress(), root.selectedTabKey());
+  })
 
-  Timer {
-    id: appWarmupTimer
-    interval: 250
-    repeat: true
-    onTriggered: root.warmReloadApps()
-  }
-
-  Component.onCompleted: {
-    reloadApps();
-    refreshHistory();
-    appWarmupTimer.start();
-  }
+  Component.onCompleted: refreshHistory()
 
   PanelWindow {
     id: window

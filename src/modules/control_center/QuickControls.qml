@@ -101,7 +101,7 @@ ColumnLayout {
           accent: quick.colors.special
           subtitle: quick.controller.bluetoothSummaryText()
           active: quick.controller.bluetoothEnabled
-          toggleEnabled: quick.controller.bluetoothStatusReady && quick.controller.bluetoothAvailable && !quick.controller.bluetoothBusy
+          toggleEnabled: quick.controller.bluetoothAvailable && !quick.controller.bluetoothBusy
           roundedTop: false
           onToggleRequested: quick.controller.toggleBluetooth()
           onDetailRequested: quick.controller.page = "bluetooth"

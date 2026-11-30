@@ -38,11 +38,6 @@ in
     ];
   };
 
-  services.hyprpaper = {
-    enable = true;
-    settings.splash = false;
-  };
-
   wayland.windowManager.hyprland = {
     enable = true;
     configType = "lua";

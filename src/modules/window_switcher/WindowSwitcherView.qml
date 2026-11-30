@@ -56,6 +56,26 @@ Scope {
 
   readonly property var applicationIdentities: LauncherSearch.applicationIdentityIndex(desktopApplications)
   readonly property var workspaceWindowIndex: HyprlandWindow.indexWindowsByWorkspace(windows, validWindow)
+  readonly property var windowsByAddress: {
+    const indexed = Object.create(null);
+    for (const win of windows) {
+      const address = addressOf(win);
+      if (address && indexed[address] === undefined)
+        indexed[address] = win;
+    }
+    return indexed;
+  }
+  readonly property var captureSourcesByAddress: {
+    const indexed = Object.create(null);
+    if (surfaceTransition.presented) {
+      for (const toplevel of ToplevelManager.toplevels.values) {
+        const address = HyprlandWindow.normalizedAddress(toplevel?.HyprlandToplevel?.address);
+        if (address && indexed[address] === undefined)
+          indexed[address] = toplevel;
+      }
+    }
+    return indexed;
+  }
 
   function addressOf(win) {
     return String(win?.address || "");
@@ -91,10 +111,7 @@ Scope {
   }
 
   function windowByAddress(address) {
-    const needle = String(address || "");
-    return (windows || []).find(function(win) {
-      return addressOf(win) === needle;
-    }) || null;
+    return windowsByAddress[String(address || "")] ?? null;
   }
 
   function windowsForWorkspace(workspace) {
@@ -128,15 +145,6 @@ Scope {
         columns[String(Number(win?.at?.[0] || 0))] = true;
     }
     return Object.keys(columns).length;
-  }
-
-  function toplevelForAddress(address) {
-    const needle = String(address || "").replace(/^0x/, "");
-    for (const toplevel of ToplevelManager.toplevels.values) {
-      if (String(toplevel?.HyprlandToplevel?.address || "") === needle)
-        return toplevel;
-    }
-    return null;
   }
 
   function activeMonitorData() {
@@ -969,11 +977,14 @@ Scope {
     }
 
     Repeater {
-      model: ws.workspaceWindows
+      model: ScriptModel {
+        values: ws.workspaceWindows.map(win => root.addressOf(win))
+      }
       delegate: SwitcherWindowTile {
-        required property var modelData
+        required property string modelData
         workspaceItem: ws
-        windowData: modelData
+        address: modelData
+        windowData: root.windowByAddress(address)
       }
     }
 
@@ -1040,9 +1051,10 @@ Scope {
 
   component SwitcherWindowTile: ClippingRectangle {
     id: tile
+    required property string address
     property var workspaceItem
     property var windowData
-    readonly property string address: root.addressOf(windowData)
+    readonly property var previewSource: root.captureSourcesByAddress[HyprlandWindow.normalizedAddress(address)] ?? null
     readonly property bool selected: address === root.selectedAddress
     readonly property bool dragging: address === root.draggingAddress
     readonly property var monitor: workspaceItem.previewMonitor
@@ -1113,19 +1125,26 @@ Scope {
     Loader {
       id: previewLoader
       anchors.fill: parent
-      active: root.open && root.toplevelForAddress(tile.address) !== null
+      active: tile.previewSource !== null
       asynchronous: true
       sourceComponent: ScreencopyView {
-        captureSource: root.toplevelForAddress(tile.address)
+        id: screencopy
+        captureSource: tile.previewSource
         // Each preview needs a current snapshot, not a continuously captured
         // video stream for every window in the overview.
         live: false
         constraintSize: Qt.size(Math.max(1, width), Math.max(1, height))
+
+        Connections {
+          target: root
+          // A new session can open while the previous one is still fading.
+          function onOpenChanged() { if (root.open) screencopy.captureFrame(); }
+        }
       }
     }
 
     Rectangle {
-      visible: !previewLoader.active
+      visible: !previewLoader.item?.hasContent
       anchors.fill: parent
       color: theme.surfaceSoft
 
