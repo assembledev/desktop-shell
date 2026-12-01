@@ -34,7 +34,15 @@ QtObject {
   }
 
   function focusDirection(direction) {
-    Hyprland.dispatch("hl.dsp.focus({ direction = " + luaString(direction) + " })");
+    const cycle = direction === "l" || direction === "u" ? "cycleprev" : "cyclenext";
+    Hyprland.dispatch(`function()
+      local workspace = hl.get_active_special_workspace() or hl.get_active_workspace()
+      if workspace and workspace.tiled_layout == "monocle" then
+        hl.dispatch(hl.dsp.layout(${luaString(cycle)}))
+      else
+        hl.dispatch(hl.dsp.focus({ direction = ${luaString(direction)} }))
+      end
+    end`);
   }
 
   function moveWindowToWorkspace(address, workspace) {

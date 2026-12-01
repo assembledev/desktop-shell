@@ -244,6 +244,7 @@ Scope {
       "CTRL": "Ctrl",
       "SHIFT": "Shift",
       "Slash": "/",
+      "apostrophe": "'",
       "left": "Left",
       "right": "Right",
       "up": "Up",

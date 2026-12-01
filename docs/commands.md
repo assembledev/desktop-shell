@@ -153,8 +153,10 @@ $ desktop-shell direction d
 ```
 
 Bind `next` and `prev` to Alt-Tab presses and `commit` to Alt release. A
-direction command moves the switcher selection while the overview is open and
-otherwise asks Hyprland to focus in that direction.
+direction command moves the selection while the overview is open. With the
+overview closed, the shell cycles tiled windows on a Focus workspace. Left and
+Up go back, and Right and Down go forward. Other layouts and the fallback when
+the shell is stopped use Hyprland's directional focus.
 
 The `alttab left|right|up|down` actions open the overview and move its highlight
 using the overview's arrow navigation. Selection stops at a boundary. Focus
