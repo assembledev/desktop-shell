@@ -6,12 +6,31 @@ QtObject {
     return '"' + String(value).replace(/\\/g, "\\\\").replace(/"/g, '\\"') + '"';
   }
 
-  function focusWorkspace(workspace) {
-    Hyprland.dispatch("hl.dsp.focus({ workspace = " + Number(workspace) + " })");
+  function focusWorkspace(workspace, outputName) {
+    const id = Number(workspace);
+    if (!outputName || !Number.isInteger(id) || id <= 0)
+      return;
+
+    // Resolve ownership and select the output in one compositor request.
+    Hyprland.dispatch(`function()
+      local monitor = hl.get_monitor(${luaString(outputName)})
+      local workspace = hl.get_workspace(${id})
+      if not monitor or (workspace and workspace.monitor and workspace.monitor.name ~= monitor.name) then return end
+      if hl.get_active_monitor().name ~= monitor.name then
+        hl.dispatch(hl.dsp.focus({ monitor = monitor }))
+      end
+      hl.dispatch(hl.dsp.focus({ workspace = ${id} }))
+    end`);
   }
 
   function focusWindow(address) {
     Hyprland.dispatch("hl.dsp.focus({ window = " + luaString("address:" + address) + " })");
+  }
+
+  function moveWorkspaceToMonitor(workspace, outputName) {
+    const id = Number(workspace);
+    if (Number.isInteger(id) && id > 0 && outputName)
+      Hyprland.dispatch("hl.dsp.workspace.move({ workspace = " + id + ", monitor = " + luaString(outputName) + " })");
   }
 
   function focusDirection(direction) {

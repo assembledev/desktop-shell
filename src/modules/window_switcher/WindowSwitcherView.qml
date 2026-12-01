@@ -39,7 +39,8 @@ Scope {
     const workspace = Number(Quickshell.env("DESKTOP_SHELL_SCROLLING_WORKSPACE"));
     return Number.isInteger(workspace) && workspace > 0 ? workspace : 0;
   }
-  readonly property var workspaces: shellConfig.workspaceIds
+  readonly property var workspaceItems: shellConfig.workspaceItems()
+  readonly property var workspaces: workspaceItems.map(item => item.id)
   property bool open: false
   property bool sessionActive: false
   property string selectedAddress: ""
@@ -190,7 +191,7 @@ Scope {
   }
 
   function workspaceGridPoint(workspace) {
-    return shellConfig.workspacePoint(workspace);
+    return workspaceItems.find(item => item.id === workspace) || { x: 0, y: 0 };
   }
 
   function windowGridPoint(win) {
@@ -833,12 +834,13 @@ Scope {
             rowSpacing: 0
 
             Repeater {
-              model: root.workspaces
+              model: root.workspaceItems
               delegate: WorkspacePreview {
-                required property int modelData
+                required property var modelData
                 Layout.fillWidth: true
                 Layout.alignment: Qt.AlignTop
-                workspace: modelData
+                workspace: modelData.id
+                outputName: modelData.output
               }
             }
           }
@@ -855,13 +857,10 @@ Scope {
   component WorkspacePreview: Rectangle {
     id: ws
     property int workspace: 1
+    required property string outputName
     readonly property var workspaceWindows: root.windowsForWorkspace(workspace)
-    readonly property var previewMonitor: {
-      const selected = workspaceWindows.find(function(win) {
-        return root.addressOf(win) === root.selectedAddress;
-      });
-      return root.monitorForWindow(selected || workspaceWindows[0] || null);
-    }
+    readonly property var previewMonitor: root.monitors.find(m => m.name === outputName)
+      || root.monitorForWindow(workspaceWindows[0])
     readonly property real monitorScale: Math.max(0.1, Number(previewMonitor?.scale || 1))
     readonly property real monitorWidth: Math.max(1, Number(previewMonitor?.width || 1920) / monitorScale)
     readonly property real monitorHeight: Math.max(1, Number(previewMonitor?.height || 1080) / monitorScale)

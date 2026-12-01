@@ -1,9 +1,33 @@
 import QtQuick
 import QtTest
 import "../../src/modules/common/HyprlandWindow.js" as HyprlandWindow
+import "../../src/modules/common/HyprlandWorkspace.js" as Workspace
 
 TestCase {
   name: "SwitcherWorkspaceIndex"
+
+  function test_monitor_ownership_and_unassigned_slots() {
+    const configured = [
+      { id: 3, label: "chat", x: 2, y: 1 },
+      { id: 1, label: "web", x: 0, y: 0 },
+      { id: 2, label: "code", x: 1, y: 0 }
+    ];
+    const left = { name: "left" }, right = { name: "right" };
+    const live = [{ id: 1, monitor: left }, { id: 3, monitor: right },
+      { id: 9, monitor: right }, { id: 7, monitor: left }, { id: -1, monitor: left }];
+    const ids = output => Workspace.items(configured, live, output).map(slot => slot.id);
+    compare(ids("left"), [1, 2, 7]);
+    compare(ids("right"), [3, 2, 9]);
+    compare(ids(), [3, 1, 2, 7, 9]);
+    const all = Workspace.items(configured, live);
+    compare(all[0], { id: 3, label: "chat", x: 2, y: 1, output: "right" });
+    compare(all[3], { id: 7, label: "7", x: 3, y: 0, output: "left" });
+
+    live[0].monitor = right;
+    live.splice(1, 1);
+    compare(ids("left"), [3, 2, 7]);
+    compare(ids("right"), [3, 1, 2, 9]);
+  }
 
   QtObject {
     id: state

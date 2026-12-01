@@ -58,8 +58,9 @@ The service target must belong to the UWSM session and carry
 
 ## Workspaces
 
-`workspaces.items` is the ordered topology consumed by the bar, launcher, and
-window switcher. Each item has:
+`workspaces.items` defines labels and ordering for a shared set of numbered
+workspaces. The bar and window switcher also show additional numbered workspaces
+created in Hyprland, in numeric order after the configured entries.
 
 | Field | Type | Meaning |
 | --- | --- | --- |

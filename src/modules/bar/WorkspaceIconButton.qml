@@ -50,6 +50,7 @@ Item {
   readonly property bool hovered: pointer.containsMouse
 
   signal clicked
+  signal moveMenuRequested(Item button)
 
   implicitWidth: expanded ? expandedWidth : compactWidth
   implicitHeight: targetHeight
@@ -261,6 +262,7 @@ Item {
     anchors.fill: parent
     hoverEnabled: true
     cursorShape: Qt.PointingHandCursor
-    onClicked: root.clicked()
+    acceptedButtons: Qt.LeftButton | Qt.RightButton
+    onClicked: mouse => mouse.button === Qt.RightButton ? root.moveMenuRequested(root) : root.clicked()
   }
 }

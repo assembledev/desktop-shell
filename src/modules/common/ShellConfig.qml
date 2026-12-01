@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Hyprland
+import "HyprlandWorkspace.js" as HyprlandWorkspaceModel
 
 QtObject {
   id: root
@@ -42,9 +43,9 @@ QtObject {
     ];
   }
 
-  readonly property var workspaceIds: workspaces.map(function(workspace) {
-    return workspace.id;
-  })
+  function workspaceItems(outputName) {
+    return HyprlandWorkspaceModel.items(workspaces, Hyprland.workspaces.values, outputName);
+  }
 
   readonly property var keyboardLayoutLabels: {
     try {
@@ -116,10 +117,5 @@ QtObject {
   function workspaceLabel(id) {
     const item = workspace(id);
     return item ? item.label : String(id);
-  }
-
-  function workspacePoint(id) {
-    const item = workspace(id);
-    return item ? { x: item.x, y: item.y } : { x: 0, y: 0 };
   }
 }

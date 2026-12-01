@@ -22,6 +22,7 @@ Scope {
   required property var screen
   required property var sharedState
   readonly property var monitor: screen ? Hyprland.monitorFor(screen) : null
+  readonly property var outputWorkspaces: screen ? shellConfig.workspaceItems(screen.name) : []
   readonly property bool outputFocused: shellConfig.focusedOutputName === String(screen?.name || "")
   readonly property var clock: sharedState.clockState
   readonly property var batteryState: sharedState.batteryState
@@ -128,7 +129,7 @@ Scope {
   readonly property int portraitTitleReserve: portraitNarrow ? 120 : 170
   readonly property var trayItems: prioritizedTrayItems()
   readonly property int trayItemCount: trayItems.length
-  readonly property int desktopWorkspaceCount: shellConfig.workspaces.length
+  readonly property int desktopWorkspaceCount: outputWorkspaces.length
   readonly property real desktopPreferredWorkspaceWidth: workspaceIcons ? BarLayout.workspaceRowWidth(desktopWorkspaceCount, desktopWorkspaceCompactWidth, desktopWorkspaceExpandedWidth, desktopWorkspaceGap, true) : 0
   readonly property real desktopMinimumTrayWidth: BarLayout.minimumTrayWidth(trayItemCount, trayIconSize, trayOverflowButtonWidth)
   // Read preferred child sizes, never allocated widths: the compact decision
@@ -253,7 +254,7 @@ Scope {
   }
 
   function focusWorkspace(id) {
-    hyprland.focusWorkspace(id);
+    hyprland.focusWorkspace(id, screen?.name);
   }
 
   function prioritizedTrayItems() {
@@ -481,6 +482,48 @@ Scope {
     }
   }
 
+  Menu {
+    id: workspaceMenu
+    parent: barSurface
+    popupType: Popup.Window
+    property int workspaceId: 0
+    readonly property var slot: root.outputWorkspaces.find(item => item.id === workspaceId && item.output)
+    readonly property var destinations: slot ? Hyprland.monitors.values.filter(monitor =>
+      monitor.name !== slot.output && monitor.activeWorkspace && (monitor.lastIpcObject.mirrorOf ?? "none") === "none") : []
+    readonly property bool available: root.barOpen && destinations.length > 0
+    onAvailableChanged: if (!available) close()
+    onClosed: workspaceId = 0
+    font.family: theme.uiFontFamily
+    palette.window: theme.bgRaised
+    palette.windowText: theme.textPrimary
+    palette.text: theme.textPrimary
+    palette.highlight: theme.bgHover
+    palette.highlightedText: theme.textPrimary
+
+    function openFor(button) {
+      workspaceId = button.workspaceId;
+      if (available) {
+        const anchor = button.mapToItem(barSurface, 0, button.height);
+        popup(anchor.x, anchor.y);
+      } else {
+        workspaceId = 0;
+      }
+    }
+
+    Instantiator {
+      model: workspaceMenu.destinations
+      delegate: MenuItem {
+        required property var modelData
+        readonly property string displayModel: String(modelData.lastIpcObject.model || "").trim()
+        text: "Move " + (workspaceMenu.slot?.label || "") + " to "
+          + (displayModel ? displayModel + " (" + modelData.name + ")" : modelData.name)
+        onTriggered: hyprland.moveWorkspaceToMonitor(workspaceMenu.workspaceId, modelData.name)
+      }
+      onObjectAdded: (index, item) => workspaceMenu.insertItem(index, item)
+      onObjectRemoved: (index, item) => workspaceMenu.removeItem(item)
+    }
+  }
+
   PanelWindow {
     id: barWindow
     readonly property var popupPeers: root.taskHost?.popupInputWindows || root.popupInputWindows
@@ -581,7 +624,7 @@ Scope {
                 spacing: root.workspaceIcons ? barSpacing.workspaceGap : barSpacing.workspaceTextGap
 
                 Repeater {
-                  model: root.workspaceIcons ? shellConfig.workspaces : []
+                  model: root.workspaceIcons ? root.outputWorkspaces : []
                   delegate: WorkspaceIconButton {
                     required property var modelData
                     workspaceId: modelData.id
@@ -602,11 +645,12 @@ Scope {
                     expandActive: root.desktopExpandActiveWorkspace
                     targetHeight: root.desktopBarHeight
                     onClicked: root.focusWorkspace(workspaceId)
+                    onMoveMenuRequested: button => workspaceMenu.openFor(button)
                   }
                 }
 
                 Repeater {
-                  model: root.workspaceIcons ? [] : shellConfig.workspaces
+                  model: root.workspaceIcons ? [] : root.outputWorkspaces
                   delegate: WorkspaceButton {
                     required property var modelData
                     workspaceId: modelData.id
@@ -865,7 +909,7 @@ Scope {
               spacing: root.workspaceIcons ? barSpacing.workspaceGap : barSpacing.workspaceTextGap
 
               Repeater {
-                model: root.workspaceIcons ? shellConfig.workspaces : []
+                model: root.workspaceIcons ? root.outputWorkspaces : []
                 delegate: WorkspaceIconButton {
                   required property var modelData
                   workspaceId: modelData.id
@@ -885,11 +929,12 @@ Scope {
                   expandActive: false
                   targetHeight: root.portraitPrimaryHeight
                   onClicked: root.focusWorkspace(workspaceId)
+                  onMoveMenuRequested: button => workspaceMenu.openFor(button)
                 }
               }
 
               Repeater {
-                model: root.workspaceIcons ? [] : shellConfig.workspaces
+                model: root.workspaceIcons ? [] : root.outputWorkspaces
                 delegate: WorkspaceButton {
                   required property var modelData
                   workspaceId: modelData.id
@@ -1530,7 +1575,8 @@ Scope {
       anchors.fill: parent
       hoverEnabled: true
       cursorShape: Qt.PointingHandCursor
-      onClicked: wsButton.clicked()
+      acceptedButtons: Qt.LeftButton | Qt.RightButton
+      onClicked: mouse => mouse.button === Qt.RightButton ? workspaceMenu.openFor(wsButton) : wsButton.clicked()
     }
   }
 

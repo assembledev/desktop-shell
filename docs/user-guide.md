@@ -35,7 +35,14 @@ Clicking outside the overview cancels it.
 Drag a window preview onto another workspace to move it. The overview follows
 the workspace arrangement in
 [`workspaces.items`](configuration.md#workspaces), including its two-dimensional
-coordinates. Workspace buttons on the bar switch directly to that workspace.
+coordinates. The overview includes numbered workspaces on every display.
+
+Each bar shows the workspaces Hyprland has assigned to its display. Configured
+numbers that have no workspace yet appear on every bar. Click one to open it on
+that display. For example, with I on the laptop and III on an external monitor,
+clicking an unused IV on the external bar leaves I visible on the laptop.
+To move an existing workspace and its windows, right-click its button on the bar
+where it currently appears and choose the destination display.
 
 The optional [pop-out bindings](keybindings.md#window-pop-outs) turn a window
 into a pinned floating window and return it to tiling when toggled again.
