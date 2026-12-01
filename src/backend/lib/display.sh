@@ -36,7 +36,9 @@ display_snapshot_json() {
         ([
           $modes[]
           | select(startswith(($width | tostring) + "x" + ($height | tostring) + "@"))
-          | { mode: ., delta: ((mode_refresh - $refresh) | if . < 0 then -. else . end) }
+          # Advertised refresh rates are rounded to 0.01 Hz.
+          | { mode: ., delta: ((mode_refresh - $refresh) * 1000 | round | abs) }
+          | select(.delta <= 5)
         ] | min_by(.delta).mode) // (($width | tostring) + "x" + ($height | tostring) + "@" + ($refresh | tostring))
       end;
     . as $raw
@@ -138,33 +140,12 @@ display_layout_from_request() {
 
   jq -nce --argjson snapshot "$snapshot" --argjson request "$request" '
     def fail($message): error($message);
-    def mode_resolution:
-      capture("^(?<width>[0-9]+)x(?<height>[0-9]+)@").width + "x" +
-      capture("^(?<width>[0-9]+)x(?<height>[0-9]+)@").height;
     def preferred_mode:
       if .enabled and .width > 0 and .height > 0 then .mode
       else (.availableModes[0] // "preferred")
       end;
     def output_named($name):
       [ $snapshot.outputs[] | select(.name == $name) ][0];
-    def common_resolution:
-      [ $snapshot.outputs[] | [ .availableModes[]? | mode_resolution ] | unique ] as $sets
-      | if ($sets | length) < 2 then null
-        else reduce $sets[1:][] as $set ($sets[0]; [ .[] | select(. as $candidate | $set | index($candidate)) ])
-        | map(. as $resolution | {
-            resolution: $resolution,
-            pixels: (($resolution | split("x")[0] | tonumber) * ($resolution | split("x")[1] | tonumber))
-          })
-        | sort_by(.pixels)
-        | last
-        | .resolution
-        end;
-    def best_mode($output; $resolution):
-      [
-        $output.availableModes[]?
-        | select(startswith($resolution + "@"))
-        | { mode: ., refresh: (capture("@(?<refresh>[0-9.]+)").refresh | tonumber) }
-      ] | max_by(.refresh).mode;
 
     ($request.preset // "") as $preset
     | if (["extend", "duplicate", "internal", "external", "custom"] | index($preset)) == null
@@ -181,8 +162,6 @@ display_layout_from_request() {
        elif $preset == "external" and output_named($candidate).internal then
          [ $snapshot.outputs[] | select(.internal | not) | .name ][0]
        else $candidate end) as $primary
-    | if $preset == "duplicate" then common_resolution else null end as $common
-    | if $preset == "duplicate" and $common == null then fail("the connected displays have no common resolution") else . end
     | [
         $snapshot.outputs[]
         | . as $output
@@ -197,9 +176,8 @@ display_layout_from_request() {
           elif $preset == "duplicate" then
             . + {
               enabled: true,
-              mode: best_mode($output; $common),
+              mode: preferred_mode,
               position: "0x0",
-              scale: (output_named($primary).scale),
               mirror: (if .name == $primary then "" else $primary end)
             }
           elif $preset == "internal" then
@@ -234,7 +212,8 @@ display_layout_from_request() {
       )) then fail("invalid display position") else . end
     | if any(.[]; . as $output | $output.enabled and $output.mode != "preferred" and
         (($output.availableModes | length) > 0) and
-        (($output.availableModes | index($output.mode)) == null))
+        (($output.availableModes | index($output.mode)) == null) and
+        (output_named($output.name) | (.enabled and .mode == $output.mode) | not))
       then fail("invalid display mode") else . end
     | . as $layout
     | def rectangle:

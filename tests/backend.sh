@@ -741,7 +741,7 @@ jq -n '
       focused: true,
       disabled: false,
       mirrorOf: "none",
-      availableModes: ["2880x1800@120.00Hz", "1920x1080@60.00Hz"]
+      availableModes: ["2880x1800@120.00Hz", "2880x1800@60.00Hz"]
     },
     {
       id: 1,
@@ -786,9 +786,32 @@ duplicate_layout="$(
 )"
 jq -e '
   .primary == "eDP-1" and
-  ([.outputs[] | select(.enabled and (.mode | startswith("1920x1080@")))] | length) == 2 and
-  ([.outputs[] | select(.name == "DP-5")][0].mirror == "eDP-1")
+  all(.outputs[]; .enabled and .position == "0x0") and
+  (.outputs[0] | .mode == "2880x1800@120.00" and .scale == 2 and .mirror == "") and
+  (.outputs[1] | .mode == "3440x1440@240.00" and .scale == 1.25 and .mirror == "eDP-1")
 ' <<<"$duplicate_layout" >/dev/null
+
+# Wake a disabled mirror while keeping the selected source's current mode,
+# even when the displays also advertise a shared lower resolution.
+wake_snapshot="$(jq '
+  .outputs[0] |= (.enabled = false | .width = 0 | .height = 0 | .availableModes += ["1920x1080@60.00"]) |
+  .outputs[1] |= (.refreshRate = 120 | .mode = "3440x1440@120.00" | .availableModes += [.mode])
+' <<<"$display_snapshot")"
+display_layout_from_request "$wake_snapshot" '{"preset":"duplicate","primary":"DP-5"}' |
+  jq -e '(.outputs[0] | .enabled and .mode == "2880x1800@120.00" and .mirror == "DP-5") and
+    (.outputs[1] | .mode == "3440x1440@120.00" and .mirror == "")' >/dev/null
+
+# Hyprland can run a custom resolution or refresh absent from its advertised modes.
+jq '.[0].availableModes = ["1280x720@60.00Hz"] | .[1].refreshRate = 100' \
+  "$monitors_json" >"$test_root/custom-modes.json"
+unlisted_snapshot="$(DESKTOP_SHELL_TEST_MONITORS_JSON="$test_root/custom-modes.json" PATH="$test_bin:$PATH" display_snapshot_json)"
+display_layout_from_request "$unlisted_snapshot" '{"preset":"duplicate"}' |
+  jq -e '.outputs[0].mode == "2880x1800@120" and .outputs[1].mode == "3440x1440@100"' >/dev/null
+if display_layout_from_request "$unlisted_snapshot" \
+  '{"preset":"custom","changes":{"eDP-1":{"mode":"800x600@60"}}}' >/dev/null 2>&1; then
+  printf 'a newly requested unlisted mode must be rejected\n' >&2
+  exit 1
+fi
 
 # Editing duplicated outputs must retain their mirror relationship.
 duplicate_snapshot="$(jq -nc --argjson snapshot "$display_snapshot" --argjson layout "$duplicate_layout" '

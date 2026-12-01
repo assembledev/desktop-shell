@@ -127,7 +127,8 @@ panels.
 
 The wallpaper choice is shared across displays. Configure workspace placement
 and monitor rules in Hyprland, and use the shell's Display page for interactive
-layout changes.
+layout changes. **Duplicate** shows the main display on every connected screen.
+Each active screen keeps its own resolution, refresh rate, and scale.
 
 ## Make it yours
 
