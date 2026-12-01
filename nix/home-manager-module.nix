@@ -210,10 +210,7 @@ let
   ) defaultTheme;
 
   generatedConfig = {
-    workspaces = {
-      items = cfg.workspaces.items;
-      scrolling = cfg.workspaces.scrolling;
-    };
+    workspaces.items = cfg.workspaces.items;
     inherit (cfg) output;
     display.startupLayout = cfg.display.startupLayout;
     wallpaper = {
@@ -384,17 +381,10 @@ in
       };
     };
 
-    workspaces = {
-      items = mkOption {
-        type = types.nonEmptyListOf workspaceType;
-        default = defaultConfig.workspaces.items;
-        description = "Ordered workspace topology used by all shell surfaces.";
-      };
-      scrolling = mkOption {
-        type = types.nullOr types.ints.positive;
-        default = null;
-        description = "Workspace using scrolling/tape navigation, if any.";
-      };
+    workspaces.items = mkOption {
+      type = types.nonEmptyListOf workspaceType;
+      default = defaultConfig.workspaces.items;
+      description = "Ordered workspace topology used by all shell surfaces.";
     };
 
     output = mkOption {
@@ -571,12 +561,6 @@ in
           in
           builtins.length ids == builtins.length (lib.unique ids);
         message = "programs.desktop-shell.workspaces.items must use unique IDs";
-      }
-      {
-        assertion =
-          cfg.workspaces.scrolling == null
-          || lib.any (workspace: workspace.id == cfg.workspaces.scrolling) cfg.workspaces.items;
-        message = "programs.desktop-shell.workspaces.scrolling must name a configured workspace";
       }
       {
         assertion = lib.all (

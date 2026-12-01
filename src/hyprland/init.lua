@@ -2,6 +2,7 @@
 local directory = debug.getinfo(1, "S").source:sub(2):match("(.*/)")
 local desktopShell = {
   windowPopout = dofile(directory .. "window-popout.lua"),
+  workspaceMode = dofile(directory .. "workspace-mode.lua"),
   notifications = {
     activateOldest = function()
       local monitor = hl.get_active_monitor()

@@ -56,10 +56,12 @@ An apply that encounters an earlier launch still opening retains its workspace
 targets and waits within that launch's reservation deadline before proceeding.
 
 `src/hyprland/init.lua` loads blur rules for shell layers, contextual popup
-Escape handling, and the `desktopShell.windowPopout` API. Home Manager installs
-and loads this entry point for Lua configuration; externally managed Hyprland
-loads the same file. Consumers own application bindings, monitor rules,
-workspace placement, and layout policy. See [Keybindings](keybindings.md).
+Escape handling, window pop-outs, and the workspace layout controller. Home
+Manager installs and loads this entry point for Lua configuration. The
+controller saves selected layouts under `$XDG_STATE_HOME/desktop-shell/preferences/`
+and registers the saved workspace rules when Hyprland loads its config. The
+switcher reads live layout and window geometry from Hyprland. See
+[Keybindings](keybindings.md).
 
 ## Shared models and displays
 

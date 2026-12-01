@@ -3,10 +3,11 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Hyprland
-import Quickshell.Widgets
+import Quickshell.Io
 import "../common"
 import "../common/HyprlandWindow.js" as HyprlandWindow
 import "../launcher/LauncherSearch.js" as LauncherSearch
+import "SwitcherLayout.js" as SwitcherLayout
 
 Scope {
   id: root
@@ -15,7 +16,7 @@ Scope {
   onSessionActiveChanged: { if (!sessionActive && taskHost) taskHost.releaseTask(root); }
 
   Theme {
-    id: theme
+    id: switcherTheme
   }
 
   ShellConfig { id: shellConfig }
@@ -35,12 +36,47 @@ Scope {
     requested: root.open
   }
 
-  readonly property int configuredScrollingWorkspace: {
-    const workspace = Number(Quickshell.env("DESKTOP_SHELL_SCROLLING_WORKSPACE"));
-    return Number.isInteger(workspace) && workspace > 0 ? workspace : 0;
+  FileView {
+    path: surfaceTransition.presented ? root.workspaceLayoutsPath : ""
+    preload: true
+    blockLoading: false
+    blockAllReads: false
+    watchChanges: true
+    onFileChanged: reload()
+    onLoaded: root.savedLayouts = SwitcherLayout.savedLayouts(text())
+    onLoadFailed: root.savedLayouts = ({})
   }
+
   readonly property var workspaceItems: shellConfig.workspaceItems()
   readonly property var workspaces: workspaceItems.map(item => item.id)
+  readonly property var workspaceRows: SwitcherLayout.workspaceRows(workspaceItems)
+  readonly property int panelInset: 16
+  readonly property int cardGap: 12
+  readonly property size outputSize: Qt.size(placement.screen?.width || 0, placement.screen?.height || 0)
+  readonly property int availableWidth: {
+    const width = outputSize.width || 1440;
+    return width - Math.min(64, width * 0.1);
+  }
+  readonly property int rowCapacity: Math.max(1, Math.floor((availableWidth - 2 * panelInset + cardGap) / (222 + cardGap)))
+  readonly property var previewRows: SwitcherLayout.workspaceRows(workspaceItems, rowCapacity)
+  readonly property int previewColumns: Math.max(1, ...previewRows.map(row => row.length))
+  readonly property int overviewWidth: Math.min(availableWidth,
+    2 * panelInset + previewColumns * 324 + (previewColumns - 1) * cardGap)
+  readonly property var layoutsByWorkspace: {
+    const layouts = Object.create(null);
+    for (const workspace of Hyprland.workspaces.values) {
+      const layout = workspace.lastIpcObject?.tiledLayout;
+      if (layout)
+        layouts[workspace.id] = layout;
+    }
+    return layouts;
+  }
+  readonly property string workspaceLayoutsPath: {
+    const stateHome = Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state");
+    const preferences = Quickshell.env("DESKTOP_SHELL_PREFERENCES_DIR") || (stateHome + "/desktop-shell/preferences");
+    return preferences + "/workspace-layouts";
+  }
+  property var savedLayouts: ({})
   property bool open: false
   property bool sessionActive: false
   property string selectedAddress: ""
@@ -49,11 +85,14 @@ Scope {
   property int dropWorkspace: 0
   property string dropWindow: ""
   property var windows: []
-  property var monitors: []
+  readonly property var monitors: (Hyprland.monitors.values || []).map(monitorData)
   property var activeWindow: ({})
   property var focusOrder: []
   property bool stateRefreshQueued: false
   readonly property var desktopApplications: DesktopEntries.applications.values || []
+  readonly property var selectedWindow: windowByAddress(selectedAddress)
+  readonly property int selectedWorkspace: Number(selectedWindow?.workspace?.id || 0)
+  readonly property int draggingWorkspace: Number(windowByAddress(draggingAddress)?.workspace?.id || 0)
 
   readonly property var applicationIdentities: LauncherSearch.applicationIdentityIndex(desktopApplications)
   readonly property var workspaceWindowIndex: HyprlandWindow.indexWindowsByWorkspace(windows, validWindow)
@@ -76,6 +115,13 @@ Scope {
       }
     }
     return indexed;
+  }
+
+  onOutputSizeChanged: {
+    if (open) {
+      Hyprland.refreshMonitors();
+      refreshTimer.restart();
+    }
   }
 
   function addressOf(win) {
@@ -119,33 +165,13 @@ Scope {
     return workspaceWindowIndex[Number(workspace)] || [];
   }
 
-  function isScrollingWorkspace(workspace) {
-    return Number(workspace) === configuredScrollingWorkspace;
+  function layoutForWorkspace(workspace) {
+    return layoutsByWorkspace[workspace] || savedLayouts[workspace] || "dwindle";
   }
 
-  function tapeBounds(workspace, monitor) {
-    const scale = Math.max(0.1, Number(monitor?.scale || 1));
-    const viewportWidth = Math.max(1, Number(monitor?.width || 1920) / scale);
-    const monitorX = Number(monitor?.x || 0);
-    let minX = 0;
-    let maxX = viewportWidth;
-
-    for (const win of windowsForWorkspace(workspace)) {
-      const x = Number(win?.at?.[0] || 0) - monitorX;
-      minX = Math.min(minX, x);
-      maxX = Math.max(maxX, x + Number(win?.size?.[0] || 1));
-    }
-
-    return { minX: minX, maxX: maxX, width: Math.max(1, maxX - minX) };
-  }
-
-  function columnCount(workspace) {
-    const columns = {};
-    for (const win of windowsForWorkspace(workspace)) {
-      if (!win?.floating)
-        columns[String(Number(win?.at?.[0] || 0))] = true;
-    }
-    return Object.keys(columns).length;
+  function focusWindows(workspace) {
+    // Monocle windows share a rectangle; give them stable visual positions.
+    return windowsForWorkspace(workspace).slice().sort((a, b) => a.address.localeCompare(b.address));
   }
 
   function activeMonitorData() {
@@ -174,42 +200,51 @@ Scope {
     if (!win)
       return "";
     const icon = String(applicationForWindow(win)?.icon || "");
-    if (icon.length === 0)
-      return Quickshell.iconPath("application-x-executable");
     if (icon.startsWith("/"))
       return "file://" + icon;
     if (icon.indexOf(":") >= 0)
       return icon;
-    return Quickshell.iconPath(icon, "application-x-executable");
+    return (icon && Quickshell.iconPath(icon, true)) || Quickshell.iconPath("application-x-executable", true);
   }
 
-  function selectedIndex() {
-    const candidates = orderedWindows();
-    return candidates.findIndex(function(win) {
-      return addressOf(win) === selectedAddress;
-    });
-  }
-
-  function workspaceGridPoint(workspace) {
+  function workspaceGridPoint(workspace, direction) {
+    // Keep horizontal traversal on the configured row, including when a
+    // portrait output wraps it. Up and Down can also reach the wrapped rows.
+    if ((direction === "up" || direction === "down") && previewRows.length > workspaceRows.length) {
+      for (let y = 0; y < previewRows.length; y++) {
+        const row = previewRows[y];
+        const column = row.findIndex(item => item.id === workspace);
+        if (column >= 0)
+          return { x: column - (row.length - 1) / 2, y: y };
+      }
+    }
     return workspaceItems.find(item => item.id === workspace) || { x: 0, y: 0 };
   }
 
-  function windowGridPoint(win) {
+  function windowGridPoint(win, direction) {
     const workspace = Number(win?.workspace?.id || 1);
-    const grid = workspaceGridPoint(workspace);
+    const grid = workspaceGridPoint(workspace, direction);
+    const layout = layoutForWorkspace(workspace);
+    if (layout === "monocle") {
+      const members = focusWindows(workspace);
+      const index = members.findIndex(member => member.address === win.address);
+      return {
+        x: grid.x * 1.25 + (index + 0.5) / Math.max(1, members.length),
+        y: grid.y * 1.35 + 0.5
+      };
+    }
+
     const monitor = monitorForWindow(win);
-    const scale = Math.max(0.1, Number(monitor?.scale || 1));
-    const width = Math.max(1, Number(monitor?.width || 1920) / scale);
-    const height = Math.max(1, Number(monitor?.height || 1080) / scale);
-    const centerX = Number(win?.at?.[0] || 0) - Number(monitor?.x || 0) + Number(win?.size?.[0] || 1) / 2;
-    const centerY = Number(win?.at?.[1] || 0) - Number(monitor?.y || 0) + Number(win?.size?.[1] || 1) / 2;
-    const bounds = tapeBounds(workspace, monitor);
-    const normalizedX = isScrollingWorkspace(workspace)
-      ? (centerX - bounds.minX) / bounds.width
-      : centerX / width;
+    const size = SwitcherLayout.monitorSize(monitor);
+    const rect = SwitcherLayout.windowRect(win);
+    const centerX = rect.centerX - Number(monitor?.x || 0);
+    const centerY = rect.centerY - Number(monitor?.y || 0);
+    const bounds = layout === "scrolling"
+      ? SwitcherLayout.tapeBounds(windowsForWorkspace(workspace), monitor, size.width)
+      : { left: 0, width: size.width };
     return {
-      x: grid.x * 1.25 + Math.max(0, Math.min(1, normalizedX)),
-      y: grid.y * 1.35 + Math.max(0, Math.min(1, centerY / height))
+      x: grid.x * 1.25 + Math.max(0, Math.min(1, (centerX - bounds.left) / bounds.width)),
+      y: grid.y * 1.35 + Math.max(0, Math.min(1, centerY / size.height))
     };
   }
 
@@ -244,21 +279,6 @@ Scope {
     return primary + secondary * 0.42;
   }
 
-  function windowRect(win) {
-    const x = Number(win?.at?.[0] || 0);
-    const y = Number(win?.at?.[1] || 0);
-    const width = Math.max(1, Number(win?.size?.[0] || 1));
-    const height = Math.max(1, Number(win?.size?.[1] || 1));
-    return {
-      left: x,
-      right: x + width,
-      top: y,
-      bottom: y + height,
-      centerX: x + width / 2,
-      centerY: y + height / 2
-    };
-  }
-
   function overlapLength(aMin, aMax, bMin, bMax) {
     return Math.max(0, Math.min(aMax, bMax) - Math.max(aMin, bMin));
   }
@@ -267,8 +287,8 @@ Scope {
     if (Number(originWin?.workspace?.id || 0) !== Number(candidateWin?.workspace?.id || 0))
       return null;
 
-    const origin = windowRect(originWin);
-    const candidate = windowRect(candidateWin);
+    const origin = SwitcherLayout.windowRect(originWin);
+    const candidate = SwitcherLayout.windowRect(candidateWin);
     let forward = false;
     let gap = 0;
     let overlap = 0;
@@ -334,17 +354,23 @@ Scope {
     if (!current || candidates.length === 0)
       return;
 
-    // Hyprland owns focus on a real workspace; this overview additionally owns
-    // cross-workspace navigation. Resolve a rectangle-adjacent local window
-    // first, then fall back to the overview grid only between workspaces.
-    const local = localDirectionalCandidate(current, candidates, direction);
+    const currentWorkspace = Number(current.workspace?.id || 0);
+    let local = null;
+    if (layoutForWorkspace(currentWorkspace) === "monocle") {
+      if (direction === "left" || direction === "right") {
+        const members = focusWindows(currentWorkspace);
+        const index = members.findIndex(win => win.address === selectedAddress);
+        local = members[index + (direction === "left" ? -1 : 1)];
+      }
+    } else {
+      local = localDirectionalCandidate(current, candidates, direction);
+    }
     if (local) {
       selectedAddress = addressOf(local);
       return;
     }
 
-    const currentWorkspace = Number(current?.workspace?.id || 0);
-    const origin = windowGridPoint(current);
+    const origin = windowGridPoint(current, direction);
     let best = null;
     let bestScore = 999999;
     for (const candidate of candidates) {
@@ -352,7 +378,7 @@ Scope {
         continue;
       if (Number(candidate?.workspace?.id || 0) === currentWorkspace)
         continue;
-      const score = overviewDirectionalScore(origin, windowGridPoint(candidate), direction);
+      const score = overviewDirectionalScore(origin, windowGridPoint(candidate, direction), direction);
       if (score >= 0 && score < bestScore) {
         best = candidate;
         bestScore = score;
@@ -390,7 +416,6 @@ Scope {
 
   function snapshotState() {
     windows = (Hyprland.toplevels.values || []).map(windowDataForToplevel);
-    monitors = (Hyprland.monitors.values || []).map(monitorData);
     const current = Hyprland.activeToplevel
       || (Hyprland.toplevels.values || []).find(function(toplevel) { return toplevel?.activated; });
     activeWindow = current ? windowDataForToplevel(current) : {};
@@ -453,7 +478,6 @@ Scope {
       return;
     }
     windows = LauncherSearch.manageableClients(clients);
-    monitors = (Hyprland.monitors.values || []).map(monitorData);
     const current = Hyprland.activeToplevel;
     activeWindow = windowByAddress(HyprlandWindow.normalizedAddress(current?.address))
       || (current ? windowDataForToplevel(current) : {});
@@ -579,6 +603,11 @@ Scope {
     refreshTimer.restart();
   }
 
+  function closeWindow(address) {
+    hyprland.closeWindow(address);
+    refreshTimer.restart();
+  }
+
   function finishDrag() {
     const address = draggingAddress;
     const dragged = windowByAddress(address);
@@ -614,6 +643,8 @@ Scope {
       if (!root.sessionActive)
         return;
       root.open = true;
+      Hyprland.refreshWorkspaces();
+      Hyprland.refreshMonitors();
       root.refreshState();
     }
   }
@@ -626,6 +657,12 @@ Scope {
     }
 
     function onRawEvent(event) {
+      const layoutChanged = event.name === "configreloaded"
+        || (event.name === "custom" && event.data === "desktop-shell:workspace-layout");
+      if (layoutChanged)
+        Hyprland.refreshWorkspaces();
+      if (root.open && event.name === "configreloaded")
+        Hyprland.refreshMonitors();
       if (event.name === "closewindow") {
         const address = HyprlandWindow.normalizedAddress(event.data);
         root.replaceFocusOrder(root.focusOrder.filter(item => item !== address));
@@ -634,7 +671,8 @@ Scope {
           root.repairSelection();
         }
       }
-      if (root.open && ["openwindow", "closewindow", "movewindowv2", "windowtitlev2", "changefloatingmode"].indexOf(event.name) >= 0) {
+      if (root.open && (layoutChanged
+          || ["openwindow", "closewindow", "movewindowv2", "windowtitlev2", "changefloatingmode"].includes(event.name))) {
         if (clientSnapshot.pending)
           root.stateRefreshQueued = true;
         else
@@ -664,185 +702,208 @@ Scope {
       right: true
     }
 
-    Rectangle {
-      id: switcherSurface
+    Loader {
       anchors.fill: parent
-      color: theme.surfaceScrim
-      opacity: surfaceTransition.progress
-      focus: true
+      active: surfaceTransition.presented
+      sourceComponent: Rectangle {
+        id: switcherSurface
+        color: switcherTheme.surfaceScrim
+        opacity: surfaceTransition.progress
+        focus: true
 
-      onVisibleChanged: {
-        if (visible)
-          forceActiveFocus();
-      }
+        Component.onCompleted: forceActiveFocus()
 
-      Keys.onPressed: event => {
-        const keyText = String(event.text || "").toLowerCase();
-        const left = event.key === Qt.Key_Left || keyText === "h";
-        const right = event.key === Qt.Key_Right || keyText === "l";
-        const up = event.key === Qt.Key_Up || keyText === "k";
-        const down = event.key === Qt.Key_Down || keyText === "j";
+        Keys.onPressed: event => {
+          const keyText = String(event.text || "").toLowerCase();
+          const left = event.key === Qt.Key_Left || keyText === "h";
+          const right = event.key === Qt.Key_Right || keyText === "l";
+          const up = event.key === Qt.Key_Up || keyText === "k";
+          const down = event.key === Qt.Key_Down || keyText === "j";
 
-        if (left)
-          root.selectDirection("left");
-        else if (right)
-          root.selectDirection("right");
-        else if (up)
-          root.selectDirection("up");
-        else if (down)
-          root.selectDirection("down");
-        else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
-          root.commit();
-        else if (event.key === Qt.Key_Tab)
-          root.moveSelection((event.modifiers & Qt.ShiftModifier) ? "prev" : "next");
-        else
-          return;
+          if (left)
+            root.selectDirection("left");
+          else if (right)
+            root.selectDirection("right");
+          else if (up)
+            root.selectDirection("up");
+          else if (down)
+            root.selectDirection("down");
+          else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
+            root.commit();
+          else if (event.key === Qt.Key_Tab)
+            root.moveSelection((event.modifiers & Qt.ShiftModifier) ? "prev" : "next");
+          else
+            return;
 
-        event.accepted = true;
-      }
-
-      Keys.onReleased: event => {
-        if (event.key === Qt.Key_Alt) {
-          root.commit();
           event.accepted = true;
         }
-      }
 
-      MouseArea {
-        anchors.fill: parent
-        onClicked: root.cancel()
-      }
-
-      Rectangle {
-        id: overviewPanel
-        width: Math.min(parent.width - 64, 1800)
-        height: overviewContent.implicitHeight + 28
-        anchors.centerIn: parent
-        radius: 14
-        color: theme.surface
-        border.color: theme.borderSubtle
-        border.width: 1
-        clip: true
-        scale: 0.965 + surfaceTransition.progress * 0.035
-        transform: Translate {
-          y: (1 - surfaceTransition.progress) * 18
+        Keys.onReleased: event => {
+          if (event.key === Qt.Key_Alt) {
+            root.commit();
+            event.accepted = true;
+          }
         }
 
-        ColumnLayout {
-          id: overviewContent
+        MouseArea {
           anchors.fill: parent
-          anchors.margins: 14
-          spacing: 10
+          onClicked: root.cancel()
+        }
 
-          Rectangle {
-            Layout.fillWidth: true
-            implicitHeight: 54
-            radius: 0
-            color: "transparent"
-            border.color: "transparent"
-            border.width: 0
+        Rectangle {
+          id: overviewPanel
+          readonly property int headerHeight: 59
+          readonly property int footerHeight: 30
+          readonly property int emptyHeight: 82
+          readonly property real columnWidth: (width - 2 * root.panelInset
+            - (root.previewColumns - 1) * root.cardGap) / root.previewColumns
+          readonly property var rowLayouts: {
+            let top = 0;
+            return root.previewRows.map(row => {
+              const occupied = row.filter(slot => root.windowsForWorkspace(slot.id).length > 0).length;
+              const empty = row.length - occupied;
+              const emptyWidth = Math.min(112, columnWidth);
+              const windowWidth = occupied > 0
+                ? Math.min(386, (row.length * columnWidth - empty * emptyWidth) / occupied) : 0;
+              const height = occupied > 0 ? 42 + Math.min(194, windowWidth * 0.64) : emptyHeight;
+              const layout = { top, height, windowWidth, emptyWidth };
+              top += height + root.cardGap;
+              return layout;
+            });
+          }
+          readonly property real gridHeight: {
+            const last = rowLayouts[rowLayouts.length - 1];
+            return last ? last.top + last.height : 0;
+          }
 
-            RowLayout {
-              anchors.fill: parent
-              anchors.leftMargin: 2
-              anchors.rightMargin: 2
-              anchors.bottomMargin: 8
-              spacing: 12
+          width: root.overviewWidth
+          height: Math.min(Math.max(1, parent.height - 32), headerHeight + gridHeight + footerHeight)
+          anchors.centerIn: parent
+          radius: 16
+          color: switcherTheme.surface
+          border.color: switcherTheme.border
+          border.width: 1
+          scale: 0.98 + surfaceTransition.progress * 0.02
+          transform: Translate { y: (1 - surfaceTransition.progress) * 12 }
 
-              Item {
-                Layout.preferredWidth: 32
-                Layout.fillHeight: true
+          MouseArea { anchors.fill: parent }
 
-                IconImage {
-                  width: 26
-                  height: 26
-                  anchors.centerIn: parent
-                  source: root.iconSource(root.windowByAddress(root.selectedAddress))
-                  asynchronous: false
-                  smooth: true
-                  mipmap: true
-                }
-              }
+          RowLayout {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: parent.top
+            anchors.leftMargin: root.panelInset + 2
+            anchors.rightMargin: root.panelInset + 2
+            anchors.topMargin: 13
+            height: 34
+            spacing: 10
 
-              ColumnLayout {
-                Layout.fillWidth: true
-                spacing: 2
-                Text {
-                  Layout.fillWidth: true
-                  text: root.windowByAddress(root.selectedAddress)?.title || "No windows"
-                  color: theme.textPrimary
-                  font.family: theme.uiFontFamily
-                  font.pixelSize: 16
-                  font.bold: true
-                  elide: Text.ElideRight
-                }
-                Text {
-                  Layout.fillWidth: true
-                  text: {
-                    const win = root.windowByAddress(root.selectedAddress);
-                    if (!win)
-                      return "";
-                    return (win.class || "Window") + " · workspace " + (win.workspace?.id || "");
-                  }
-                  color: theme.textMuted
-                  font.family: theme.uiFontFamily
-                  font.pixelSize: 11
-                  elide: Text.ElideRight
-                }
-              }
-
-              ColumnLayout {
-                spacing: 2
-
-                Text {
-                  Layout.alignment: Qt.AlignRight
-                  text: {
-                    const index = root.selectedIndex();
-                    const count = root.orderedWindows().length;
-                    count > 0 ? (index + 1) + " / " + count : "";
-                  }
-                  color: theme.textSecondary
-                  font.family: theme.uiFontFamily
-                  font.pixelSize: 12
-                }
-
-                Text {
-                  Layout.alignment: Qt.AlignRight
-                  text: "ARROWS select · RELEASE ALT focus · DRAG move"
-                  color: theme.textMuted
-                  font.family: theme.uiFontFamily
-                  font.pixelSize: 9
-                }
-              }
+            SwitcherAppIcon {
+              Layout.preferredWidth: 29
+              Layout.preferredHeight: 29
+              source: root.iconSource(root.selectedWindow)
+              tint: switcherTheme.textSecondary
             }
 
-            Rectangle {
-              anchors.left: parent.left
-              anchors.right: parent.right
-              anchors.bottom: parent.bottom
-              height: 1
-              color: theme.borderSubtle
-              opacity: 0.42
+            ColumnLayout {
+              Layout.fillWidth: true
+              spacing: 1
+
+              Text {
+                Layout.fillWidth: true
+                text: root.selectedWindow?.title || root.selectedWindow?.class || "Windows"
+                color: switcherTheme.textPrimary
+                font.family: switcherTheme.uiFontFamily
+                font.pixelSize: 17
+                font.weight: Font.DemiBold
+                elide: Text.ElideRight
+              }
+
+              Text {
+                Layout.fillWidth: true
+                visible: text.length > 0
+                text: root.applicationForWindow(root.selectedWindow)?.name || root.selectedWindow?.class || ""
+                color: switcherTheme.textMuted
+                font.family: switcherTheme.uiFontFamily
+                font.pixelSize: 11
+                elide: Text.ElideRight
+              }
             }
           }
 
-          GridLayout {
-            Layout.fillWidth: true
-            columns: root.workspaces.length
-            uniformCellWidths: true
-            columnSpacing: 8
-            rowSpacing: 0
+          Flickable {
+            id: overviewGrid
+            anchors.fill: parent
+            anchors.leftMargin: root.panelInset
+            anchors.rightMargin: root.panelInset
+            anchors.topMargin: overviewPanel.headerHeight
+            anchors.bottomMargin: overviewPanel.footerHeight
+            clip: true
+            contentWidth: width
+            contentHeight: overviewPanel.gridHeight
+            flickableDirection: Flickable.VerticalFlick
+            boundsBehavior: Flickable.StopAtBounds
+            interactive: contentHeight > height && !root.draggingAddress
+            acceptedButtons: Qt.NoButton
 
-            Repeater {
-              model: root.workspaceItems
-              delegate: WorkspacePreview {
-                required property var modelData
-                Layout.fillWidth: true
-                Layout.alignment: Qt.AlignTop
-                workspace: modelData.id
-                outputName: modelData.output
+            function revealWorkspace() {
+              const row = root.previewRows.findIndex(items => items.some(slot => slot.id === root.selectedWorkspace));
+              const layout = overviewPanel.rowLayouts[row];
+              if (layout)
+                contentY = SwitcherLayout.revealOffset(layout.top, layout.height, contentY, height, contentHeight);
+            }
+
+            Component.onCompleted: Qt.callLater(revealWorkspace)
+
+            Connections {
+              target: root
+              function onSelectedWorkspaceChanged() { overviewGrid.revealWorkspace(); }
+              function onPreviewRowsChanged() { Qt.callLater(overviewGrid.revealWorkspace); }
+            }
+
+            Column {
+              width: overviewGrid.width
+              spacing: root.cardGap
+
+              Repeater {
+                model: root.previewRows
+                Row {
+                  id: workspaceRow
+                  required property int index
+                  required property var modelData
+                  readonly property var rowLayout: overviewPanel.rowLayouts[index]
+                  anchors.horizontalCenter: parent.horizontalCenter
+                  height: rowLayout?.height || 0
+                  spacing: root.cardGap
+                  z: modelData.some(slot => slot.id === root.draggingWorkspace) ? 1 : 0
+
+                  Repeater {
+                    model: workspaceRow.modelData
+                    SwitcherWorkspacePreview {
+                      id: previewCard
+                      required property var modelData
+                      controller: root
+                      theme: switcherTheme
+                      slot: modelData
+                      anchors.verticalCenter: workspaceRow.verticalCenter
+                      width: previewCard.windows.length > 0 ? workspaceRow.rowLayout?.windowWidth || 0
+                        : workspaceRow.rowLayout?.emptyWidth || 0
+                      height: previewCard.windows.length > 0 ? workspaceRow.height : overviewPanel.emptyHeight
+                    }
+                  }
+                }
               }
             }
+          }
+
+          Text {
+            anchors.horizontalCenter: parent.horizontalCenter
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 8
+            text: "Arrows to select  ·  Release Alt to focus"
+            color: switcherTheme.textMuted
+            font.family: switcherTheme.uiFontFamily
+            font.pixelSize: 11
           }
         }
       }
@@ -851,386 +912,6 @@ Scope {
     Shortcut {
       sequence: "Esc"
       onActivated: root.cancel()
-    }
-  }
-
-  component WorkspacePreview: Rectangle {
-    id: ws
-    property int workspace: 1
-    required property string outputName
-    readonly property var workspaceWindows: root.windowsForWorkspace(workspace)
-    readonly property var previewMonitor: root.monitors.find(m => m.name === outputName)
-      || root.monitorForWindow(workspaceWindows[0])
-    readonly property real monitorScale: Math.max(0.1, Number(previewMonitor?.scale || 1))
-    readonly property real monitorWidth: Math.max(1, Number(previewMonitor?.width || 1920) / monitorScale)
-    readonly property real monitorHeight: Math.max(1, Number(previewMonitor?.height || 1080) / monitorScale)
-    readonly property real monitorAspect: Math.max(1, Math.min(3.6, monitorWidth / monitorHeight))
-    readonly property real previewPadding: 10
-    readonly property real titleHeight: 34
-    readonly property real contentX: previewPadding
-    readonly property real contentY: titleHeight
-    readonly property real contentWidth: Math.max(1, width - previewPadding * 2)
-    readonly property real contentHeight: Math.max(1, contentWidth / monitorAspect)
-    readonly property real layoutScale: Math.min(contentWidth / monitorWidth, contentHeight / monitorHeight)
-    readonly property bool scrolling: root.isScrollingWorkspace(workspace)
-    readonly property var tape: root.tapeBounds(workspace, previewMonitor)
-    readonly property real tapeMinX: scrolling ? Number(tape.minX) : 0
-    readonly property real tapeWidth: scrolling ? Number(tape.width) : monitorWidth
-    readonly property real tapeScale: Math.min(contentWidth / tapeWidth, contentHeight / monitorHeight)
-    readonly property real layoutScaleX: scrolling ? tapeScale : layoutScale
-    readonly property real layoutScaleY: scrolling ? tapeScale : layoutScale
-    readonly property real tapeOffsetY: scrolling
-      ? Math.max(0, (contentHeight - monitorHeight * tapeScale) / 2)
-      : 0
-    readonly property real viewportX: contentX + Math.max(0, -tapeMinX * layoutScaleX)
-    readonly property real viewportWidth: Math.min(contentWidth, monitorWidth * layoutScaleX)
-    readonly property real viewportY: contentY + tapeOffsetY
-    readonly property real viewportHeight: Math.min(contentHeight, monitorHeight * layoutScaleY)
-    readonly property bool active: workspaceWindows.some(function(win) {
-      return root.addressOf(win) === root.selectedAddress;
-    })
-    readonly property bool occupied: workspaceWindows.length > 0
-    readonly property bool moveTarget: root.dropWorkspace === workspace
-    readonly property bool dragSource: workspaceWindows.some(function(win) {
-      return root.addressOf(win) === root.draggingAddress;
-    })
-    Layout.fillWidth: true
-    Layout.preferredHeight: titleHeight + contentHeight + previewPadding
-    radius: 11
-    color: active ? Qt.alpha(theme.info, 0.08) : theme.surfaceMuted
-    border.color: moveTarget ? theme.special : active ? Qt.alpha(theme.info, 0.78) : theme.borderSubtle
-    border.width: 1
-    clip: !dragSource
-    z: dragSource ? 100 : 0
-
-    Behavior on color {
-      enabled: root.open
-      MotionColorAnimation { role: MotionNumberAnimation.FocusTravel }
-    }
-    Behavior on border.color {
-      enabled: root.open
-      MotionColorAnimation { role: MotionNumberAnimation.FocusTravel }
-    }
-
-    DropArea {
-      anchors.fill: screenFrame
-      onEntered: {
-        root.dropWorkspace = ws.workspace;
-        root.dropWindow = "";
-      }
-      onExited: {
-        if (root.dropWorkspace === ws.workspace)
-          root.dropWorkspace = 0;
-      }
-    }
-
-    Rectangle {
-      id: screenFrame
-      x: ws.contentX
-      y: ws.contentY
-      width: ws.contentWidth
-      height: ws.contentHeight
-      radius: 8
-      color: theme.bgSolid
-      border.color: theme.borderSubtle
-      border.width: 1
-      opacity: ws.active ? 0.82 : 0.68
-    }
-
-    Text {
-      anchors.left: parent.left
-      anchors.top: parent.top
-      anchors.leftMargin: 12
-      anchors.topMargin: 9
-      text: shellConfig.workspaceLabel(ws.workspace)
-      color: ws.active ? theme.info : theme.textPrimary
-      opacity: ws.occupied || ws.active ? 1 : 0.5
-      font.family: theme.uiFontFamily
-      font.pixelSize: 14
-      font.bold: true
-      z: 40
-    }
-
-    Text {
-      visible: ws.scrolling
-      anchors.right: parent.right
-      anchors.top: parent.top
-      anchors.rightMargin: 12
-      anchors.topMargin: 11
-      text: "SCROLL · " + root.columnCount(ws.workspace) + " COLS"
-      color: theme.textMuted
-      font.family: theme.uiFontFamily
-      font.pixelSize: 9
-      font.bold: true
-      z: 40
-    }
-
-    Text {
-      visible: ws.workspaceWindows.length === 0
-      anchors.centerIn: screenFrame
-      text: "Empty workspace"
-      color: theme.textMuted
-      font.family: theme.uiFontFamily
-      font.pixelSize: 11
-      z: 3
-    }
-
-    Repeater {
-      model: ScriptModel {
-        values: ws.workspaceWindows.map(win => root.addressOf(win))
-      }
-      delegate: SwitcherWindowTile {
-        required property string modelData
-        workspaceItem: ws
-        address: modelData
-        windowData: root.windowByAddress(address)
-      }
-    }
-
-    Rectangle {
-      visible: ws.scrolling
-      x: ws.viewportX
-      y: ws.viewportY
-      width: ws.viewportWidth
-      height: ws.viewportHeight
-      radius: 6
-      color: "transparent"
-      border.color: Qt.alpha(theme.special, 0.9)
-      border.width: 1
-      z: 35
-
-      Text {
-        anchors.right: parent.right
-        anchors.top: parent.top
-        anchors.rightMargin: 4
-        anchors.topMargin: 2
-        text: "VIEW"
-        color: theme.special
-        font.family: theme.uiFontFamily
-        font.pixelSize: 7
-        font.bold: true
-      }
-    }
-
-    Rectangle {
-      anchors.fill: screenFrame
-      radius: screenFrame.radius
-      visible: root.draggingAddress.length > 0
-      color: ws.moveTarget && !ws.dragSource ? Qt.alpha(theme.special, 0.2) : Qt.alpha(theme.bgSolid, 0.32)
-      border.color: ws.moveTarget && !ws.dragSource ? theme.special : theme.borderSubtle
-      border.width: ws.moveTarget && !ws.dragSource ? 2 : 1
-      z: 45
-
-      Column {
-        anchors.centerIn: parent
-        spacing: 4
-
-        Text {
-          anchors.horizontalCenter: parent.horizontalCenter
-          text: ws.moveTarget && !ws.dragSource ? "󰁔" : shellConfig.workspaceLabel(ws.workspace)
-          color: ws.moveTarget && !ws.dragSource ? theme.special : theme.textMuted
-          font.family: ws.moveTarget && !ws.dragSource ? theme.fontFamily : theme.uiFontFamily
-          font.pixelSize: ws.moveTarget && !ws.dragSource ? 22 : 18
-          font.bold: true
-        }
-
-        Text {
-          anchors.horizontalCenter: parent.horizontalCenter
-          text: ws.dragSource ? "CURRENT WORKSPACE"
-            : ws.moveTarget ? "RELEASE · MOVE HERE"
-            : "WORKSPACE " + ws.workspace
-          color: ws.moveTarget && !ws.dragSource ? theme.textPrimary : theme.textMuted
-          font.family: theme.uiFontFamily
-          font.pixelSize: 9
-          font.bold: ws.moveTarget && !ws.dragSource
-        }
-      }
-    }
-  }
-
-  component SwitcherWindowTile: ClippingRectangle {
-    id: tile
-    required property string address
-    property var workspaceItem
-    property var windowData
-    readonly property var previewSource: root.captureSourcesByAddress[HyprlandWindow.normalizedAddress(address)] ?? null
-    readonly property bool selected: address === root.selectedAddress
-    readonly property bool dragging: address === root.draggingAddress
-    readonly property var monitor: workspaceItem.previewMonitor
-    readonly property real rawSourceX: (windowData?.at?.[0] || 0) - (monitor?.x || 0)
-    readonly property real sourceX: workspaceItem.scrolling
-      ? rawSourceX - workspaceItem.tapeMinX
-      : Math.max(0, rawSourceX)
-    readonly property real sourceY: Math.max(0, (windowData?.at?.[1] || 0) - (monitor?.y || 0))
-    readonly property real scaleFactorX: workspaceItem.layoutScaleX
-    readonly property real scaleFactorY: workspaceItem.layoutScaleY
-    readonly property real scaledX: Math.max(0, Math.min(workspaceItem.contentWidth - 1, sourceX * scaleFactorX))
-    readonly property real scaledY: Math.max(0, Math.min(workspaceItem.contentHeight - 1, sourceY * scaleFactorY))
-    readonly property real availableWidth: Math.max(1, workspaceItem.contentWidth - scaledX)
-    readonly property real availableHeight: Math.max(1, workspaceItem.contentHeight - workspaceItem.tapeOffsetY - scaledY)
-    property bool suppressClick: false
-    property real dragX: 0
-    property real dragY: 0
-    readonly property string applicationIcon: root.iconSource(windowData)
-
-    x: workspaceItem.contentX + scaledX + dragX
-    y: workspaceItem.contentY + workspaceItem.tapeOffsetY + scaledY + dragY
-    width: Math.min(availableWidth, Math.max(24, (windowData?.size?.[0] || 480) * scaleFactorX))
-    height: Math.min(availableHeight, Math.max(20, (windowData?.size?.[1] || 300) * scaleFactorY))
-    radius: Math.min(7, Math.max(4, height * 0.08))
-    color: selected ? Qt.alpha(theme.info, 0.16) : theme.surfaceRaised
-    border.color: selected ? theme.info : (root.dropWindow === address ? theme.special : theme.borderSubtle)
-    border.width: 1
-    z: dragging ? 60 : (selected ? 10 : 2)
-    scale: dragging ? 1.04 : (selected ? 1.018 : 1)
-    contentUnderBorder: true
-
-    Behavior on scale {
-      enabled: root.open || dragging
-      MotionNumberAnimation {
-        role: tile.dragging
-          ? MotionNumberAnimation.Feedback
-          : MotionNumberAnimation.FocusTravel
-      }
-    }
-    Behavior on border.color {
-      enabled: root.open
-      MotionColorAnimation { role: MotionNumberAnimation.FocusTravel }
-    }
-
-    Drag.active: dragHandler.active
-    Drag.hotSpot.x: width / 2
-    Drag.hotSpot.y: height / 2
-
-    DropArea {
-      anchors.fill: parent
-      enabled: root.draggingAddress.length > 0 && root.draggingAddress !== tile.address
-      onEntered: {
-        root.dropWindow = tile.address;
-        root.dropWorkspace = tile.workspaceItem.workspace;
-      }
-      onExited: {
-        if (root.dropWindow === tile.address)
-          root.dropWindow = "";
-      }
-    }
-
-    Timer {
-      id: clickSuppressTimer
-      interval: 120
-      onTriggered: tile.suppressClick = false
-    }
-
-    Loader {
-      id: previewLoader
-      anchors.fill: parent
-      active: tile.previewSource !== null
-      asynchronous: true
-      sourceComponent: ScreencopyView {
-        id: screencopy
-        captureSource: tile.previewSource
-        // Each preview needs a current snapshot, not a continuously captured
-        // video stream for every window in the overview.
-        live: false
-        constraintSize: Qt.size(Math.max(1, width), Math.max(1, height))
-
-        Connections {
-          target: root
-          // A new session can open while the previous one is still fading.
-          function onOpenChanged() { if (root.open) screencopy.captureFrame(); }
-        }
-      }
-    }
-
-    Rectangle {
-      visible: !previewLoader.item?.hasContent
-      anchors.fill: parent
-      color: theme.surfaceSoft
-
-      IconImage {
-        anchors.centerIn: parent
-        width: Math.min(40, Math.max(22, tile.height * 0.32))
-        height: width
-        source: tile.applicationIcon
-        asynchronous: false
-        smooth: true
-        mipmap: true
-      }
-    }
-
-    Rectangle {
-      anchors.left: parent.left
-      anchors.right: parent.right
-      anchors.bottom: parent.bottom
-      height: Math.min(28, Math.max(18, parent.height * 0.24))
-      color: theme.surface
-
-      IconImage {
-        id: tileIcon
-        visible: parent.width >= 28
-        width: Math.min(15, Math.max(11, parent.height - 7))
-        height: width
-        anchors.left: parent.left
-        anchors.leftMargin: 7
-        anchors.verticalCenter: parent.verticalCenter
-        source: tile.applicationIcon
-        asynchronous: false
-        smooth: true
-        mipmap: true
-      }
-
-      Text {
-        anchors.fill: parent
-        anchors.leftMargin: tileIcon.visible ? 12 + tileIcon.width : 7
-        anchors.rightMargin: 7
-        verticalAlignment: Text.AlignVCenter
-        text: tile.windowData?.title || tile.windowData?.class || "Window"
-        color: theme.textPrimary
-        font.family: theme.uiFontFamily
-        font.pixelSize: Math.min(10, Math.max(8, parent.height * 0.42))
-        elide: Text.ElideRight
-      }
-    }
-
-    MouseArea {
-      anchors.fill: parent
-      z: 40
-      acceptedButtons: Qt.LeftButton | Qt.MiddleButton
-      hoverEnabled: true
-      cursorShape: Qt.PointingHandCursor
-      onClicked: function(mouse) {
-        if (tile.suppressClick) {
-          mouse.accepted = true;
-          return;
-        }
-        if (mouse.button === Qt.MiddleButton) {
-          hyprland.closeWindow(tile.address);
-          root.refreshTimer.restart();
-        } else {
-          root.selectedAddress = tile.address;
-          root.commit();
-        }
-      }
-    }
-
-    DragHandler {
-      id: dragHandler
-      target: null
-      xAxis.onActiveValueChanged: tile.dragX = dragHandler.xAxis.activeValue
-      yAxis.onActiveValueChanged: tile.dragY = dragHandler.yAxis.activeValue
-      onActiveChanged: {
-        if (active) {
-          root.draggingAddress = tile.address;
-          root.dropWorkspace = 0;
-          root.dropWindow = "";
-        } else if (root.draggingAddress === tile.address) {
-          tile.suppressClick = true;
-          clickSuppressTimer.restart();
-          tile.dragX = 0;
-          tile.dragY = 0;
-          root.finishDrag();
-        }
-      }
     }
   }
 }

@@ -2,6 +2,7 @@ import QtQuick
 import QtTest
 import "../../src/modules/common/HyprlandWindow.js" as HyprlandWindow
 import "../../src/modules/common/HyprlandWorkspace.js" as Workspace
+import "../../src/modules/window_switcher/SwitcherLayout.js" as SwitcherLayout
 
 TestCase {
   name: "SwitcherWorkspaceIndex"
@@ -27,6 +28,44 @@ TestCase {
     live.splice(1, 1);
     compare(ids("left"), [3, 2, 7]);
     compare(ids("right"), [3, 1, 2, 9]);
+  }
+
+  function test_layout_previews() {
+    const monitor = { x: 1200, y: 0, width: 2400, height: 1600, scale: 2 };
+    const windows = [
+      { address: "0xa", at: [600, 0], size: [600, 800] },
+      { address: "0xb", at: [1200, 0], size: [600, 800] },
+      { address: "0xc", at: [2400, 0], size: [600, 800] },
+      { address: "0xd", at: [4500, 0], size: [600, 800], floating: true }
+    ];
+    const tile = SwitcherLayout.previewLayout("dwindle", 300, 200, monitor, windows);
+    const scroll = SwitcherLayout.previewLayout("scrolling", 300, 200, monitor, windows);
+    compare(tile.tiles["0xb"].x, 0);
+    compare(scroll.tiles["0xb"].width, tile.tiles["0xb"].width);
+    compare(scroll.tiles["0xa"].x, 0);
+    compare(scroll.viewportX, 150);
+    compare(scroll.extent, 600);
+    compare(scroll.spans.length, 3);
+    compare(SwitcherLayout.revealOffset(scroll.tiles["0xc"].x, 150, scroll.viewportX, 300, scroll.extent), 300);
+    compare(SwitcherLayout.monitorSize({ width: 2400, height: 1600, scale: 2, transform: 1 }),
+      { width: 800, height: 1200 });
+
+    const stacked = windows.slice(0, 3).map(win => Object.assign({}, win, { at: [1200, 0], size: [1200, 800] }));
+    const focus = SwitcherLayout.previewLayout("monocle", 300, 200, monitor, stacked);
+    verify(focus.tiles["0xa"].x + focus.tiles["0xa"].width < focus.tiles["0xb"].x);
+    verify(focus.tiles["0xc"].x + focus.tiles["0xc"].width > 300);
+  }
+
+  function test_sorted_rows_and_saved_layouts() {
+    const slots = [{ id: 8, x: 4, y: 1 }, { id: 4, x: 3, y: 0 },
+      { id: 1, x: 0, y: 0 }, { id: 2, x: 1, y: 0 }];
+    compare(SwitcherLayout.workspaceRows(slots, 2).map(row => row.map(slot => slot.id)),
+      [[1, 2], [4], [8]]);
+    const saved = SwitcherLayout.savedLayouts("5 scrolling\n3 monocle\n5 dwindle\n0 monocle\n8 master\n");
+    compare(saved[5], "dwindle");
+    compare(saved[3], "monocle");
+    compare(saved[0], undefined);
+    compare(saved[8], undefined);
   }
 
   QtObject {

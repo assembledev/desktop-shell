@@ -35,7 +35,13 @@ Clicking outside the overview cancels it.
 Drag a window preview onto another workspace to move it. The overview follows
 the workspace arrangement in
 [`workspaces.items`](configuration.md#workspaces), including its two-dimensional
-coordinates. The overview includes numbered workspaces on every display.
+coordinates, and wraps rows to fit narrow displays. It includes numbered
+workspaces on every display.
+
+Each workspace preview follows its current layout. Tile shows the split
+geometry. Scroll keeps the columns at a readable scale, follows the selection
+along the tape, and outlines the monitor viewport in the track below. Focus
+shows individual app cards. Left and Right step between them.
 
 Each bar shows the workspaces Hyprland has assigned to its display. Configured
 numbers that have no workspace yet appear on every bar. Click one to open it on

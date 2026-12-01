@@ -147,9 +147,9 @@ wayland.windowManager.hyprland = {
 ```
 
 The module loads `$XDG_CONFIG_HOME/desktop-shell/hyprland/init.lua` automatically.
-That file configures blur for shell layers, popup Escape handling, and the
-window pop-out API. Application bindings and monitor policy stay in your
-configuration.
+That file configures blur for shell layers and popup Escape handling. It also
+exposes the window pop-out and [workspace layout](keybindings.md#workspace-bindings)
+APIs for your configuration.
 
 For a Hyprland configuration managed outside Home Manager, load that same file
 once from your Lua configuration:

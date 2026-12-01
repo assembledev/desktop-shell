@@ -69,8 +69,7 @@ created in Hyprland, in numeric order after the configured entries.
 | `x` | integer | Horizontal coordinate for spatial navigation |
 | `y` | integer | Vertical coordinate; defaults to `0` |
 
-IDs must be unique. `workspaces.scrolling`, when set, must name one of those
-IDs.
+IDs must be unique. The overview reads each workspace's layout from Hyprland.
 
 ```nix
 programs.desktop-shell = {
@@ -81,7 +80,6 @@ programs.desktop-shell = {
       { id = 3; label = "chat"; x = 2; y = 0; }
       { id = 4; label = "lab";  x = 1; y = 1; }
     ];
-    scrolling = 2;
   };
 };
 ```

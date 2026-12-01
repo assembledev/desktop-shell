@@ -10,7 +10,6 @@ def config_boolean($path; $default):
 if type != "object" then error("configuration must be an object") else . end |
 {
   DESKTOP_SHELL_WORKSPACES_JSON: (.workspaces.items // [] | tojson),
-  DESKTOP_SHELL_SCROLLING_WORKSPACE: (.workspaces.scrolling | config_integer),
   DESKTOP_SHELL_OUTPUT: (.output | config_string),
   DESKTOP_SHELL_BAR_COMPACT: (if config_boolean(["bar", "compact"]; false) then "1" else "0" end),
   DESKTOP_SHELL_BAR_SHOW_VRAM: (if config_boolean(["bar", "showVram"]; true) then "1" else "0" end),

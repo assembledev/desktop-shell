@@ -18,6 +18,7 @@ The shell's Lua integration supplies contextual popup Escape handling.
 | `Alt+Tab` | `desktop-shell alttab next` | Select the next window |
 | `Alt+Shift+Tab` | `desktop-shell alttab prev` | Select the previous window |
 | `Alt+Arrow` | `desktop-shell direction l|r|u|d` | Focus spatially |
+| `Super+'` | `desktopShell.workspaceMode.cycle()` (Lua) | Cycle the current workspace layout |
 | `XF86AudioRaiseVolume` | `desktop-shell volume up` | Raise output volume |
 | `XF86AudioLowerVolume` | `desktop-shell volume down` | Lower output volume |
 | `XF86AudioMute` | `desktop-shell volume mute` | Toggle output mute |
@@ -159,10 +160,8 @@ can call the same function without `release = true`.
 
 ## Workspace bindings
 
-The workspace list is configurable, but Desktop Shell does not generate
-compositor workspace bindings. Keep both sides aligned: every configured
-workspace should be reachable from Hyprland, and a configured scrolling
-workspace must be present in that list.
+The [workspace list](configuration.md#workspaces) and the Hyprland bindings
+should use the same numbered workspace IDs.
 
 For example:
 
@@ -171,9 +170,14 @@ hl.bind("SUPER + 1", hl.dsp.focus({ workspace = 1 }))
 hl.bind("SUPER + 2", hl.dsp.focus({ workspace = 2 }))
 hl.bind("SUPER + SHIFT + 1", hl.dsp.window.move({ workspace = 1, follow = false }))
 hl.bind("SUPER + SHIFT + 2", hl.dsp.window.move({ workspace = 2, follow = false }))
+hl.bind("SUPER + apostrophe", function() desktopShell.workspaceMode.cycle() end)
 ```
 
-The shell reads the resulting workspace state from Hyprland.
+`cycle()` changes the focused numbered workspace through Tile (`dwindle`),
+Scroll (`scrolling`), and Focus (`monocle`). The choice survives empty
+workspaces, config reloads, and new sessions. A scrolling-layout shortcut
+can call `desktopShell.workspaceMode.scroll("colresize +conf")` to run a
+layout message only when the current workspace uses Scroll.
 
 Shell action buttons support Space, Return, and keypad Enter, including
 checkable actions. Holding Enter activates once per physical press.

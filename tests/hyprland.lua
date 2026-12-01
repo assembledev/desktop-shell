@@ -13,9 +13,10 @@ local function tagged(window, tag)
   return false
 end
 
-local function setup(initialLayers)
+local function setup(initialLayers, stateHome)
   local state = { actions = {}, events = {}, handlers = {}, timers = {}, bindings = {}, layers = initialLayers or {}, rules = {}, notifications = {}, windows = {} }
   state.monitor = { name = "ONE" }
+  state.workspaceLayouts = {}
   for _, layer in ipairs(state.layers) do
     layer.monitor = layer.monitor or state.monitor
     layer.interactivity = layer.interactivity or 0
@@ -28,6 +29,9 @@ local function setup(initialLayers)
     notification = { create = function(options) table.insert(state.notifications, options.text) end },
     get_active_window = function() return state.active end,
     get_active_monitor = function() return state.monitor end,
+    get_active_workspace = function() return state.workspace end,
+    get_active_special_workspace = function() return state.specialWorkspace end,
+    workspace_rule = function(options) state.workspaceLayouts[options.workspace] = options.layout end,
     get_windows = function(options)
       local windows = {}
       for _, window in ipairs(state.windows) do
@@ -73,6 +77,7 @@ local function setup(initialLayers)
     hl.dsp.window[kind] = function(options) return action(kind, options) end
   end
   hl.dsp.event = function(name) return action("event", name) end
+  hl.dsp.layout = function(message) return action("layout", message) end
   hl.dispatch = function(request)
     table.insert(state.actions, request)
     if state.fail == request.kind then
@@ -103,7 +108,15 @@ local function setup(initialLayers)
     end
     return { ok = true }
   end
-  state.api = dofile(loader)
+  local getenv = os.getenv
+  os.getenv = function(key)
+    if key == "XDG_STATE_HOME" then return stateHome or "/dev/null" end
+    return getenv(key)
+  end
+  local loaded, api = pcall(dofile, loader)
+  os.getenv = getenv
+  assert(loaded, api)
+  state.api = api
   state.escape = assert(state.bindings[1])
   function state.window(options)
     local window = {
@@ -166,6 +179,46 @@ test("loader exposes API and registers shell rules and handlers", function()
   end
   equal(s.handlers["layer.opened"], nil, "Escape queries current state without layer event tracking")
   equal(s.handlers["layer.closed"], nil, "Escape queries current state without layer event tracking")
+end)
+
+test("workspace layout cycle uses the saved choice before Hyprland applies the rule", function()
+  local directory = os.tmpname()
+  assert(os.remove(directory))
+  assert(os.execute('mkdir -p "' .. directory .. '/desktop-shell/preferences"'))
+  local stateFile = directory .. "/desktop-shell/preferences/workspace-layouts"
+  local file = assert(io.open(stateFile, "w"))
+  assert(file:write("7 scrolling\n8 invalid\n0 monocle\n"))
+  assert(file:close())
+
+  local s = setup(nil, directory)
+  equal(s.workspaceLayouts["7"], "scrolling")
+  equal(s.workspaceLayouts["8"], nil)
+  equal(s.workspaceLayouts["0"], nil)
+  s.workspace = { id = 2, tiled_layout = "dwindle" }
+  s.api.workspaceMode.scroll("fit visible")
+  equal(#s.actions, 0)
+  s.api.workspaceMode.cycle()
+  equal(s.workspaceLayouts["2"], "scrolling")
+  s.api.workspaceMode.cycle()
+  equal(s.workspaceLayouts["2"], "monocle")
+  s.api.workspaceMode.cycle()
+  equal(s.workspaceLayouts["2"], "dwindle")
+  s.specialWorkspace = {}
+  s.api.workspaceMode.cycle()
+  equal(s.workspaceLayouts["2"], "dwindle")
+  s.specialWorkspace = nil
+  s.workspace.tiled_layout = "scrolling"
+  s.api.workspaceMode.scroll("fit visible")
+  equal(s.actions[#s.actions].options, "fit visible")
+  equal(s.workspaceLayouts["7"], "scrolling")
+
+  local restarted = setup(nil, directory)
+  equal(restarted.workspaceLayouts["2"], "dwindle")
+  equal(restarted.workspaceLayouts["7"], "scrolling")
+  assert(os.remove(stateFile))
+  assert(os.remove(directory .. "/desktop-shell/preferences"))
+  assert(os.remove(directory .. "/desktop-shell"))
+  assert(os.remove(directory))
 end)
 
 test("tiled pop-out returns to tiling with original geometry policy", function()

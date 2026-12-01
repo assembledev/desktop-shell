@@ -32,7 +32,6 @@
         y = 0;
       }
     ];
-    scrolling = null;
   };
 
   output = null;

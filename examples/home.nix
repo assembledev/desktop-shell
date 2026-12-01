@@ -32,6 +32,10 @@ in
         title = "Lock";
       }
       {
+        key = "SUPER + apostrophe";
+        title = "Cycle workspace layout";
+      }
+      {
         key = "ALT + TAB";
         title = "Switch windows";
       }
@@ -57,6 +61,7 @@ in
       hl.bind("SUPER + W", hl.dsp.exec_cmd("${shell} pick"))
       hl.bind("SUPER + slash", hl.dsp.exec_cmd("${shell} cheatsheet toggle"))
       hl.bind("SUPER + L", hl.dsp.exec_cmd("${shell} lock"))
+      hl.bind("SUPER + apostrophe", function() desktopShell.workspaceMode.cycle() end)
 
       hl.bind("ALT + TAB", hl.dsp.exec_cmd("${shell} alttab next"))
       hl.bind("ALT + SHIFT + TAB", hl.dsp.exec_cmd("${shell} alttab prev"))
