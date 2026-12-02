@@ -157,6 +157,15 @@ jq --arg directory "$command_test_root/missing/wallpapers" '.wallpaper.directory
 DESKTOP_SHELL_CONFIG="$command_test_root/empty-wallpapers.json" \
   cli list-json | jq -e '. == []' >/dev/null
 test ! -e "$command_test_root/missing"
+# Only raster candidates should reach the picker's thumbnail and preview loaders.
+wallpapers="$command_test_root/wallpapers"
+mkdir -p "$wallpapers/nested"
+touch "$wallpapers/art.svg" "$wallpapers/nested/art.SVG" "$wallpapers/nested/art.svgz" \
+  "$wallpapers/nested/landscape.JPG" "$wallpapers/portrait.png"
+jq --arg directory "$wallpapers" '.wallpaper.directory = $directory' \
+  "$DESKTOP_SHELL_CONFIG" >"$command_test_root/mixed-wallpapers.json"
+DESKTOP_SHELL_CONFIG="$command_test_root/mixed-wallpapers.json" \
+  cli list-json | jq -e 'map(.relativePath) == ["nested/landscape.JPG", "portrait.png"]' >/dev/null
 # Validation and formatting share one parse of each IPC response.
 (
   source "$source_root/src/backend/lib/commands.sh"

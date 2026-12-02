@@ -335,11 +335,12 @@ These commands expose the wallpaper picker and background selection to scripts.
 | `desktop-shell apply` | Reapply the selected image |
 | `desktop-shell preview <path>` | Apply a transient picker preview |
 
-The picker lists files below the configured wallpaper directory and waits for
-every connected output to load the image before saving it. When invoked
-directly, `set` accepts an explicit readable image path, saves it atomically,
-and lets the shell load it asynchronously. `apply` re-reads the saved
-selection. Optional greeter synchronization is best effort.
+The picker scans the configured wallpaper directory recursively and skips
+`.svg` and `.svgz` files. It waits for every connected output to load the image
+before saving it. When invoked directly, `set` accepts an explicit readable
+image path, saves it atomically, and lets the shell load it asynchronously.
+`apply` re-reads the saved selection. Optional greeter synchronization is best
+effort.
 
 ## Configuration and IPC
 

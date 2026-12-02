@@ -4,7 +4,9 @@ find_wallpapers() {
   [ -d "$wallpaper_dir" ] || return 0
   find "$wallpaper_dir" \
     -type f \
-    \( -iname '*.avif' -o -iname '*.bmp' -o -iname '*.gif' -o -iname '*.heic' -o -iname '*.jpeg' -o -iname '*.jpg' -o -iname '*.jxl' -o -iname '*.png' -o -iname '*.svg' -o -iname '*.tif' -o -iname '*.tiff' -o -iname '*.webp' \) \
+    \( -iname '*.avif' -o -iname '*.bmp' -o -iname '*.gif' -o -iname '*.heic' \
+       -o -iname '*.jpeg' -o -iname '*.jpg' -o -iname '*.jxl' -o -iname '*.png' \
+       -o -iname '*.tif' -o -iname '*.tiff' -o -iname '*.webp' \) \
     -print0 2>/dev/null | sort -zu
 }
 
