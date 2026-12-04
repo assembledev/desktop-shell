@@ -1965,7 +1965,32 @@ Scope {
         notification: notification,
         time: Date.now()
       };
+      // Replacements update the tracked object without another onNotification.
+      // Coalesce summary and body changes from the same Notify call.
+      let closed = false;
+      let summary = notification.summary;
+      let body = notification.body;
+      function refreshMessage() {
+        if (closed || (summary === notification.summary && body === notification.body))
+          return;
+        summary = notification.summary;
+        body = notification.body;
+        const index = notifications.findIndex(entry => entry.id === notificationId);
+        if (index < 0)
+          return;
+        const updated = { id: notificationId, notification: notification, time: Date.now() };
+        notifications = [updated].concat(notifications.filter(entry => entry.id !== notificationId));
+        const replacementPolicy = root.notificationPolicy(notification);
+        if (replacementPolicy.popup && root.popupIndex(notificationId) < 0)
+          root.addPopup(updated);
+      }
+      function scheduleRefresh() {
+        Qt.callLater(refreshMessage);
+      }
+      notification.summaryChanged.connect(scheduleRefresh);
+      notification.bodyChanged.connect(scheduleRefresh);
       notification.closed.connect(function () {
+        closed = true;
         root.removeNotification(notificationId, false);
       });
 
