@@ -71,8 +71,8 @@ Scope {
   }).sort(function(a, b) {
     return a.name.localeCompare(b.name);
   })
-  readonly property var windowIndexApps: LauncherSearch.prepareWindowIndexApps(apps)
-  readonly property var windowIndex: LauncherSearch.indexWindows(windowIndexApps, windows)
+  readonly property var preparedApps: LauncherSearch.prepareApplications(apps)
+  readonly property var windowIndex: LauncherSearch.indexWindows(preparedApps, windows)
   property var filtered: []
   property var usageHistory: ({})
   property var pendingHistoryRecords: ({})
@@ -105,7 +105,7 @@ Scope {
   readonly property color resourceAccent: theme.resource
   readonly property color modeAccent: mode === "focus" ? focusAccent : launchAccent
 
-  function openLauncher(screen) {
+  function openLauncher(screen, requestedMode) {
     if (!open && pendingProfileApplyId.length > 0)
       return;
     if (!placement.capture(screen))
@@ -113,16 +113,20 @@ Scope {
     if (taskHost)
       taskHost.requestTask(root, placement.screen);
     if (open) {
+      if (requestedMode && mode !== requestedMode) {
+        mode = requestedMode;
+        applyFilter();
+      }
       Qt.callLater(function() { search.forceActiveFocus(); });
       return;
     }
     pendingFocusTarget = null;
     surfaceTransition.exitSpeedMultiplier = 1;
-    open = true;
-    mode = "launch";
+    mode = requestedMode || "launch";
     selectedIndex = 0;
     search.text = "";
     windows = [];
+    open = true;
     applyFilter();
     refreshState();
     refreshHistory();
@@ -130,9 +134,7 @@ Scope {
   }
 
   function openFocusLauncher(screen) {
-    openLauncher(screen);
-    mode = "focus";
-    applyFilter();
+    openLauncher(screen, "focus");
   }
 
   function closeLauncher() {
@@ -234,10 +236,6 @@ Scope {
 
   function normalize(value) {
     return LauncherSearch.normalize(value);
-  }
-
-  function appMatchScore(query, app) {
-    return LauncherSearch.appMatchScore(query, app);
   }
 
   function windowMatchScore(query, win) {
@@ -377,7 +375,7 @@ Scope {
   function focusWindowEntries(query) {
     const result = [];
     for (const candidate of windowIndex.focusCandidates) {
-      const appScore = appMatchScore(query, candidate.entry);
+      const appScore = LauncherSearch.appMatchScore(query, candidate.application);
       const titleScore = windowMatchScore(query, candidate.window);
       const score = Math.max(appScore, titleScore);
       if (query.length > 0 && score < 0)
@@ -524,11 +522,11 @@ Scope {
     if (mode === "launch" && profileQuery !== null) {
       result = profileController.resultEntries(profileQuery);
     } else if (mode === "launch") {
-      for (const app of apps) {
-        const score = appMatchScore(query, app);
+      for (const app of preparedApps) {
+        const score = LauncherSearch.appMatchScore(query, app);
         if (query.length > 0 && score < 0)
           continue;
-        result.push(decoratedEntry(app, query, score));
+        result.push(decoratedEntry(app.entry, query, score));
       }
     }
 
@@ -693,9 +691,6 @@ Scope {
   }
 
   function loadBrowserTabs(raw) {
-    const preferredId = selectedEntryId();
-    const preferredWindowAddress = selectedWindowAddress();
-    const preferredTabKey = selectedTabKey();
     try {
       const state = JSON.parse(raw);
       if (state?.version !== 1
@@ -708,14 +703,19 @@ Scope {
       browserTabState = ({ connected: false, session: "", tabs: [] });
       console.error("launcher: failed to parse browser tab state: " + error);
     }
-    applyFilter(preferredId, preferredWindowAddress, preferredTabKey);
+    refreshTabResults();
   }
 
   function clearBrowserTabs() {
-    const preferredId = selectedEntryId();
-    const preferredWindowAddress = selectedWindowAddress();
     browserTabState = ({ connected: false, session: "", tabs: [] });
-    applyFilter(preferredId, preferredWindowAddress);
+    refreshTabResults();
+  }
+
+  function refreshTabResults() {
+    if (!open || mode !== "focus") return;
+    const spec = focusSearchSpec();
+    if (spec.tabsOnly || spec.query.length > 0)
+      applyFilter(selectedEntryId(), selectedWindowAddress(), selectedTabKey());
   }
 
   FileView {
@@ -767,7 +767,7 @@ Scope {
     function onActiveToplevelChanged() { root.scheduleStateSnapshot(); }
   }
 
-  onAppsChanged: Qt.callLater(function() {
+  onPreparedAppsChanged: Qt.callLater(function() {
     root.applyFilter(root.selectedEntryId(), root.selectedWindowAddress(), root.selectedTabKey());
   })
 
@@ -911,10 +911,6 @@ Scope {
             onTextChanged: {
               root.selectedIndex = 0;
               root.applyFilter();
-            }
-            onTextEdited: {
-              if (root.apps.length === 0 && root.open)
-                root.retryReloadApps();
             }
             onAccepted: root.commit(false)
 

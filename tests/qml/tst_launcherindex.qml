@@ -6,7 +6,7 @@ TestCase {
   name: "LauncherWindowIndex"
 
   function indexWindows(apps, clients) {
-    return Search.indexWindows(Search.prepareWindowIndexApps(apps), clients);
+    return Search.indexWindows(Search.prepareApplications(apps), clients);
   }
 
   QtObject {
@@ -89,11 +89,24 @@ TestCase {
     const clients = [];
     for (let i = 0; i < 20; i++)
       clients.push({ address: "0x" + i, class: "editor" });
-    const prepared = Search.prepareWindowIndexApps([app]);
+    const prepared = Search.prepareApplications([app]);
     const index = Search.indexWindows(prepared, clients);
     compare(index.byApp["editor.desktop"].length, 20);
     compare(Search.indexWindows(prepared, clients.slice(1)).byApp["editor.desktop"].length, 19);
     compare(reads, 1);
+  }
+
+  function test_prepared_search_ranking() {
+    const app = Search.prepareApplication({ name: "Myeditor / EDITOR", genericName: "Writer",
+      id: "org.example", execString: "env FLAG=1 /bin/edit-bin %U", comment: "Edit a file" });
+    compare(Search.appMatchScore("editor", app), 6600); // Later word prefix beats earlier substring.
+    compare(Search.appMatchScore("r / ed", app), 6400 - 7); // A literal spanning a separator isn't a word prefix.
+    compare(Search.appMatchScore("writer", app), 5900);
+    compare(Search.appMatchScore("example", app), 4500);
+    compare(Search.appMatchScore("edit-bin", app), 4800);
+    compare(Search.appMatchScore("file", app), 3400);
+    compare(Search.appMatchScore("flag", app), -1);
+    compare(Search.appMatchScore("", app), 0);
   }
 
   function test_matches_from_distinct_classes_keep_client_order_without_duplicates() {
@@ -114,7 +127,7 @@ TestCase {
     property var apps: []
     property var clients: []
     property string query: ""
-    readonly property var preparedApps: Search.prepareWindowIndexApps(apps)
+    readonly property var preparedApps: Search.prepareApplications(apps)
     readonly property var index: Search.indexWindows(preparedApps, clients)
   }
 

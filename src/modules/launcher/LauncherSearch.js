@@ -209,26 +209,26 @@ function fuzzySubsequenceScore(query, target) {
   return Math.max(0, 90 - spread - target.length * 0.15);
 }
 
-function fieldScore(query, value, exact, prefix, wordPrefix, contains, fuzzy) {
-  const target = normalize(value).trim();
+function fieldScore(query, target, exact, prefix, wordPrefix, contains, fuzzy) {
   if (target.length === 0)
     return -1;
-
   if (target === query)
     return exact;
   if (target.startsWith(query))
     return prefix;
 
-  const words = target.split(/[\s._:/-]+/);
-  for (const word of words) {
-    if (word.startsWith(query))
-      return wordPrefix;
+  const first = target.indexOf(query);
+  if (first >= 0) {
+    // Check literal occurrences rather than splitting every field on every key.
+    const separator = /[\s._:/-]/;
+    if (!separator.test(query)) {
+      for (let at = first; at >= 0; at = target.indexOf(query, at + 1)) {
+        if (separator.test(target[at - 1]))
+          return wordPrefix;
+      }
+    }
+    return contains - Math.min(first, 99);
   }
-
-  const index = target.indexOf(query);
-  if (index >= 0)
-    return contains - Math.min(index, 99);
-
   if (fuzzy < 0)
     return -1;
   const fuzzyResult = fuzzySubsequenceScore(query, target);
@@ -239,24 +239,24 @@ function appMatchScore(query, app) {
   if (query.length === 0)
     return 0;
 
-  // Only human-facing names get fuzzy matching. Technical identifiers use
-  // literal matching, and Exec is reduced to its executable basename so Nix
-  // store hashes and wrapper environment variables never become search text.
-  let best = fieldScore(query, app?.name, 7000, 6800, 6600, 6400, 6100);
-  best = Math.max(best, fieldScore(query, app?.genericName, 5900, 5700, 5500, 5300, 5000));
-  best = Math.max(best, fieldScore(query, app?.id, 4900, 4700, 4500, 4300, -1));
-  best = Math.max(best, fieldScore(query, app?.startupClass, 4900, 4700, 4500, 4300, -1));
-  best = Math.max(best, fieldScore(query, executableName(app?.execString), 4800, 4600, 4400, 4200, -1));
-  best = Math.max(best, fieldScore(query, app?.comment, 3800, 3600, 3400, 3200, -1));
-  return best;
+  // Even a fuzzy name outranks every generic-name or technical match.
+  let best = fieldScore(query, app.name, 7000, 6800, 6600, 6400, 6100);
+  if (best >= 0) return best;
+  best = fieldScore(query, app.genericName, 5900, 5700, 5500, 5300, 5000);
+  if (best >= 0) return best;
+  const identity = app.identity;
+  best = Math.max(fieldScore(query, identity.id.trim(), 4900, 4700, 4500, 4300, -1),
+    fieldScore(query, identity.startup.trim(), 4900, 4700, 4500, 4300, -1),
+    fieldScore(query, identity.exec.trim(), 4800, 4600, 4400, 4200, -1));
+  return best >= 0 ? best : fieldScore(query, app.comment, 3800, 3600, 3400, 3200, -1);
 }
 
 function windowMatchScore(query, win) {
   if (query.length === 0)
     return 0;
 
-  let best = fieldScore(query, win?.title, 6900, 6700, 6500, 6300, 6000);
-  best = Math.max(best, fieldScore(query, win?.initialTitle, 6800, 6600, 6400, 6200, 5900));
+  let best = fieldScore(query, normalize(win?.title).trim(), 6900, 6700, 6500, 6300, 6000);
+  best = Math.max(best, fieldScore(query, normalize(win?.initialTitle).trim(), 6800, 6600, 6400, 6200, 5900));
   return best;
 }
 
@@ -264,18 +264,22 @@ function tabMatchScore(query, tab) {
   if (query.length === 0)
     return 0;
 
-  let best = fieldScore(query, tab?.title, 6900, 6700, 6500, 6300, 6000);
-  best = Math.max(best, fieldScore(query, tab?.group, 5900, 5700, 5500, 5300, 5000));
+  let best = fieldScore(query, normalize(tab?.title).trim(), 6900, 6700, 6500, 6300, 6000);
+  best = Math.max(best, fieldScore(query, normalize(tab?.group).trim(), 5900, 5700, 5500, 5300, 5000));
   // Hosts are technical identifiers: literal matching keeps fuzzy search from
   // manufacturing matches while still making an explicit port searchable.
-  best = Math.max(best, fieldScore(query, tab?.host, 5600, 5400, 5200, 5000, -1));
+  best = Math.max(best, fieldScore(query, normalize(tab?.host).trim(), 5600, 5400, 5200, 5000, -1));
   return best;
 }
 
-function prepareWindowIndexApps(applications) {
-  return (applications || []).map(function(app) {
-    return { entry: app, key: desktopEntryFileId(app), identity: appTechnicalIdentity(app) };
-  });
+function prepareApplication(app) {
+  return { entry: app, key: desktopEntryFileId(app), identity: appTechnicalIdentity(app),
+    name: normalize(app?.name).trim(), genericName: normalize(app?.genericName).trim(),
+    comment: normalize(app?.comment).trim() };
+}
+
+function prepareApplications(applications) {
+  return (applications || []).map(prepareApplication);
 }
 
 // Identity depends on applications and clients, never on the typed query.
@@ -330,7 +334,7 @@ function indexWindows(preparedApps, clients) {
         : [win?.class, win?.title, win?.workspace?.id].join("\u0000");
       const existing = candidates[key];
       if (!existing || identityScore > existing.identityScore)
-        candidates[key] = { entry: app, window: win, identityScore: identityScore };
+        candidates[key] = { entry: app, application: application, window: win, identityScore: identityScore };
     }
   }
 
@@ -343,13 +347,13 @@ function indexWindows(preparedApps, clients) {
       continue;
 
     const windowClass = String(win?.class || win?.initialClass || "").trim();
+    const entry = {
+      id: "window-" + (windowClass || key),
+      name: windowClass || String(win?.title || "Unknown application"),
+      icon: "applications-other"
+    };
     candidates[key] = {
-      entry: {
-        id: "window-" + (windowClass || key),
-        name: windowClass || String(win?.title || "Unknown application"),
-        icon: "applications-other"
-      },
-      window: win,
+      entry: entry, application: prepareApplication(entry), window: win,
       identityScore: -1
     };
   }
