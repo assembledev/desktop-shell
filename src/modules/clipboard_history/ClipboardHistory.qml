@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import QtQml.Models
 import QtQuick.Window
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -37,6 +38,7 @@ Scope {
   property bool refreshPending: false
   property int openRevision: 0
   property var entries: []
+  property var entriesById: ({})
   property string readError: ""
   property string actionError: ""
   readonly property string message: actionError || readError
@@ -46,8 +48,7 @@ Scope {
   onOpenChanged: {
     openRevision++;
     if (open) {
-      entries = [];
-      applyFilter();
+      replaceEntries([]);
       refresh(true);
     } else {
       refreshTimer.stop();
@@ -65,37 +66,37 @@ Scope {
     return String(item.label || "").replace(/\s+/g, " ").trim();
   }
 
-  function applyFilter() {
-    if (!open)
-      return;
-    const query = search.text.toLowerCase().trim();
-    const selectedId = currentItem()?.entryId;
+  // Reconcile IDs only when cliphist changes, not on each edit to the query.
+  function replaceEntries(next) {
     const previousIndex = list.currentIndex;
-    let row = 0;
-    let selectedIndex = -1;
-
-    for (let i = 0; i < entries.length; i++) {
-      const item = entries[i];
-      const haystack = (displayLabel(item) + " " + (item.kind || "") + " " + (item.dimensions || "")).toLowerCase();
-      if (query.length > 0 && haystack.indexOf(query) === -1)
-        continue;
-      let existing = row;
-      while (existing < filteredModel.count && filteredModel.get(existing).entryId !== item.entryId)
-        existing++;
-      if (existing < filteredModel.count) {
-        if (existing !== row)
-          filteredModel.move(existing, row, 1);
-        filteredModel.set(row, item);
-      } else {
-        filteredModel.insert(row, item);
-      }
-      if (item.entryId === selectedId)
-        selectedIndex = row;
-      row++;
+    const selectedId = currentItem()?.entryId;
+    const byId = Object.create(null);
+    for (const item of next) {
+      item.searchText = (displayLabel(item) + " " + (item.kind || "") + " " + (item.dimensions || "")).toLowerCase();
+      byId[item.entryId] = item;
     }
-    if (filteredModel.count > row)
-      filteredModel.remove(row, filteredModel.count - row);
-    list.currentIndex = selectedIndex >= 0 ? selectedIndex : Math.min(Math.max(0, previousIndex), row - 1);
+    entries = next;
+    entriesById = byId;
+    sourceRows.values = next.map(item => item.entryId);
+    filteredRows.invalidate();
+    const sourceRow = selectedId === undefined ? -1 : next.findIndex(item => item.entryId === selectedId);
+    restoreSelection(sourceRow, previousIndex);
+  }
+
+  function restoreSelection(sourceRow, previousIndex) {
+    const row = sourceRow < 0 ? -1 : filteredRows.mapFromSource(sourceRows.index(sourceRow, 0)).row;
+    list.currentIndex = row >= 0 ? row : Math.min(Math.max(0, previousIndex), filteredRows.rowCount() - 1);
+  }
+
+  function applyFilter() {
+    const query = search.text.toLowerCase().trim();
+    if (filteredRows.query === query)
+      return;
+    const previousIndex = list.currentIndex;
+    const sourceRow = previousIndex < 0 ? -1 : filteredRows.mapToSource(filteredRows.index(previousIndex, 0)).row;
+    filteredRows.query = query;
+    filteredRows.invalidate();
+    restoreSelection(sourceRow, previousIndex);
   }
 
   function refresh(showLoading) {
@@ -125,8 +126,6 @@ Scope {
     actionError = "";
     if (search.text.length > 0)
       search.text = "";
-    else
-      applyFilter();
     Qt.callLater(function() { search.forceActiveFocus(); });
   }
 
@@ -142,9 +141,10 @@ Scope {
   }
 
   function currentItem() {
-    if (list.currentIndex < 0 || list.currentIndex >= filteredModel.count)
+    if (list.currentIndex < 0)
       return null;
-    return filteredModel.get(list.currentIndex);
+    const row = filteredRows.mapToSource(filteredRows.index(list.currentIndex, 0)).row;
+    return entries[row] || null;
   }
 
   function actionInProgress() {
@@ -234,16 +234,15 @@ Scope {
           const entries = JSON.parse(text);
           if (!Array.isArray(entries))
             throw new Error("Expected a clipboard entry list");
-          root.entries = entries;
+          root.replaceEntries(entries);
           root.readError = "";
           root.hydrated = true;
         } catch (error) {
-          root.entries = [];
+          root.replaceEntries([]);
           root.readError = "Failed to read clipboard";
           console.error("clipboard-history: JSON parse failed: " + error);
         }
         root.loading = false;
-        root.applyFilter();
       }
     }
     onExited: function(exitCode, exitStatus) {
@@ -315,8 +314,16 @@ Scope {
     }
   }
 
-  ListModel {
-    id: filteredModel
+  ScriptModel { id: sourceRows }
+  SortFilterProxyModel {
+    id: filteredRows
+    model: sourceRows
+    property string query: ""
+    filters: FunctionFilter {
+      function filter(modelData: string): bool {
+        return !filteredRows.query || Boolean(root.entriesById[modelData]?.searchText.includes(filteredRows.query));
+      }
+    }
   }
 
   PanelWindow {
@@ -399,7 +406,7 @@ Scope {
           }
 
           Text {
-            text: String(filteredModel.count)
+            text: String(list.count)
             color: theme.textMuted
             font.family: theme.uiFontFamily
             font.pixelSize: 12
@@ -474,7 +481,7 @@ Scope {
           visible: count > 0
           clip: true
           spacing: 4
-          model: filteredModel
+          model: filteredRows
           highlightFollowsCurrentItem: false
 
           onCurrentIndexChanged: {
@@ -580,12 +587,14 @@ Scope {
             id: item
 
             required property int index
-            required property string entryId
-            required property string label
-            required property string kind
-            required property string dimensions
-            required property bool image
-            required property string size
+            required property string modelData
+            readonly property string entryId: modelData
+            readonly property var entry: root.entriesById[entryId]
+            readonly property string label: entry?.label || ""
+            readonly property string kind: entry?.kind || ""
+            readonly property string dimensions: entry?.dimensions || ""
+            readonly property bool image: entry?.image || false
+            readonly property string size: entry?.size || ""
 
             readonly property bool selected: ListView.isCurrentItem
             readonly property bool link: !image && /^https?:\/\/[^\s]+$/i.test(label.trim())
@@ -724,8 +733,8 @@ Scope {
 
         Text {
           Layout.fillWidth: true
-          Layout.fillHeight: filteredModel.count === 0
-          visible: root.loading || filteredModel.count === 0 || root.message.length > 0
+          Layout.fillHeight: list.count === 0
+          visible: root.loading || list.count === 0 || root.message.length > 0
           text: root.message.length > 0 ? root.message : root.loading ? "Loading..." : "Clipboard is empty"
           color: theme.textSecondary
           font.family: theme.uiFontFamily

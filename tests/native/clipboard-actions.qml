@@ -21,6 +21,30 @@ ShellRoot {
   }
   function generation() { return Number(history.entries[0]?.generation || 0); }
   function item(entryId) { return {entryId: entryId}; }
+  function checkFiltering() {
+    const entries = history.entries;
+    function row(id, label) { return { entryId:id, label:label, kind:"text", image:false, dimensions:"", size:"" }; }
+    const list = history.testList;
+    history.replaceEntries([row("1", "skip"), row("2", "Keep   it"), row("3", "keep this")]);
+    list.currentIndex = 1;
+    list.forceLayout();
+    const original = list.currentItem;
+    verify(original && original.entryId === "2", "fixture selection");
+    history.testQuery = " KEEP ";
+    list.forceLayout();
+    verify(list.count === 2 && history.currentItem()?.entryId === "2", "filtered selection");
+    verify(list.currentItem === original, "filter discarded a surviving preview delegate");
+    history.replaceEntries([row("3", "keep this"), row("1", "skip"), row("2", "Keep it updated")]);
+    list.forceLayout();
+    verify(list.currentIndex === 1 && history.currentItem()?.label === "Keep it updated", "refresh lost selection or metadata");
+    history.testQuery = "keep it";
+    verify(list.count === 1 && history.currentItem()?.entryId === "2", "literal match on updated label");
+    history.testQuery = "[";
+    verify(list.count === 0 && !history.currentItem(), "empty literal result");
+    history.testQuery = "";
+    verify(history.currentItem()?.entryId === "3", "clearing query did not recover selection");
+    history.replaceEntries(entries);
+  }
   Timer {
     interval: 50; running: true; repeat: true
     onTriggered: {
@@ -31,6 +55,7 @@ ShellRoot {
       }
       switch (suite.step) {
       case 0:
+        suite.checkFiltering();
         history.open = true;
         history.wipe();
         suite.verify(history.wipeArmed, "first wipe request did not ask for confirmation");
