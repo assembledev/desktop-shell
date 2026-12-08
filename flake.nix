@@ -43,6 +43,7 @@
           default = desktopShell;
           desktop-shell = desktopShell;
           browser-native-host = browserTabBridge.nativeMessagingHost;
+          browser-extension = browserTabBridge.signedExtension;
           browser-extension-unsigned = browserTabBridge.unsignedExtension;
         }
       );
@@ -371,7 +372,14 @@
                   'source = open("${self}/browser-extension/native-host.py", encoding="utf-8").read(); compile(source, "native-host.py", "exec")'
                 node ${self}/tests/browser-tab-bridge.js ${self}
                 python3 ${self}/tests/native/browser-tabs-startup.py ${self}
-                unzip -tqq ${browserTabBridge.unsignedExtension}
+                unzip -q ${browserTabBridge.unsignedExtension} -d unsigned
+                unzip -q ${browserTabBridge.signedExtension} -d signed
+                test -s signed/META-INF/mozilla.rsa
+                for dir in unsigned signed; do
+                  jq -S . "$dir/manifest.json" > "$dir/manifest.normalized"
+                  mv "$dir/manifest.normalized" "$dir/manifest.json"
+                done
+                diff -ru --exclude=META-INF unsigned signed
                 touch "$out"
               '';
 

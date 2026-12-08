@@ -44,29 +44,31 @@ cannot address a later browser session.
 
 ## Installation
 
-Enable browser tabs in the Home Manager module and install both browser-side
-artifacts into the same Firefox-derived browser. The flake exposes
-`browser-native-host` for a Nix browser wrapper and
-`browser-extension-unsigned` as a development XPI. Firefox release profiles
-require a signed extension.
-
-Register the native host in the browser wrapper and enable the shell side:
+Use the native messaging host and Mozilla-signed extension from the same
+Desktop Shell input. For example, in Home Manager:
 
 ```nix
 { inputs, pkgs, ... }:
+let
+  shellPackages = inputs.desktop-shell.packages.${pkgs.stdenv.hostPlatform.system};
+in
 {
-  programs.firefox.package = pkgs.firefox.override {
-    nativeMessagingHosts = [
-      inputs.desktop-shell.packages.${pkgs.stdenv.hostPlatform.system}.browser-native-host
-    ];
+  programs.firefox = {
+    enable = true;
+    nativeMessagingHosts = [ shellPackages.browser-native-host ];
+    policies.ExtensionSettings."desktop-shell-tabs@desktop-shell.local" = {
+      installation_mode = "normal_installed";
+      install_url = "file://${shellPackages.browser-extension}";
+      updates_disabled = true;
+    };
   };
   programs.desktop-shell.browserTabs.enable = true;
 }
 ```
 
-Build the extension with `nix build --quiet .#browser-extension-unsigned` from a
-checkout. Install the signed or development extension in the same browser that
-receives the native host.
+The browser installs the signed XPI at startup. Updating the flake input
+updates the host and extension together. Users can disable the extension in
+the add-on manager.
 
 After installation, restart the browser and verify the bridge:
 
@@ -83,6 +85,21 @@ ready result means the host, snapshot, and launcher agree on the connection and
 snapshot revision; it does not test tab activation. Snapshot comparison can race
 an update, so rerun a mismatch before treating it as persistent. Diagnostics
 never print tab titles or URLs.
+
+## Signing a release
+
+Bump the version in `browser-extension/extension/manifest.json`, then build
+the unsigned submission from the Desktop Shell checkout:
+
+```sh
+nix build --quiet "path:$PWD#browser-extension-unsigned" --no-link --print-out-paths
+```
+
+Upload that XPI as a new **unlisted** version of the existing Desktop Shell
+Tabs add-on in the Mozilla Add-ons Developer Hub. After approval, save the
+signed download as `browser-extension/desktop-shell-tabs.xpi` and include it
+with the matching source in the release. The `browser-extension` package
+distributes those exact bytes to every host.
 
 ## Compatibility
 

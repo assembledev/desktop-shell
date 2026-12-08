@@ -27,6 +27,9 @@ let
     install -Dm0644 ${nativeManifest} \
       "$out/lib/mozilla/native-messaging-hosts/${nativeHostName}.json"
   '';
+  signedExtension = pkgs.runCommand "desktop-shell-tabs.xpi" { } ''
+    cp ${source + "/browser-extension/desktop-shell-tabs.xpi"} "$out"
+  '';
   unsignedExtension =
     pkgs.runCommand "desktop-shell-tabs-unsigned.xpi"
       {
@@ -43,6 +46,7 @@ in
     host
     nativeHostName
     nativeMessagingHost
+    signedExtension
     unsignedExtension
     ;
 }
