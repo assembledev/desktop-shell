@@ -10,50 +10,7 @@ Scope {
 
   HyprlandAdapter { id: hyprland }
 
-  ShellConfig { id: shellConfig }
-  ScreenPlacement { id: commandPlacement; configuration: shellConfig }
-
-  property var pendingCalls: []
-  property double closeBeforeOpenUntil: 0
-
-  function markCloseBeforeOpen() {
-    closeBeforeOpenUntil = Date.now() + 500;
-  }
-
-  function dropLateOpen() {
-    if (Date.now() > closeBeforeOpenUntil)
-      return false;
-
-    closeBeforeOpenUntil = 0;
-    return true;
-  }
-
-  function enqueue(method, argument) {
-    pendingCalls.push({ method: method, argument: argument, screen: commandPlacement.capture() });
-    flushTimer.restart();
-  }
-
-  function flushPending() {
-    if (!switcherLoader.item)
-      return;
-
-    const calls = pendingCalls;
-    pendingCalls = [];
-    for (const call of calls) {
-      if (call.argument === undefined)
-        switcherLoader.item[call.method](call.screen);
-      else
-        switcherLoader.item[call.method](call.argument, call.screen);
-    }
-  }
-
-  function hasAltTabSession() {
-    if (pendingCalls.some(function(call) { return call.method === "altTab"; }))
-      return true;
-
-    const view = switcherLoader.item;
-    return view && view.sessionActive;
-  }
+  WindowSwitcherView { id: view; taskHost: root.taskHost }
 
   function routeDirection(code) {
     const directions = {
@@ -66,8 +23,8 @@ Scope {
     if (!direction)
       return;
 
-    if (hasAltTabSession()) {
-      enqueue("selectDirection", direction);
+    if (view.sessionActive) {
+      view.selectDirection(direction);
       return;
     }
 
@@ -76,28 +33,9 @@ Scope {
 
   IpcHandler {
     target: "windowSwitcher"
-    function alttab(action: string): void {
-      if (!root.hasAltTabSession() && root.pendingCalls.length === 0 && root.dropLateOpen())
-        return;
-
-      root.enqueue("altTab", action || "next");
-    }
-    function commit(): void {
-      if (!root.hasAltTabSession() && root.pendingCalls.length === 0) {
-        root.markCloseBeforeOpen();
-        return;
-      }
-
-      root.enqueue("commit");
-    }
-    function cancel(): void {
-      if (!root.hasAltTabSession() && root.pendingCalls.length === 0) {
-        root.markCloseBeforeOpen();
-        return;
-      }
-
-      root.enqueue("cancel");
-    }
+    function alttab(action: string): void { view.altTab(action); }
+    function commit(): void { view.commit(); }
+    function cancel(): void { view.cancel(); }
     function direction(code: string): void {
       root.routeDirection(code);
     }
@@ -117,29 +55,13 @@ Scope {
 
       const action = payload.slice(prefix.length);
       if (action === "next" || action === "prev")
-        root.enqueue("altTab", action);
-      else if (action === "commit" || action === "cancel")
-        root.enqueue(action);
+        view.altTab(action);
+      else if (action === "commit")
+        view.commit();
+      else if (action === "cancel")
+        view.cancel();
       else if (action.startsWith("direction:"))
         root.routeDirection(action.slice("direction:".length));
     }
   }
-
-  Loader {
-    id: switcherLoader
-    // The controller is cheap while closed and must be ready before the first
-    // Alt-Tab chord. Preview captures remain gated by WindowSwitcherView.open.
-    active: true
-    asynchronous: false
-    sourceComponent: WindowSwitcherView { taskHost: root.taskHost }
-    onLoaded: flushTimer.restart()
-  }
-
-  Timer {
-    id: flushTimer
-    interval: 0
-    repeat: false
-    onTriggered: root.flushPending()
-  }
-
 }

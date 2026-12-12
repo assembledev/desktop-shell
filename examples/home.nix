@@ -63,14 +63,17 @@ in
       hl.bind("SUPER + L", hl.dsp.exec_cmd("${shell} lock"))
       hl.bind("SUPER + apostrophe", function() desktopShell.workspaceMode.cycle() end)
 
-      hl.bind("ALT + TAB", hl.dsp.exec_cmd("${shell} alttab next"))
-      hl.bind("ALT + SHIFT + TAB", hl.dsp.exec_cmd("${shell} alttab prev"))
-      hl.bind("ALT + ALT_L", hl.dsp.exec_cmd("${shell} alttab commit"), {
-        release = true, transparent = true, ignore_mods = true,
-      })
-      hl.bind("ALT + ALT_R", hl.dsp.exec_cmd("${shell} alttab commit"), {
-        release = true, transparent = true, ignore_mods = true,
-      })
+      local function switcher(action)
+        return hl.dsp.event("desktop-shell:window-switcher:" .. action)
+      end
+
+      hl.bind("ALT + TAB", switcher("next"))
+      hl.bind("ALT + SHIFT + TAB", switcher("prev"))
+      for _, key in ipairs({ "code:64", "code:108" }) do
+        hl.bind(key, switcher("commit"), {
+          release = true, transparent = true, ignore_mods = true, non_consuming = true,
+        })
+      end
     '';
   };
 }

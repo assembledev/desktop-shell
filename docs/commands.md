@@ -160,7 +160,8 @@ the shell is stopped use Hyprland's directional focus.
 
 The `alttab left|right|up|down` actions open the overview and move its highlight
 using the overview's arrow navigation. Selection stops at a boundary. Focus
-changes when the selection is committed. Gesture controls can send directional
+changes when the selection is committed. For keybindings, use [ordered Hyprland events](keybindings.md#hyprland-lua-example).
+Scripts can send sequential directional
 steps followed by `alttab commit` on release or `alttab cancel` on interruption.
 
 ### Other surfaces

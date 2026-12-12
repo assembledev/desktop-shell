@@ -7,7 +7,7 @@ The shell's Lua integration supplies contextual popup Escape handling.
 
 ## Suggested bindings
 
-| Key | Command | Action |
+| Key | Command or event | Action |
 | --- | --- | --- |
 | `Alt+Space` | `desktop-shell launcher toggle` | Open the launcher |
 | `Super+N` | `desktop-shell toggle` | Toggle the control center |
@@ -15,9 +15,9 @@ The shell's Lua integration supplies contextual popup Escape handling.
 | `Super+W` | `desktop-shell pick` | Open the wallpaper picker |
 | `Super+/` | `desktop-shell cheatsheet toggle` | Open the keybinding reference |
 | `Super+L` | `desktop-shell lock` | Lock the session |
-| `Alt+Tab` | `desktop-shell alttab next` | Select the next window |
-| `Alt+Shift+Tab` | `desktop-shell alttab prev` | Select the previous window |
-| `Alt+Arrow` | `desktop-shell direction l|r|u|d` | Focus spatially |
+| `Alt+Tab` | `desktop-shell:window-switcher:next` | Select the next window |
+| `Alt+Shift+Tab` | `desktop-shell:window-switcher:prev` | Select the previous window |
+| `Alt+Arrow` | `desktop-shell:window-switcher:direction:l` (or `r, u, d`) | Focus spatially |
 | `Super+'` | `desktopShell.workspaceMode.cycle()` (Lua) | Cycle the current workspace layout |
 | `XF86AudioRaiseVolume` | `desktop-shell volume up` | Raise output volume |
 | `XF86AudioLowerVolume` | `desktop-shell volume down` | Lower output volume |
@@ -25,22 +25,9 @@ The shell's Lua integration supplies contextual popup Escape handling.
 | `XF86MonBrightnessUp` | `desktop-shell brightness up` | Raise brightness |
 | `XF86MonBrightnessDown` | `desktop-shell brightness down` | Lower brightness |
 
-The spatial switcher commits its current selection when either Alt key is
-released. Bind the modifier keys with a release target and make those bindings
-transparent:
-
-```lua
-hl.bind("ALT + ALT_L", hl.dsp.exec_cmd("desktop-shell alttab commit"), {
-  release = true,
-  transparent = true,
-  ignore_mods = true,
-})
-hl.bind("ALT + ALT_R", hl.dsp.exec_cmd("desktop-shell alttab commit"), {
-  release = true,
-  transparent = true,
-  ignore_mods = true,
-})
-```
+Use Hyprland events for the whole Alt-Tab chord so steps and the final Alt
+release arrive in order. Separate command processes can start out of order.
+The example binds both Alt keycodes and allows other shortcuts to see releases.
 
 ## Hyprland Lua example
 
@@ -63,23 +50,22 @@ hl.bind("SUPER + W", shell("pick"))
 hl.bind("SUPER + slash", shell("cheatsheet toggle"))
 hl.bind("SUPER + L", shell("lock"))
 
-hl.bind("ALT + TAB", shell("alttab next"))
-hl.bind("ALT + SHIFT + TAB", shell("alttab prev"))
-hl.bind("ALT + ALT_L", shell("alttab commit"), {
-  release = true,
-  transparent = true,
-  ignore_mods = true,
-})
-hl.bind("ALT + ALT_R", shell("alttab commit"), {
-  release = true,
-  transparent = true,
-  ignore_mods = true,
-})
+local function switcher(action)
+  return hl.dsp.event("desktop-shell:window-switcher:" .. action)
+end
 
-hl.bind("ALT + left", shell("direction l"))
-hl.bind("ALT + right", shell("direction r"))
-hl.bind("ALT + up", shell("direction u"))
-hl.bind("ALT + down", shell("direction d"))
+hl.bind("ALT + TAB", switcher("next"))
+hl.bind("ALT + SHIFT + TAB", switcher("prev"))
+for _, key in ipairs({ "code:64", "code:108" }) do
+  hl.bind(key, switcher("commit"), {
+    release = true, transparent = true, ignore_mods = true, non_consuming = true,
+  })
+end
+
+hl.bind("ALT + left", switcher("direction:l"))
+hl.bind("ALT + right", switcher("direction:r"))
+hl.bind("ALT + up", switcher("direction:u"))
+hl.bind("ALT + down", switcher("direction:d"))
 
 hl.bind("XF86AudioRaiseVolume", shell("volume up"), { repeating = true })
 hl.bind("XF86AudioLowerVolume", shell("volume down"), { repeating = true })
