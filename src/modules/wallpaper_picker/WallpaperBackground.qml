@@ -3,12 +3,12 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "../config"
 
 Scope {
   id: root
 
-  readonly property string defaultPath: Quickshell.env("DESKTOP_SHELL_DEFAULT_WALLPAPER")
-  property string savedPath: defaultPath
+  readonly property string savedPath: WallpaperSelection.savedPath
   property string previewPath: ""
   readonly property string requestedPath: previewPath || savedPath
   readonly property bool ready: outputs.instances.length > 0
@@ -28,24 +28,11 @@ Scope {
 
   function accept(path) {
     // The backend finishes its atomic save before the picker calls this.
-    savedPath = path;
+    WallpaperSelection.savedPath = path;
     clearPreview();
   }
 
-  FileView {
-    id: selection
-    path: Quickshell.env("DESKTOP_SHELL_WALLPAPER_FILE")
-    preload: true
-    watchChanges: true
-    printErrors: false
-    onLoaded: {
-      const path = text().replace(/\n$/, "") || root.defaultPath;
-      if (path !== root.savedPath)
-        root.accept(path);
-    }
-    onLoadFailed: root.savedPath = root.defaultPath
-    onFileChanged: reload()
-  }
+  onSavedPathChanged: clearPreview()
 
   IpcHandler {
     target: "wallpaper"
@@ -54,7 +41,7 @@ Scope {
     }
     function reload() {
       root.clearPreview();
-      selection.reload();
+      WallpaperSelection.reload();
       Qt.callLater(function() {
         for (const layer of outputs.instances)
           layer.loadRequested(true);

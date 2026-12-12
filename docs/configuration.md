@@ -43,7 +43,6 @@ Hyprland must use Lua configuration.
 | `systemd.enable` | `true` | Enable the user service |
 | `systemd.target` | `"graphical-session.target"` | User target that owns shell services |
 | `output` | `null` | Restrict bars to one output; `null` shows a bar on every output. An unavailable named output falls back to the first available screen |
-| `display.startupLayout` | `[]` | Declarative monitor rules shown as the exact restore target in display settings |
 | `launcher.profiles` | `{}` | Named application layouts with labels and icons |
 | `launcher.autoStartProfile` | `null` | Profile applied at graphical session startup |
 | `clipboard.watch.enable` | `true` | Store text and image clipboard changes with `cliphist` |
@@ -130,25 +129,9 @@ rejected. Target workspaces must exist in `workspaces.items`, and
 
 ## Displays
 
-`display.startupLayout` describes the compositor-owned monitor rules restored
-by the display page. Each entry accepts `output`, `mode`, `position`, `scale`,
-and optional `bitdepth`, matching Hyprland's monitor rule fields. Desktop Shell
-shows these values before offering **Restore startup layout**. Define the
-monitor rules themselves in Hyprland.
-
-```nix
-programs.desktop-shell.display.startupLayout = [
-  {
-    output = "eDP-1";
-    mode = "preferred";
-    position = "0x0";
-    scale = 2;
-  }
-];
-```
-
-When another module already owns the monitor list, assign that list directly
-to this option rather than duplicating it.
+Define the startup monitor rules in Hyprland. **Reset layout**
+forgets the saved profile for the connected displays and reloads the
+compositor configuration.
 
 ## Wallpaper
 

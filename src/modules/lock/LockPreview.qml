@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import "../common"
+import "../config"
 
 Scope {
   id: root
@@ -15,9 +16,6 @@ Scope {
   }
 
   property string backend: Quickshell.env("DESKTOP_SHELL_BACKEND")
-  property string defaultWallpaper: Quickshell.env("DESKTOP_SHELL_DEFAULT_WALLPAPER")
-  property string wallpaperStateDir: Quickshell.env("WALLPAPER_PICKER_STATE_DIR")
-  property string wallpaperPath: defaultWallpaper
   property bool open: false
   property string clockText: ""
   property string dateText: ""
@@ -53,23 +51,6 @@ Scope {
     }
   }
 
-  FileView {
-    path: root.wallpaperStateDir + "/current"
-    preload: true
-    watchChanges: true
-    onLoaded: {
-      const next = text().trim();
-      root.wallpaperPath = next.length > 0 ? next : root.defaultWallpaper;
-    }
-    onTextChanged: {
-      const next = text().trim();
-      root.wallpaperPath = next.length > 0 ? next : root.defaultWallpaper;
-    }
-    onLoadFailed: function() {
-      root.wallpaperPath = root.defaultWallpaper;
-    }
-  }
-
   PanelWindow {
     screen: placement.screen
     id: previewWindow
@@ -89,7 +70,7 @@ Scope {
 
     LockView {
       anchors.fill: parent
-      wallpaperPath: root.wallpaperPath
+      wallpaperPath: WallpaperSelection.savedPath
       clockText: root.clockText
       dateText: root.dateText
       userText: Quickshell.env("USER") || Quickshell.env("LOGNAME")

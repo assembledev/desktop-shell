@@ -31,13 +31,6 @@ jq \
     statusCommand: ["printf", "%s\\n", "{\"text\":\"Demo\",\"active\":true}"],
     toggleCommand: ["true"]
   }] |
-  .display.startupLayout = [{
-    output: "eDP-1",
-    mode: "preferred",
-    position: "0x0",
-    scale: 2,
-    bitdepth: null
-  }] |
   .launcher.profiles = {"test-profile": {
     label: "Test profile",
     icon: "applications-other",
@@ -784,7 +777,7 @@ jq -e '
 
 PATH="$test_bin:$PATH" display_status_json | jq -e '
   .profileAvailable == false and .pending == null and
-  .startupLayout == [{output: "eDP-1", mode: "preferred", position: "0x0", scale: 2, bitdepth: null}] and
+  (has("startupLayout") | not) and
   (.outputs | length) == 2
 ' >/dev/null
 

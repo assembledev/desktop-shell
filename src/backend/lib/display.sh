@@ -115,7 +115,7 @@ display_snapshot_json() {
 }
 
 display_status_json() {
-  local snapshot pending profile_available startup_layout now
+  local snapshot pending profile_available now
 
   local profiles
   profiles="$(display_read_profiles)" || return
@@ -124,7 +124,6 @@ display_status_json() {
     jq -c --arg topology "$(jq -r '.topology' <<<"$snapshot")" \
       'any(.profiles[]; .topology == $topology)' <<<"$profiles"
   )"
-  startup_layout="$(jq -ce '.display.startupLayout // [] | if type == "array" then . else [] end' "$desktop_shell_config")"
   now="$(date +%s)"
   if [ -r "$display_pending_file" ] && jq -e '.token | strings' "$display_pending_file" >/dev/null 2>&1; then
     pending="$(jq -c --argjson now "$now" '{token, expiresIn: ([0, (.deadline - $now)] | max)}' "$display_pending_file")"
@@ -135,9 +134,8 @@ display_status_json() {
   jq -nce \
     --argjson snapshot "$snapshot" \
     --argjson profileAvailable "$profile_available" \
-    --argjson startupLayout "$startup_layout" \
     --argjson pending "$pending" \
-    '$snapshot + {profileAvailable: $profileAvailable, startupLayout: $startupLayout, pending: $pending}'
+    '$snapshot + {profileAvailable: $profileAvailable, pending: $pending}'
 }
 
 display_layout_from_request() {

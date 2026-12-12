@@ -51,10 +51,6 @@ in
     systemd.enable = false;
 
     extraConfig = ''
-      hl.on("hyprland.start", function()
-        hl.exec_cmd("${shell} apply")
-      end)
-
       hl.bind("ALT + SPACE", hl.dsp.exec_cmd("${shell} launcher toggle"))
       hl.bind("SUPER + N", hl.dsp.exec_cmd("${shell} toggle"))
       hl.bind("SUPER + V", hl.dsp.exec_cmd("${shell} clipboard open"))

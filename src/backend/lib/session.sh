@@ -119,7 +119,8 @@ lock_ipc() {
 lock_env() {
   export DESKTOP_SHELL_BACKEND="$desktop_shell_executable"
   export DESKTOP_SHELL_DEFAULT_WALLPAPER="$default_wallpaper"
-  export WALLPAPER_PICKER_STATE_DIR="$wallpaper_state_dir"
+  mkdir -p "$wallpaper_state_dir"
+  export DESKTOP_SHELL_WALLPAPER_FILE="$current_wallpaper_file"
 }
 
 lock_run() {

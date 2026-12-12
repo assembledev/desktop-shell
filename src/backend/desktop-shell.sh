@@ -170,7 +170,6 @@ case "${1:-help}" in
     export DESKTOP_SHELL_BACKEND="$desktop_shell_executable"
     export DESKTOP_SHELL_DEFAULT_WALLPAPER="$default_wallpaper"
     export DESKTOP_SHELL_WALLPAPER_FILE="$current_wallpaper_file"
-    export WALLPAPER_PICKER_STATE_DIR="$wallpaper_state_dir"
     export CONTROL_CENTER_STATE_DIR="$state_dir"
     export DESKTOP_SHELL_PREFERENCES_DIR="$preferences_state_dir"
     exec quickshell \

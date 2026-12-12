@@ -4,6 +4,7 @@ import Quickshell.Io
 import Quickshell.Services.Pam
 import Quickshell.Wayland
 import "../common"
+import "../config"
 
 Scope {
   id: root
@@ -27,9 +28,6 @@ Scope {
   }
 
   property string backend: Quickshell.env("DESKTOP_SHELL_BACKEND")
-  property string wallpaperStateDir: Quickshell.env("WALLPAPER_PICKER_STATE_DIR")
-  property string defaultWallpaper: Quickshell.env("DESKTOP_SHELL_DEFAULT_WALLPAPER")
-  property string wallpaperPath: defaultWallpaper
   property string password: ""
   property string message: ""
   property bool failed: false
@@ -117,24 +115,6 @@ Scope {
     interval: 120
     repeat: false
     onTriggered: Qt.quit()
-  }
-
-  FileView {
-    id: wallpaperFile
-    path: root.wallpaperStateDir + "/current"
-    preload: true
-    watchChanges: true
-    onLoaded: {
-      const next = text().trim();
-      root.wallpaperPath = next.length > 0 ? next : root.defaultWallpaper;
-    }
-    onTextChanged: {
-      const next = text().trim();
-      root.wallpaperPath = next.length > 0 ? next : root.defaultWallpaper;
-    }
-    onLoadFailed: function() {
-      root.wallpaperPath = root.defaultWallpaper;
-    }
   }
 
   Process {
@@ -225,7 +205,7 @@ Scope {
       LockView {
         id: lockView
         anchors.fill: parent
-        wallpaperPath: root.wallpaperPath
+        wallpaperPath: WallpaperSelection.savedPath
         clockText: root.clockText
         dateText: root.dateText
         userText: Quickshell.env("USER") || Quickshell.env("LOGNAME")
