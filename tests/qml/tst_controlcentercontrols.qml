@@ -143,6 +143,8 @@ TestCase {
     id: quickComponent
     ControlCenter.QuickControls {
       controller: mock
+      audio: mock
+      wifi: mock
       inbox: mock
       backlight: mock
       display: mock
@@ -155,8 +157,8 @@ TestCase {
   QtObject {
     id: mock
     property string page: "main"
-    property bool wifiEnabled: true
-    property bool wifiToggleAvailable: true
+    property bool enabled: true
+    property bool toggleAvailable: true
     property bool bluetoothEnabled: true
     property bool bluetoothAvailable: true
     property bool bluetoothBusy: false
@@ -182,14 +184,14 @@ TestCase {
           muted: false
         }
       })
-    function wifiSummaryText() {
+    function summaryText() {
       return "Connected network";
     }
     function bluetoothSummaryText() {
       return "2 connected";
     }
-    function toggleWifi() {
-      wifiEnabled = !wifiEnabled;
+    function toggle() {
+      enabled = !enabled;
     }
     function toggleBluetooth() {
       bluetoothEnabled = !bluetoothEnabled;

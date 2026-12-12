@@ -6,6 +6,8 @@ import "../common/AudioStatus.js" as AudioStatus
 ColumnLayout {
   id: quick
   required property var controller
+  required property var audio
+  required property var wifi
   required property var bluetooth
   required property var display
   required property var backlight
@@ -89,11 +91,11 @@ ColumnLayout {
           colors: quick.colors
           title: "Wi-Fi"
           glyph: "wifi"
-          subtitle: quick.controller.wifiSummaryText()
-          active: quick.controller.wifiEnabled
-          toggleEnabled: quick.controller.wifiToggleAvailable
+          subtitle: quick.wifi.summaryText()
+          active: quick.wifi.enabled
+          toggleEnabled: quick.wifi.toggleAvailable
           roundedBottom: false
-          onToggleRequested: quick.controller.toggleWifi()
+          onToggleRequested: quick.wifi.toggle()
           onDetailRequested: quick.controller.page = "wifi"
         }
         ConnectivityRow {
@@ -212,13 +214,13 @@ ColumnLayout {
         Layout.leftMargin: 12
         Layout.rightMargin: 12
         Layout.bottomMargin: quick.compact ? 10 : 0
-        glyph: AudioStatus.icon(quick.controller.sink?.audio)
+        glyph: AudioStatus.icon(quick.audio.sink?.audio)
         name: "Output"
-        value: quick.controller.sink?.audio?.volume || 0
-        muted: quick.controller.sink?.audio?.muted || false
-        available: !!quick.controller.sink?.audio
-        onMoved: value => quick.controller.setNodeVolume(quick.controller.sink, value)
-        onToggleMute: quick.controller.toggleNodeMute(quick.controller.sink)
+        value: quick.audio.sink?.audio?.volume || 0
+        muted: quick.audio.sink?.audio?.muted || false
+        available: !!quick.audio.sink?.audio
+        onMoved: value => quick.audio.setNodeVolume(quick.audio.sink, value)
+        onToggleMute: quick.audio.toggleNodeMute(quick.audio.sink)
       }
       LevelRow {
         Layout.fillWidth: true
@@ -226,13 +228,13 @@ ColumnLayout {
         Layout.rightMargin: 12
         Layout.bottomMargin: 10
         visible: !quick.compact
-        glyph: AudioStatus.icon(quick.controller.source?.audio, true)
+        glyph: AudioStatus.icon(quick.audio.source?.audio, true)
         name: "Input"
-        value: quick.controller.source?.audio?.volume || 0
-        muted: quick.controller.source?.audio?.muted || false
-        available: !!quick.controller.source?.audio
-        onMoved: value => quick.controller.setNodeVolume(quick.controller.source, value)
-        onToggleMute: quick.controller.toggleNodeMute(quick.controller.source)
+        value: quick.audio.source?.audio?.volume || 0
+        muted: quick.audio.source?.audio?.muted || false
+        available: !!quick.audio.source?.audio
+        onMoved: value => quick.audio.setNodeVolume(quick.audio.source, value)
+        onToggleMute: quick.audio.toggleNodeMute(quick.audio.source)
       }
     }
   }

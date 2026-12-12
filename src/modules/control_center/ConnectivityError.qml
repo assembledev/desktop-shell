@@ -1,0 +1,30 @@
+import QtQuick
+import QtQuick.Layouts
+import "../common"
+import "../config"
+
+RowLayout {
+  id: connectivityError
+  property string message: ""
+  signal dismiss
+  spacing: 8
+  ShellSymbol {
+    symbol: "warning"
+    tint: Theme.danger
+    size: 18
+  }
+  Text {
+    Layout.fillWidth: true
+    text: connectivityError.message
+    color: Theme.textPrimary
+    font.family: Theme.uiFontFamily
+    font.pixelSize: 11
+    wrapMode: Text.WordWrap
+  }
+  IconButton {
+    glyph: "close"
+    tooltip: "Dismiss connectivity error"
+    flatAction: true
+    onClicked: connectivityError.dismiss()
+  }
+}
