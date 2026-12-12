@@ -188,4 +188,35 @@ TestCase {
       compare(Search.applicationForWindow(index, {class: "editor"}), app);
     compare(reads, 1);
   }
+
+  function test_launch_ranking_keeps_matching_windows_and_history_separate() {
+    const apps = Search.prepareApplications([{ id: "alpha", name: "Alpha" }, { id: "beta", name: "Beta" }]);
+    const current = { class: "alpha", address: "0x1", focusHistoryID: 0 };
+    const other = { class: "alpha", address: "0x2", focusHistoryID: 1 };
+    const index = Search.indexWindows(apps, [current, other]);
+    const history = { "beta.desktop": { lastLaunch: 900, launchCount: 2 } };
+    const all = Search.rank(Search.launchEntries(apps, index, "", current, history, 1000), "launch");
+    compare(all.map(row => row.entry.id), ["beta", "alpha"]);
+    compare(all[1].windows.map(win => win.address), ["0x2", "0x1"]);
+    compare(index.byApp["alpha.desktop"][0].address, "0x1");
+    const matches = Search.launchEntries(apps, index, "alpha", current, history, 1000);
+    compare(matches.map(row => row.entry.id), ["alpha"]);
+  }
+
+  function test_focus_ranking_and_tabs_only() {
+    const current = { class: "editor", address: "0x1", title: "Notes" };
+    const other = { class: "editor", address: "0x2", title: "Notes" };
+    const index = Search.indexWindows([], [current, other]);
+    const browser = { connected: true, session: "test", tabs: [
+      { title: "Notes", active: true, lastAccessed: 200 },
+      { title: "Notes", active: false, lastAccessed: 100 }
+    ] };
+    const entry = { name: "Browser" };
+    const mixed = Search.rank(Search.focusEntries(index, "notes", false, current, browser, entry), "focus");
+    compare(mixed.map(row => row.kind), ["window", "tab", "window"]);
+    compare(mixed[0].window.address, "0x2");
+    const tabs = Search.rank(Search.focusEntries(index, "", true, current, browser, entry), "focus");
+    compare(tabs.map(row => row.tab.lastAccessed), [200, 100]);
+    compare(Search.focusEntries(index, "", true, current, null, entry), []);
+  }
 }

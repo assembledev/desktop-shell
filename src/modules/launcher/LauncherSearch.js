@@ -360,3 +360,120 @@ function indexWindows(preparedApps, clients) {
 
   return { byApp: byApp, focusCandidates: Object.keys(candidates).map(function(key) { return candidates[key]; }) };
 }
+
+function windowHistoryId(win) {
+  const value = Number(win?.focusHistoryID);
+  return Number.isFinite(value) ? value : 999999;
+}
+
+function isActiveWindow(win, activeWindow) {
+  const address = String(win?.address || "");
+  return address.length > 0 && address === String(activeWindow?.address || "");
+}
+
+function orderedWindows(windows, query, activeWindow) {
+  // Ranking must not mutate the shared window index.
+  return windows.slice().sort(function(a, b) {
+    if (query.length > 0) {
+      const scoreDelta = windowMatchScore(query, b) - windowMatchScore(query, a);
+      if (scoreDelta !== 0)
+        return scoreDelta;
+    }
+
+    if (isActiveWindow(a, activeWindow) !== isActiveWindow(b, activeWindow))
+      return isActiveWindow(a, activeWindow) ? 1 : -1;
+    return windowHistoryId(a) - windowHistoryId(b);
+  });
+}
+
+function usageScore(entry, nowSeconds) {
+  const { launchCount, lastLaunch } = usageRecord(entry);
+  if (!launchCount || !lastLaunch)
+    return 0;
+
+  const ageSeconds = Math.max(0, nowSeconds - lastLaunch);
+  const recency = 1200 * Math.exp(-ageSeconds / (14 * 86400));
+  const frequency = Math.min(800, Math.log(launchCount + 1) / Math.LN2 * 150);
+  return recency + frequency;
+}
+
+function launchEntries(apps, index, query, activeWindow, history, nowSeconds) {
+  const result = [];
+  for (const app of apps) {
+    const score = appMatchScore(query, app);
+    if (score < 0)
+      continue;
+    const windows = orderedWindows(index.byApp[app.key] || [], query, activeWindow);
+    result.push({
+      kind: "app",
+      entry: app.entry,
+      score: score,
+      usageScore: usageScore(history[app.key], nowSeconds),
+      windows: windows,
+      windowCount: windows.length
+    });
+  }
+  return result;
+}
+
+function focusEntries(index, query, tabsOnly, activeWindow, browser, browserEntry) {
+  const result = [];
+  if (!tabsOnly) {
+    for (const candidate of index.focusCandidates) {
+      const score = Math.max(appMatchScore(query, candidate.application), windowMatchScore(query, candidate.window));
+      if (score < 0)
+        continue;
+      result.push({
+        kind: "window",
+        entry: candidate.entry,
+        window: candidate.window,
+        score: score,
+        current: isActiveWindow(candidate.window, activeWindow),
+        focusRecency: windowHistoryId(candidate.window)
+      });
+    }
+  }
+
+  if (browser?.connected && browser.session && (tabsOnly || query.length > 0)) {
+    for (const tab of browser.tabs || []) {
+      if (!tabsOnly && tab?.active)
+        continue;
+      const score = tabMatchScore(query, tab);
+      if (score < 0)
+        continue;
+      const recency = Number(tab?.lastAccessed);
+      result.push({
+        kind: "tab",
+        entry: browserEntry,
+        tab: tab,
+        browserSession: String(browser.session),
+        score: score,
+        current: Boolean(tab?.current),
+        tabRecency: Number.isFinite(recency) ? recency : 0
+      });
+    }
+  }
+  return result;
+}
+
+function rank(result, mode) {
+  return result.sort(function(a, b) {
+    if (a.score !== b.score)
+      return b.score - a.score;
+
+    if (mode === "focus") {
+      if (a.current !== b.current)
+        return a.current ? 1 : -1;
+      if (a.kind === "tab" && b.kind === "tab" && a.tabRecency !== b.tabRecency)
+        return b.tabRecency - a.tabRecency;
+      if (a.kind === "window" && b.kind === "window" && a.focusRecency !== b.focusRecency)
+        return a.focusRecency - b.focusRecency;
+      if (a.kind !== b.kind)
+        return a.kind === "window" ? -1 : 1;
+    } else if (a.usageScore !== b.usageScore) {
+      return b.usageScore - a.usageScore;
+    }
+
+    return String(a.entry.name || "").localeCompare(String(b.entry.name || ""));
+  });
+}

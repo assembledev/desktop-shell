@@ -34,6 +34,15 @@ Scope {
     onRemoved: root.closeLauncher()
   }
   HyprlandAdapter { id: hyprland }
+  LauncherHistory {
+    id: usage
+    onRefreshed: initial => {
+      if (initial)
+        root.applyFilter();
+      else
+        root.applyFilter(root.selectedEntryId(), root.selectedWindowAddress(), root.selectedTabKey());
+    }
+  }
   ProfileController {
     id: profileController
     applications: root.apps
@@ -70,11 +79,8 @@ Scope {
   readonly property var preparedApps: LauncherSearch.prepareApplications(apps)
   readonly property var windowIndex: LauncherSearch.indexWindows(preparedApps, windows)
   property var filtered: []
-  property var usageHistory: ({})
-  property var pendingHistoryRecords: ({})
   property var browserTabState: ({ connected: false, session: "", tabs: [] })
   property int selectedIndex: 0
-  property bool historyLoaded: false
   property var pendingFocusTarget: null
   property string pendingProfileApplyId: ""
   property bool stateRefreshQueued: false
@@ -86,9 +92,6 @@ Scope {
   readonly property string browserTabsPath: browserTabsEnabled
     ? Quickshell.env("XDG_RUNTIME_DIR") + "/desktop-shell/browser-tabs.json"
     : ""
-  readonly property string stateHome: Quickshell.env("XDG_STATE_HOME")
-    || Quickshell.env("HOME") + "/.local/state"
-  readonly property string launcherHistoryPath: stateHome + "/desktop-shell/launcher-usage.json"
   readonly property color bg: Theme.surfaceToast
   readonly property color bgRaised: Theme.surfaceRaised
   readonly property color bgHover: Theme.surfaceHover
@@ -125,7 +128,6 @@ Scope {
     open = true;
     applyFilter();
     refreshState();
-    refreshHistory();
     Qt.callLater(function() { search.forceActiveFocus(); });
   }
 
@@ -145,17 +147,13 @@ Scope {
   }
 
   function desktopId(app) {
-    return normalize(String(app?.id || "").split("/").pop());
+    return LauncherSearch.normalize(String(app?.id || "").split("/").pop());
   }
 
   function refreshState() {
     snapshotActiveWindow();
     if (!clientSnapshot.request())
       stateRefreshQueued = true;
-  }
-
-  function refreshHistory() {
-    launcherHistoryFile.reload();
   }
 
   function scheduleStateSnapshot() {
@@ -191,62 +189,11 @@ Scope {
     finishClientSnapshot();
   }
 
-  function loadHistory(raw) {
-    const preferredId = historyLoaded ? selectedEntryId() : "";
-    const preferredWindowAddress = historyLoaded ? selectedWindowAddress() : "";
-    const preferredTabKey = historyLoaded ? selectedTabKey() : "";
-    let history = ({});
-    try {
-      const parsed = JSON.parse(raw);
-      history = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : ({});
-    } catch (error) {
-      console.error("launcher: failed to parse usage history: " + error);
-    }
-    const pending = pendingHistoryRecords;
-    pendingHistoryRecords = ({});
-    usageHistory = LauncherSearch.mergeUsageHistory(history, pending);
-    historyLoaded = true;
-    if (Object.keys(pending).length > 0) {
-      const serialized = JSON.stringify(usageHistory);
-      // FileView emits load signals before retiring its reader operation.
-      // Queueing the write keeps the atomic writer out of that signal stack.
-      Qt.callLater(function() { launcherHistoryFile.setText(serialized); });
-    }
-    applyFilter(preferredId, preferredWindowAddress, preferredTabKey);
-  }
-
-  function clearHistory() {
-    loadHistory("{}");
-  }
-
-  function recordLaunch(entryId) {
-    const now = Math.floor(Date.now() / 1000);
-    if (!historyLoaded) {
-      pendingHistoryRecords = LauncherSearch.recordUsage(pendingHistoryRecords, entryId, now);
-      return;
-    }
-
-    usageHistory = LauncherSearch.recordUsage(usageHistory, entryId, now);
-    launcherHistoryFile.setText(JSON.stringify(usageHistory));
-  }
-
-  function normalize(value) {
-    return LauncherSearch.normalize(value);
-  }
-
-  function windowMatchScore(query, win) {
-    return LauncherSearch.windowMatchScore(query, win);
-  }
-
-  function tabMatchScore(query, tab) {
-    return LauncherSearch.tabMatchScore(query, tab);
-  }
-
   function focusSearchSpec() {
-    const raw = normalize(search.text.trim());
+    const raw = LauncherSearch.normalize(search.text.trim());
     const tabsOnly = raw.startsWith("!");
     return {
-      query: tabsOnly ? normalize(raw.slice(1).trim()) : raw,
+      query: tabsOnly ? LauncherSearch.normalize(raw.slice(1).trim()) : raw,
       tabsOnly: tabsOnly
     };
   }
@@ -258,7 +205,7 @@ Scope {
   function launchProfileQuery() {
     if (mode !== "launch")
       return null;
-    const query = normalize(search.text.trim());
+    const query = LauncherSearch.normalize(search.text.trim());
     return query.startsWith("@") ? query.slice(1) : null;
   }
 
@@ -291,24 +238,9 @@ Scope {
       : "No visible desktop entries are available";
   }
 
-  function windowHistoryId(win) {
-    const value = Number(win?.focusHistoryID);
-    return Number.isFinite(value) ? value : 999999;
-  }
-
-  function isActiveWindow(win) {
-    const address = String(win?.address || "");
-    return address.length > 0 && address === String(activeWindow?.address || "");
-  }
-
   function workspaceLabel(win) {
     const id = Number(win?.workspace?.id);
     return Number.isFinite(id) ? ShellConfig.workspaceLabel(id) : "?";
-  }
-
-  function windowsForApp(app) {
-    // Sorting query results must not mutate the shared identity index.
-    return (windowIndex.byApp[LauncherSearch.desktopEntryFileId(app)] || []).slice();
   }
 
   function profileStatus(profileId, refresh) {
@@ -323,78 +255,9 @@ Scope {
     return profileController.applyProfile(profileId);
   }
 
-  function orderedWindows(app, query) {
-    return windowsForApp(app).sort(function(a, b) {
-      if (query.length > 0) {
-        const scoreDelta = windowMatchScore(query, b) - windowMatchScore(query, a);
-        if (scoreDelta !== 0)
-          return scoreDelta;
-      }
-
-      if (isActiveWindow(a) !== isActiveWindow(b))
-        return isActiveWindow(a) ? 1 : -1;
-      return windowHistoryId(a) - windowHistoryId(b);
-    });
-  }
-
-  function historyRecord(app) {
-    return usageHistory?.[LauncherSearch.desktopEntryFileId(app)] || ({});
-  }
-
-  function usageScore(app) {
-    const record = historyRecord(app);
-    const count = Number(record?.launchCount || 0);
-    const lastLaunch = Number(record?.lastLaunch || 0);
-    if (!Number.isFinite(count) || count <= 0 || !Number.isFinite(lastLaunch) || lastLaunch <= 0)
-      return 0;
-
-    const ageSeconds = Math.max(0, Date.now() / 1000 - lastLaunch);
-    const recency = 1200 * Math.exp(-ageSeconds / (14 * 86400));
-    const frequency = Math.min(800, Math.log(count + 1) / Math.LN2 * 150);
-    return recency + frequency;
-  }
-
-  function decoratedEntry(app, query, appScore) {
-    const wins = orderedWindows(app, query);
-
-    return {
-      kind: "app",
-      entry: app,
-      score: appScore,
-      appScore: appScore,
-      usageScore: usageScore(app),
-      windows: wins,
-      windowCount: wins.length
-    };
-  }
-
-  function focusWindowEntries(query) {
-    const result = [];
-    for (const candidate of windowIndex.focusCandidates) {
-      const appScore = LauncherSearch.appMatchScore(query, candidate.application);
-      const titleScore = windowMatchScore(query, candidate.window);
-      const score = Math.max(appScore, titleScore);
-      if (query.length > 0 && score < 0)
-        continue;
-
-      result.push({
-        kind: "window",
-        entry: candidate.entry,
-        window: candidate.window,
-        score: score,
-        appScore: appScore,
-        titleScore: titleScore,
-        current: isActiveWindow(candidate.window),
-        focusRecency: windowHistoryId(candidate.window)
-      });
-    }
-
-    return result;
-  }
-
-  function browserEntry() {
+  readonly property var browserEntry: {
     for (const app of apps) {
-      if (desktopId(app) === normalize(browserEntryId))
+      if (desktopId(app) === LauncherSearch.normalize(browserEntryId))
         return app;
     }
 
@@ -403,39 +266,6 @@ Scope {
       name: browserName,
       icon: browserIcon
     };
-  }
-
-  function tabRecency(tab) {
-    const value = Number(tab?.lastAccessed);
-    return Number.isFinite(value) ? value : 0;
-  }
-
-  function focusTabEntries(query, tabsOnly) {
-    if (!browserTabsEnabled || !browserTabState?.connected || !browserTabState?.session)
-      return [];
-
-    const result = [];
-    const entry = browserEntry();
-    for (const tab of browserTabState.tabs || []) {
-      if (!tabsOnly && (query.length === 0 || tab?.active))
-        continue;
-
-      const score = tabMatchScore(query, tab);
-      if (query.length > 0 && score < 0)
-        continue;
-
-      result.push({
-        kind: "tab",
-        entry: entry,
-        tab: tab,
-        browserSession: String(browserTabState.session),
-        score: score,
-        current: Boolean(tab?.current),
-        tabRecency: tabRecency(tab)
-      });
-    }
-
-    return result;
   }
 
   function iconSource(icon) {
@@ -503,48 +333,20 @@ Scope {
   function applyFilter(preferredId, preferredWindowAddress, preferredTabKey) {
     if (!open)
       return;
-    const focusSpec = focusSearchSpec();
-    const query = mode === "focus" ? focusSpec.query : normalize(search.text.trim());
     const profileQuery = launchProfileQuery();
-    let result = [];
-
+    let entries;
     if (mode === "focus") {
-      if (!focusSpec.tabsOnly)
-        result = focusWindowEntries(query);
-      if (focusSpec.tabsOnly || query.length > 0)
-        result = result.concat(focusTabEntries(query, focusSpec.tabsOnly));
+      const spec = focusSearchSpec();
+      entries = LauncherSearch.focusEntries(windowIndex, spec.query, spec.tabsOnly, activeWindow,
+        browserTabsEnabled ? browserTabState : null, browserEntry);
+    } else if (profileQuery !== null) {
+      entries = profileController.resultEntries(profileQuery);
+    } else {
+      const query = LauncherSearch.normalize(search.text.trim());
+      entries = LauncherSearch.launchEntries(preparedApps, windowIndex, query, activeWindow,
+        usage.entries, Date.now() / 1000);
     }
-
-    if (mode === "launch" && profileQuery !== null) {
-      result = profileController.resultEntries(profileQuery);
-    } else if (mode === "launch") {
-      for (const app of preparedApps) {
-        const score = LauncherSearch.appMatchScore(query, app);
-        if (query.length > 0 && score < 0)
-          continue;
-        result.push(decoratedEntry(app.entry, query, score));
-      }
-    }
-
-    filtered = result.sort(function(a, b) {
-      if (query.length > 0 && a.score !== b.score)
-        return b.score - a.score;
-
-      if (root.mode === "focus") {
-        if (a.current !== b.current)
-          return a.current ? 1 : -1;
-        if (a.kind === "tab" && b.kind === "tab" && a.tabRecency !== b.tabRecency)
-          return b.tabRecency - a.tabRecency;
-        if (a.kind === "window" && b.kind === "window" && a.focusRecency !== b.focusRecency)
-          return a.focusRecency - b.focusRecency;
-        if (a.kind !== b.kind)
-          return a.kind === "window" ? -1 : 1;
-      } else if (a.usageScore !== b.usageScore) {
-        return b.usageScore - a.usageScore;
-      }
-
-      return String(a.entry.name || "").localeCompare(String(b.entry.name || ""));
-    });
+    filtered = LauncherSearch.rank(entries, mode);
     if (selectPreferredResult(preferredId || "", preferredWindowAddress || "", preferredTabKey || ""))
       return;
 
@@ -623,7 +425,7 @@ Scope {
       return;
     if (!hyprland.launchDesktopEntry(entryId))
       return;
-    recordLaunch(entryId);
+    usage.recordLaunch(entryId);
     closeLauncher();
   }
 
@@ -724,16 +526,6 @@ Scope {
     onLoadFailed: root.clearBrowserTabs()
   }
 
-  FileView {
-    id: launcherHistoryFile
-    path: root.launcherHistoryPath
-    preload: true
-    watchChanges: true
-    onFileChanged: reload()
-    onLoaded: root.loadHistory(text())
-    onLoadFailed: root.clearHistory()
-  }
-
   Timer {
     id: clientStateTimer
     interval: 0
@@ -766,8 +558,6 @@ Scope {
   onPreparedAppsChanged: Qt.callLater(function() {
     root.applyFilter(root.selectedEntryId(), root.selectedWindowAddress(), root.selectedTabKey());
   })
-
-  Component.onCompleted: refreshHistory()
 
   PanelWindow {
     id: window
@@ -1178,7 +968,7 @@ Scope {
     readonly property string entryIconSource: root.iconSource(entry?.icon)
     readonly property bool targetActive: tabMode
       ? Boolean(targetTab?.current)
-      : focusMode && root.isActiveWindow(targetWindow)
+      : focusMode && LauncherSearch.isActiveWindow(targetWindow, root.activeWindow)
     readonly property color accent: root.modeAccent
     readonly property string primaryText: focusMode
       ? (tabMode
@@ -1201,7 +991,7 @@ Scope {
         return group || host || root.browserName;
       }
       const appName = String(entry?.name || entry?.id || "Unknown application");
-      return root.normalize(primaryText) === root.normalize(appName) ? "" : appName;
+      return LauncherSearch.normalize(primaryText) === LauncherSearch.normalize(appName) ? "" : appName;
     }
 
     height: focusMode ? 64 : 70
