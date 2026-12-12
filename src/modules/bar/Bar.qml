@@ -79,7 +79,7 @@ Scope {
   readonly property var metrics: sharedState.metrics
   readonly property var battery: batteryState.data
 
-  readonly property var notificationStatus: sharedState.notificationStatus
+  readonly property bool hovered: barHover.hovered
   readonly property bool notificationUnread: sharedState.notificationUnread
   readonly property bool dnd: sharedState.dnd
   property bool powerMenuOpen: false
@@ -555,6 +555,7 @@ Scope {
 
     Rectangle {
       id: barSurface
+      HoverHandler { id: barHover; blocking: false }
       anchors.left: parent.left
       anchors.right: parent.right
       height: root.barHeight
@@ -837,7 +838,6 @@ Scope {
                   ConnectionSegment { id: desktopConnection }
 
                   NotificationSegment {
-                    icon: root.notificationStatus.text || ""
                     unread: root.notificationUnread
                     dnd: root.dnd
                     onClicked: root.controlCenterToggleRequested()
@@ -1001,7 +1001,6 @@ Scope {
               ConnectionSegment { id: portraitConnection; targetHeight: root.portraitPrimaryHeight }
 
               NotificationSegment {
-                icon: root.notificationStatus.text || ""
                 unread: root.notificationUnread
                 dnd: root.dnd
                 targetHeight: root.portraitPrimaryHeight
@@ -1862,7 +1861,7 @@ Scope {
 
   component NotificationSegment: Item {
     id: notif
-    property string icon
+    readonly property string icon: dnd ? (unread ? "" : "") : (unread ? "" : "")
     property bool unread
     property bool dnd
     property int targetHeight: root.barHeight

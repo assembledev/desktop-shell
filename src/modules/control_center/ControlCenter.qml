@@ -55,7 +55,6 @@ Scope {
   }
 
   property string backend: Quickshell.env("CONTROL_CENTER_BACKEND")
-  property string stateDir: Quickshell.env("CONTROL_CENTER_STATE_DIR")
   property string preferencesDir: Quickshell.env("DESKTOP_SHELL_PREFERENCES_DIR")
   property var systemInfo: null
   property bool open: false
@@ -148,7 +147,8 @@ Scope {
   property var notificationPopupById: ({})
   property bool focusMode: false
   property bool focusBarOpen: false
-  readonly property bool canHideFocusBar: focusMode && focusBarOpen && !open
+  property bool barHovered: false
+  readonly property bool canHideFocusBar: focusMode && focusBarOpen && !open && !barHovered
     && !focusEdges.instances.some(edge => edge.hovered)
   property bool outputExpanded: false
   property bool inputExpanded: false
@@ -288,10 +288,6 @@ Scope {
       entries.push(entry);
     osdEntries = entries;
     armOsdSweep();
-  }
-
-  function updateNotificationCount() {
-    countFile.setText(String(notifications.length));
   }
 
   function itemNotification(item) {
@@ -927,7 +923,6 @@ Scope {
     next.splice(index, 1);
     notifications = next;
     hidePopup(id, false);
-    updateNotificationCount();
 
     if (dismissOriginal && item?.notification)
       item.notification.dismiss();
@@ -950,7 +945,6 @@ Scope {
     expandedNotificationGroups = ({});
     while (notificationPopupModel.count > 0)
       hidePopup(notificationPopupModel.get(0).popupId);
-    updateNotificationCount();
     clearUndoTimer.restart();
   }
 
@@ -964,7 +958,6 @@ Scope {
     notifications = restored.concat(notifications).sort(function (a, b) {
       return Number(b?.time || 0) - Number(a?.time || 0);
     });
-    updateNotificationCount();
   }
 
   function finalizeClearNotifications() {
@@ -1062,13 +1055,6 @@ Scope {
   onFocusModeChanged: {
     focusBarOpen = false;
     focusBarVisibilityRequested(!focusMode);
-  }
-
-  onCanHideFocusBarChanged: {
-    if (canHideFocusBar)
-      focusHideTimer.restart();
-    else
-      focusHideTimer.stop();
   }
 
   function revealFocusBar() {
@@ -1642,9 +1628,6 @@ Scope {
   }
 
   Component.onCompleted: {
-    dnd = dndFile.text().trim() === "1";
-    focusMode = focusFile.text().trim() === "1";
-    updateNotificationCount();
     refreshBrightnessCapabilities();
     displayRestoreProc.running = true;
   }
@@ -1912,22 +1895,9 @@ Scope {
     preload: true
     watchChanges: true
     onFileChanged: reload()
+    printErrors: false
     onLoaded: root.dnd = text().trim() === "1"
-    onLoadFailed: function () {
-      setText("0");
-    }
-  }
-
-  FileView {
-    id: countFile
-    path: stateDir + "/count"
-    preload: true
-    watchChanges: true
-    onFileChanged: reload()
-    onLoaded: root.updateNotificationCount()
-    onLoadFailed: function () {
-      setText("0");
-    }
+    onLoadFailed: root.dnd = false
   }
 
   FileView {
@@ -1936,10 +1906,9 @@ Scope {
     preload: true
     watchChanges: true
     onFileChanged: reload()
+    printErrors: false
     onLoaded: root.focusMode = text().trim() === "1"
-    onLoadFailed: function () {
-      setText("0");
-    }
+    onLoadFailed: root.focusMode = false
   }
 
   NotificationServer {
@@ -1998,7 +1967,6 @@ Scope {
       // persistent notification-center history.
       if (!notification.transient) {
         notifications = [item].concat(notifications);
-        updateNotificationCount();
       }
 
       if (policy.sound)
@@ -2390,30 +2358,10 @@ Scope {
   Timer {
     id: focusHideTimer
     interval: 1800
+    running: root.canHideFocusBar
     onTriggered: {
-      if (!root.canHideFocusBar)
-        return;
-      if (cursorProc.running)
-        restart();
-      else
-        cursorProc.exec([backend, "cursor", "near-top"]);
-    }
-  }
-
-  Process {
-    id: cursorProc
-    stdout: StdioCollector {
-      onStreamFinished: {
-        // A focus change or a new hide delay can supersede this cursor check.
-        if (!root.canHideFocusBar || focusHideTimer.running)
-          return;
-        if (text.trim() === "yes")
-          focusHideTimer.restart();
-        else {
-          root.focusBarOpen = false;
-          root.focusBarVisibilityRequested(false);
-        }
-      }
+      root.focusBarOpen = false;
+      root.focusBarVisibilityRequested(false);
     }
   }
 

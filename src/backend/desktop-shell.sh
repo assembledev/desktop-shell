@@ -170,7 +170,6 @@ case "${1:-help}" in
     export DESKTOP_SHELL_BACKEND="$desktop_shell_executable"
     export DESKTOP_SHELL_DEFAULT_WALLPAPER="$default_wallpaper"
     export DESKTOP_SHELL_WALLPAPER_FILE="$current_wallpaper_file"
-    export CONTROL_CENTER_STATE_DIR="$state_dir"
     export DESKTOP_SHELL_PREFERENCES_DIR="$preferences_state_dir"
     exec quickshell \
       --log-rules 'quickshell.hyprland.ipc.events=false;quickshell.wayland.toplevelManagement=false' \
@@ -505,29 +504,6 @@ case "${1:-help}" in
       *) usage focus ;;
     esac
     ;;
-  notification-status)
-    [ "$#" -eq 1 ] || exit 2
-    load_config
-    dnd=0
-    [ -f "$preferences_state_dir/dnd" ] && dnd="$(cat "$preferences_state_dir/dnd")"
-    count=0
-    [ -f "$state_dir/count" ] && count="$(cat "$state_dir/count")"
-    if [ "$dnd" = 1 ] && [ "$count" -gt 0 ] 2>/dev/null; then
-      icon=""
-      class="dnd-unread"
-    elif [ "$dnd" = 1 ]; then
-      icon=""
-      class="dnd"
-    elif [ "$count" -gt 0 ] 2>/dev/null; then
-      icon=""
-      class="unread"
-    else
-      icon=""
-      class="normal"
-    fi
-    jq -nc --arg text "$icon" --arg class "$class" --arg tooltip "Control center" \
-      '{text: $text, class: $class, tooltip: $tooltip}'
-    ;;
   bluetooth)
     action="${2:-status-json}"
     case "$action:$#" in
@@ -634,21 +610,6 @@ case "${1:-help}" in
     # shellcheck source=lib/network.sh
     source "$backend_dir/lib/network.sh"
     network_control_command "$3" "$2" "${@:4}"
-    ;;
-  cursor)
-    case "${2:-near-top}:$#" in
-      near-top:1 | near-top:2) ;;
-      *) exit 2 ;;
-    esac
-    # shellcheck source=lib/hypr-environment.sh
-    source "$backend_dir/lib/hypr-environment.sh"
-    ensure_hypr_env
-    y="$(hyprctl cursorpos -j 2>/dev/null | jq -r '.y // 9999' || printf 9999)"
-    if [ "$y" -le 45 ] 2>/dev/null; then
-      printf 'yes\n'
-    else
-      printf 'no\n'
-    fi
     ;;
   sound)
     [ "$#" -eq 2 ] && [ "$2" = notification ] || exit 2

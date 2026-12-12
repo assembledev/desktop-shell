@@ -35,7 +35,6 @@ fi
 export DESKTOP_SHELL_RECORDING_STATE="$recording_state_file"
 
 desktop_shell_state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/desktop-shell"
-state_dir="$desktop_shell_state_dir"
 preferences_state_dir="$desktop_shell_state_dir/preferences"
 wallpaper_state_dir="$desktop_shell_state_dir/wallpaper"
 display_state_dir="$desktop_shell_state_dir/displays"
@@ -66,10 +65,6 @@ write_preference() {
     rm -f "$preference_tmp"
     return 1
   fi
-}
-
-json_escape() {
-  jq -Rs .
 }
 
 run_privileged() {

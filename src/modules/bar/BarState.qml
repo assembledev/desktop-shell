@@ -12,8 +12,6 @@ Scope {
   id: root
 
   property string backend: Quickshell.env("DESKTOP_SHELL_BACKEND")
-  property string stateDir: Quickshell.env("CONTROL_CENTER_STATE_DIR")
-  property string preferencesDir: Quickshell.env("DESKTOP_SHELL_PREFERENCES_DIR")
   property bool metricsVisible: false
   property bool ramDetailsVisible: false
   property bool vramVisible: false
@@ -21,7 +19,6 @@ Scope {
   readonly property var metrics: ({ ram: ram.data.ram, ramText: ram.data.ramText, ramDetails: ram.data.details,
     hasVram: vram.data.hasVram, vram: vram.data.vram, vramText: vram.data.vramText })
   property double previousClockTick: 0
-  property var notificationStatus: ({ text: "", class: "normal", tooltip: "Control center" })
   property bool notificationUnread: false
   property bool dnd: false
   property bool recording: false
@@ -62,43 +59,6 @@ Scope {
     function powerOpen(): void { root.powerRequested("open"); }
     function powerClose(): void { root.powerRequested("close"); }
     function powerToggle(): void { root.powerRequested("toggle"); }
-  }
-
-  Component.onCompleted: {
-    updateNotificationStatus();
-  }
-
-  function updateNotificationStatus() {
-    const nextDnd = dndFile.text().trim() === "1";
-    const count = Number(countFile.text().trim() || "0");
-    dnd = nextDnd;
-    notificationUnread = count > 0;
-
-    if (dnd && notificationUnread) {
-      notificationStatus = {
-        text: "",
-        class: "dnd-unread",
-        tooltip: "Control center"
-      };
-    } else if (dnd) {
-      notificationStatus = {
-        text: "",
-        class: "dnd",
-        tooltip: "Control center"
-      };
-    } else if (notificationUnread) {
-      notificationStatus = {
-        text: "",
-        class: "unread",
-        tooltip: "Control center"
-      };
-    } else {
-      notificationStatus = {
-        text: "",
-        class: "normal",
-        tooltip: "Control center"
-      };
-    }
   }
 
   function updateRecordingState() {
@@ -166,18 +126,6 @@ Scope {
   }
 
   FileView {
-    id: dndFile
-    path: preferencesDir + "/dnd"
-    preload: true
-    watchChanges: true
-    onFileChanged: reload()
-    onLoaded: root.updateNotificationStatus()
-    onLoadFailed: function () {
-      setText("0");
-    }
-  }
-
-  FileView {
     id: recordingStateFile
     path: Quickshell.env("DESKTOP_SHELL_RECORDING_STATE")
     preload: true
@@ -186,18 +134,6 @@ Scope {
     onLoaded: root.updateRecordingState()
     onLoadFailed: function () {
       root.recording = false;
-    }
-  }
-
-  FileView {
-    id: countFile
-    path: stateDir + "/count"
-    preload: true
-    watchChanges: true
-    onFileChanged: reload()
-    onLoaded: root.updateNotificationStatus()
-    onLoadFailed: function () {
-      setText("0");
     }
   }
 

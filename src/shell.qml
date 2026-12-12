@@ -80,6 +80,8 @@ ShellRoot {
 
   BarState {
     id: barState
+    dnd: controlCenter.dnd
+    notificationUnread: controlCenter.notifications.length > 0
     metricsVisible: bars.instances.some(bar => bar.metricsVisible)
     ramDetailsVisible: bars.instances.some(bar => bar.ramDetailsVisible)
     vramVisible: bars.instances.some(bar => bar.vramVisible)
@@ -117,6 +119,7 @@ ShellRoot {
   ControlCenter {
     taskHost: root
     id: controlCenter
+    barHovered: bars.instances.some(bar => bar.hovered)
     barSurface: root.barFor(screen)?.surface || null
     onFocusBarVisibilityRequested: visible => barState.barOpen = visible
   }
