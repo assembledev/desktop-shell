@@ -9,6 +9,7 @@ import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Widgets
 import "../common"
+import "../config"
 
 Scope {
   id: shell
@@ -22,14 +23,9 @@ Scope {
   }
   onOpenChanged: { if (!open && taskHost) taskHost.releaseTask(shell); }
 
-  Theme {
-    id: theme
-  }
-
-  ShellConfig { id: shellConfig }
   ScreenPlacement {
     id: placement
-    configuration: shellConfig
+    configuration: ShellConfig
     onRemoved: {
       if (shell.applyPath.length > 0)
         shell.close();
@@ -42,7 +38,7 @@ Scope {
     requested: shell.open
   }
 
-  property string backend: Quickshell.env("WALLPAPER_PICKER_BACKEND")
+  property string backend: Quickshell.env("DESKTOP_SHELL_BACKEND")
   readonly property string currentPath: wallpaper.savedPath
   property var allWallpapers: []
   property bool open: false
@@ -433,9 +429,9 @@ Scope {
             width: launcher.wallpaperWidth
             height: Math.round(width / 16 * 9)
             radius: 10
-            color: theme.surfaceMuted
+            color: Theme.surfaceMuted
             border.width: tile.PathView.isCurrentItem ? 1 : 0
-            border.color: theme.borderSubtle
+            border.color: Theme.borderSubtle
             contentUnderBorder: true
 
             Image {
@@ -452,14 +448,14 @@ Scope {
 
             Rectangle {
               anchors.fill: parent
-              color: image.status === Image.Ready ? "transparent" : theme.surfaceMuted
+              color: image.status === Image.Ready ? "transparent" : Theme.surfaceMuted
               radius: imageFrame.radius
             }
 
             Rectangle {
               anchors.fill: parent
               radius: imageFrame.radius
-              color: theme.bgSolid
+              color: Theme.bgSolid
               opacity: image.status === Image.Ready ? (tile.PathView.shadeOpacity ?? 0) : 0
 
               Behavior on opacity {
@@ -471,8 +467,8 @@ Scope {
               anchors.centerIn: parent
               visible: image.status !== Image.Ready
               text: "󰋩"
-              color: theme.textMuted
-              font.family: theme.fontFamily
+              color: Theme.textMuted
+              font.family: Theme.fontFamily
               font.pixelSize: 34
               font.bold: true
             }
@@ -490,7 +486,7 @@ Scope {
                 }
                 GradientStop {
                   position: 1
-                  color: theme.surface
+                  color: Theme.surface
                 }
               }
             }
@@ -503,7 +499,7 @@ Scope {
             width: tile.PathView.isCurrentItem ? Math.min(imageFrame.width - 24, 118) : 0
             height: 2
             radius: 1
-            color: theme.info
+            color: Theme.info
             opacity: tile.PathView.isCurrentItem ? 1 : 0
 
             Behavior on width {
@@ -517,7 +513,7 @@ Scope {
             anchors.horizontalCenter: parent.horizontalCenter
             width: Math.min(implicitWidth, tile.PathView.isCurrentItem ? parent.width - 16 : imageFrame.width - 18)
             text: tile.relativePath
-            color: tile.PathView.isCurrentItem ? theme.textPrimary : theme.textSecondary
+            color: tile.PathView.isCurrentItem ? Theme.textPrimary : Theme.textSecondary
             font.weight: tile.PathView.isCurrentItem ? Font.Medium : Font.Normal
             elide: Text.ElideMiddle
           }
@@ -542,7 +538,7 @@ Scope {
         anchors.bottomMargin: 8
         visible: shell.applyPath.length > 0 || shell.applyError.length > 0
         text: shell.applyError.length > 0 ? shell.applyError : "Applying wallpaper…"
-        color: shell.applyError.length > 0 ? theme.danger : theme.textSecondary
+        color: shell.applyError.length > 0 ? Theme.danger : Theme.textSecondary
         elide: Text.ElideRight
       }
 
@@ -554,25 +550,25 @@ Scope {
         anchors.bottom: parent.bottom
         height: launcher.searchHeight
         radius: 10
-        color: theme.surfaceToast
+        color: Theme.surfaceToast
         border.width: 1
-        border.color: theme.borderSubtle
+        border.color: Theme.borderSubtle
 
         Text {
-          font.family: theme.uiFontFamily
+          font.family: Theme.uiFontFamily
           id: prefix
 
           anchors.left: parent.left
           anchors.leftMargin: launcher.padding
           anchors.verticalCenter: parent.verticalCenter
           text: "wallpaper"
-          color: theme.info
+          color: Theme.info
           font.pointSize: 11
           font.weight: Font.Medium
         }
 
         TextInput {
-          font.family: theme.uiFontFamily
+          font.family: Theme.uiFontFamily
           id: search
 
           anchors.left: prefix.right
@@ -580,9 +576,9 @@ Scope {
           anchors.right: parent.right
           anchors.rightMargin: launcher.padding
           anchors.verticalCenter: parent.verticalCenter
-          color: theme.textPrimary
-          selectionColor: theme.selectedBg
-          selectedTextColor: theme.textPrimary
+          color: Theme.textPrimary
+          selectionColor: Theme.selectedBg
+          selectedTextColor: Theme.textPrimary
           font.pointSize: 11
           clip: true
           focus: false
@@ -627,8 +623,8 @@ Scope {
   }
 
   component Caption: Label {
-    color: theme.textPrimary
-    font.family: theme.uiFontFamily
+    color: Theme.textPrimary
+    font.family: Theme.uiFontFamily
     font.pixelSize: 13
     textFormat: Text.PlainText
     horizontalAlignment: Text.AlignHCenter
@@ -638,9 +634,9 @@ Scope {
     bottomPadding: 4
     elide: Text.ElideRight
     background: Rectangle {
-      radius: theme.controlRadius
-      color: theme.surfaceToast
-      border.color: theme.borderSubtle
+      radius: Theme.controlRadius
+      color: Theme.surfaceToast
+      border.color: Theme.borderSubtle
       border.width: 1
     }
   }

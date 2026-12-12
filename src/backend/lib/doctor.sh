@@ -65,7 +65,7 @@ doctor() {
   if [ ! -r "$desktop_shell_config" ]; then
     desktop_shell_config="${DESKTOP_SHELL_DEFAULT_CONFIG:-}"
   fi
-  if jq -je -f "${BASH_SOURCE[0]%/*}/config-environment.jq" "$desktop_shell_config" >/dev/null 2>&1; then
+  if jq -je --slurpfile defaults "${DESKTOP_SHELL_DEFAULT_CONFIG:-/dev/null}" -f "${BASH_SOURCE[0]%/*}/config-environment.jq" "$desktop_shell_config" >/dev/null 2>&1; then
     printf 'config: ok (%s)\n' "$desktop_shell_config"
     config_valid=true
   else

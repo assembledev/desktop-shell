@@ -266,9 +266,9 @@ EOF
 printf '{}\n' >"$config_fixture"
 DESKTOP_SHELL_CONFIG="$config_fixture" bash -eu -s -- "$source_root" <<'EOF'
 source "$1/src/backend/lib/common.sh"
-test "$DESKTOP_SHELL_WORKSPACES_JSON" = "[]"
+jq -e --argjson items "$DESKTOP_SHELL_WORKSPACES_JSON" '.workspaces.items == $items' "$DESKTOP_SHELL_DEFAULT_CONFIG" >/dev/null
 test "$DESKTOP_SHELL_KEYBOARD_LABELS_JSON" = '["EN"]'
-test "$DESKTOP_SHELL_THEME_JSON" = "{}"
+jq -e --argjson theme "$DESKTOP_SHELL_THEME_JSON" '.theme == $theme' "$DESKTOP_SHELL_DEFAULT_CONFIG" >/dev/null
 test "$DESKTOP_SHELL_BAR_COMPACT" = 0
 test "$DESKTOP_SHELL_BAR_SHOW_VRAM" = 1
 test "$DESKTOP_SHELL_OUTPUT" = ""

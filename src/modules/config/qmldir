@@ -1,1 +1,4 @@
+singleton ApplicationIndex 1.0 ApplicationIndex.qml
+singleton ShellConfig 1.0 ShellConfig.qml
+singleton Theme 1.0 Theme.qml
 singleton WallpaperSelection 1.0 WallpaperSelection.qml

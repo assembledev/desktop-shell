@@ -5,6 +5,7 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell
 import "../common"
+import "../config"
 
 Scope {
   id: root
@@ -23,9 +24,7 @@ Scope {
   readonly property var screen: placement.screen
   readonly property alias surface: window
 
-  Theme { id: theme }
-  ShellConfig { id: configuration }
-  ScreenPlacement { id: placement; configuration: configuration; onRemoved: root.closeDetails() }
+  ScreenPlacement { id: placement; configuration: ShellConfig; onRemoved: root.closeDetails() }
   MotionTransition { id: transition; requested: root.open }
 
   function openDetails(controlId, screen, trigger) {
@@ -53,7 +52,7 @@ Scope {
     screenHeight: root.screen?.height || 0
     barHeight: root.barSurface?.height || 0
     preferredWidth: 320
-    gap: theme.barPopoverGap
+    gap: Theme.barPopoverGap
     active: root.open
     onAnchorLost: root.closeDetails()
   }
@@ -79,9 +78,9 @@ Scope {
         y: popupPlacement.y
         width: popupPlacement.width
         height: Math.min(content.implicitHeight + 32, popupPlacement.maximumHeight)
-        radius: theme.groupRadius
-        color: theme.surface
-        border.color: theme.borderMuted
+        radius: Theme.groupRadius
+        color: Theme.surface
+        border.color: Theme.borderMuted
         border.width: 1
         clip: true
         opacity: transition.progress
@@ -106,13 +105,13 @@ Scope {
               Text {
                 Layout.fillWidth: true
                 text: (root.control?.label || root.controlId) + " profiles"
-                color: theme.textPrimary
-                font.family: theme.uiFontFamily
+                color: Theme.textPrimary
+                font.family: Theme.uiFontFamily
                 font.pixelSize: 16
                 font.bold: true
                 elide: Text.ElideRight
               }
-              ShellButton { colors: theme; glyph: "close"; tooltip: "Close profiles"; onClicked: root.closeDetails() }
+              ShellButton { colors: Theme; glyph: "close"; tooltip: "Close profiles"; onClicked: root.closeDetails() }
             }
             Repeater {
               id: choices
@@ -135,16 +134,16 @@ Scope {
                   Text {
                     Layout.fillWidth: true
                     text: choice.modelData.label
-                    color: theme.textPrimary
-                    font.family: theme.uiFontFamily
+                    color: Theme.textPrimary
+                    font.family: Theme.uiFontFamily
                     font.pixelSize: 14
                     elide: Text.ElideRight
                   }
-                  ShellSymbol { symbol: "check"; size: 18; tint: theme.accent; visible: choice.selected }
+                  ShellSymbol { symbol: "check"; size: 18; tint: Theme.accent; visible: choice.selected }
                 }
                 background: Rectangle {
-                  radius: theme.controlRadius
-                  color: choice.hovered || choice.visualFocus ? theme.surfaceHover : "transparent"
+                  radius: Theme.controlRadius
+                  color: choice.hovered || choice.visualFocus ? Theme.surfaceHover : "transparent"
                 }
                 HoverHandler { cursorShape: choice.enabled ? Qt.PointingHandCursor : Qt.BusyCursor }
               }
@@ -153,8 +152,8 @@ Scope {
               Layout.fillWidth: true
               visible: Boolean(root.current.error)
               text: String(root.current.error || "")
-              color: theme.danger
-              font.family: theme.uiFontFamily
+              color: Theme.danger
+              font.family: Theme.uiFontFamily
               font.pixelSize: 13
               wrapMode: Text.Wrap
             }

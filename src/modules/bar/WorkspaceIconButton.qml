@@ -3,11 +3,10 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Widgets
 import "../common"
+import "../config"
 
 Item {
   id: root
-
-  Theme { id: theme }
 
   required property int workspaceId
   required property string label
@@ -188,7 +187,7 @@ Item {
       anchors.verticalCenter: parent.verticalCenter
       text: ""
       color: root.mutedColor
-      font.family: theme.fontFamily
+      font.family: Theme.fontFamily
       font.pixelSize: 18
     }
 
@@ -227,7 +226,7 @@ Item {
         text: root.label
         color: root.active ? root.activeColor : root.textColor
         opacity: root.active ? 1 : root.inactiveOpacity
-        font.family: theme.uiFontFamily
+        font.family: Theme.uiFontFamily
         font.pixelSize: 17
         font.bold: true
         horizontalAlignment: Text.AlignHCenter
@@ -246,7 +245,7 @@ Item {
     text: root.displayTitle
     color: root.occupied ? root.textColor : root.mutedColor
     opacity: root.expanded ? (root.occupied ? 1 : 0.74) : 0
-    font.family: theme.uiFontFamily
+    font.family: Theme.uiFontFamily
     font.pixelSize: root.occupied ? 16 : 14
     font.bold: true
     elide: Text.ElideRight

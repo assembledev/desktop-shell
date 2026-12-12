@@ -10,8 +10,8 @@ import Quickshell.Wayland
 import Quickshell.Widgets
 import "../common"
 import "../common/AudioStatus.js" as AudioStatus
-import "../launcher/LauncherSearch.js" as LauncherSearch
 import "BarLayout.js" as BarLayout
+import "../config"
 
 Scope {
   id: root
@@ -22,8 +22,8 @@ Scope {
   required property var screen
   required property var sharedState
   readonly property var monitor: screen ? Hyprland.monitorFor(screen) : null
-  readonly property var outputWorkspaces: screen ? shellConfig.workspaceItems(screen.name) : []
-  readonly property bool outputFocused: shellConfig.focusedOutputName === String(screen?.name || "")
+  readonly property var outputWorkspaces: screen ? ShellConfig.workspaceItems(screen.name) : []
+  readonly property bool outputFocused: ShellConfig.focusedOutputName === String(screen?.name || "")
   readonly property var clock: sharedState.clockState
   readonly property var batteryState: sharedState.batteryState
   readonly property var keyboardState: sharedState.keyboardState
@@ -35,14 +35,6 @@ Scope {
   property string profileDetailsId: ""
   signal networkToggleRequested(var trigger)
   property bool networkDetailsOpen: false
-
-  Theme {
-    id: theme
-  }
-
-  ShellConfig {
-    id: shellConfig
-  }
 
   BarSpacing {
     id: barSpacing
@@ -98,7 +90,6 @@ Scope {
   property bool trayShelfOpen: false
   property int trayOpenMenus: 0
   readonly property string activeTitle: currentWorkspaceTitle()
-  readonly property var desktopApplications: workspaceIcons ? (DesktopEntries.applications.values || []) : []
   property int workspaceIconRevision: 0
   property var sink: Pipewire.defaultAudioSink
   // Inspect every source, including non-default and virtual microphones. Sink
@@ -170,10 +161,9 @@ Scope {
     requested: root.powerMenuOpen
   }
 
-  readonly property var applicationIdentities: LauncherSearch.applicationIdentityIndex(desktopApplications)
 
   function workspaceLabel(id) {
-    return shellConfig.workspaceLabel(id);
+    return ShellConfig.workspaceLabel(id);
   }
 
   function workspaceToplevels(id) {
@@ -213,7 +203,7 @@ Scope {
 
   function applicationForToplevel(toplevel) {
     const win = toplevelWindowData(toplevel);
-    const best = LauncherSearch.applicationForWindow(applicationIdentities, win);
+    const best = ApplicationIndex.forWindow(win);
 
     if (best)
       return {
@@ -307,11 +297,11 @@ Scope {
   }
 
   function batteryColor() {
-    return batteryState.severity === "critical" ? theme.danger : batteryState.severity === "low" ? theme.warning : theme.success;
+    return batteryState.severity === "critical" ? Theme.danger : batteryState.severity === "low" ? Theme.warning : Theme.success;
   }
 
   function batteryTextColor() {
-    return batteryState.severity === "normal" ? theme.textPrimary : batteryColor();
+    return batteryState.severity === "normal" ? Theme.textPrimary : batteryColor();
   }
 
   function batteryAnalysis() {
@@ -493,12 +483,12 @@ Scope {
     readonly property bool available: root.barOpen && destinations.length > 0
     onAvailableChanged: if (!available) close()
     onClosed: workspaceId = 0
-    font.family: theme.uiFontFamily
-    palette.window: theme.bgRaised
-    palette.windowText: theme.textPrimary
-    palette.text: theme.textPrimary
-    palette.highlight: theme.bgHover
-    palette.highlightedText: theme.textPrimary
+    font.family: Theme.uiFontFamily
+    palette.window: Theme.bgRaised
+    palette.windowText: Theme.textPrimary
+    palette.text: Theme.textPrimary
+    palette.highlight: Theme.bgHover
+    palette.highlightedText: Theme.textPrimary
 
     function openFor(button) {
       workspaceId = button.workspaceId;
@@ -561,7 +551,7 @@ Scope {
       height: root.barHeight
       y: -root.barHeight * (1 - barTransition.progress)
       opacity: barTransition.progress
-      color: theme.surface
+      color: Theme.surface
       border.color: "transparent"
       border.width: 0
       clip: true
@@ -574,7 +564,7 @@ Scope {
           anchors.right: parent.right
           anchors.bottom: parent.bottom
           height: 1
-          color: theme.borderSubtle
+          color: Theme.borderSubtle
         }
 
         Loader {
@@ -637,10 +627,10 @@ Scope {
                       return root.workspaceApplications(workspaceId);
                     }
                     activeTitle: active ? root.activeTitle : ""
-                    activeColor: root.outputFocused ? theme.info : theme.textMuted
-                    textColor: theme.textPrimary
-                    mutedColor: theme.textMuted
-                    hoverColor: theme.surfaceAccent
+                    activeColor: root.outputFocused ? Theme.info : Theme.textMuted
+                    textColor: Theme.textPrimary
+                    mutedColor: Theme.textMuted
+                    hoverColor: Theme.surfaceAccent
                     compactWidth: root.desktopWorkspaceCompactWidth
                     expandedWidth: root.desktopWorkspaceExpandedWidth
                     expandActive: root.desktopExpandActiveWorkspace
@@ -667,8 +657,8 @@ Scope {
                 visible: !root.workspaceIcons
                 Layout.fillWidth: true
                 text: root.activeTitle
-                color: text.length > 0 ? theme.textPrimary : "transparent"
-                font.family: theme.uiFontFamily
+                color: text.length > 0 ? Theme.textPrimary : "transparent"
+                font.family: Theme.uiFontFamily
                 font.pixelSize: 16
                 font.bold: true
                 elide: Text.ElideRight
@@ -689,8 +679,8 @@ Scope {
                 anchors.centerIn: parent
                 anchors.verticalCenterOffset: root.textOpticalYOffset
                 text: root.desktopClockText
-                color: theme.textPrimary
-                font.family: theme.uiFontFamily
+                color: Theme.textPrimary
+                font.family: Theme.uiFontFamily
                 font.pixelSize: 16
                 font.bold: true
               }
@@ -699,7 +689,7 @@ Scope {
                 id: fullClockMeasure
                 visible: false
                 text: root.clockText
-                font.family: theme.uiFontFamily
+                font.family: Theme.uiFontFamily
                 font.pixelSize: 16
                 font.bold: true
               }
@@ -775,7 +765,7 @@ Scope {
                     visible: Boolean(root.sink?.ready && root.sink?.audio)
                     symbol: AudioStatus.icon(root.sink?.audio)
                     label: root.sink?.audio?.muted ? "OFF" : Math.round((root.sink?.audio?.volume || 0) * 100) + "%"
-                    iconColor: AudioStatus.accent(root.sink?.audio, theme)
+                    iconColor: AudioStatus.accent(root.sink?.audio, Theme)
                     clickable: true
                     onClicked: {
                       if (root.sink?.audio)
@@ -801,14 +791,14 @@ Scope {
                     id: desktopRam
                     icon: "󰟜"
                     label: String(root.metrics.ramText || "--").split("/")[0]
-                    iconColor: theme.resource
+                    iconColor: Theme.resource
                   }
 
                   BarSegment {
                     visible: root.showVram && root.metrics.hasVram
                     icon: "󰢮"
                     label: String(root.metrics.vramText || "--").split("/")[0]
-                    iconColor: theme.info
+                    iconColor: Theme.info
                   }
 
                   Loader {
@@ -849,7 +839,7 @@ Scope {
                     Layout.preferredHeight: root.barHeight
                     symbol: "power"
                     size: 20
-                    tint: powerMouse.containsMouse || root.powerMenuOpen ? theme.dangerStrong : theme.danger
+                    tint: powerMouse.containsMouse || root.powerMenuOpen ? Theme.dangerStrong : Theme.danger
                     scale: powerMouse.pressed ? 0.86 : (powerMouse.containsMouse ? 1.08 : 1)
 
                     Behavior on tint {
@@ -897,7 +887,7 @@ Scope {
               anchors.rightMargin: barSpacing.portraitEdgeInset
               y: root.portraitPrimaryHeight
               height: 1
-              color: theme.borderSubtle
+              color: Theme.borderSubtle
             }
 
             RowLayout {
@@ -921,10 +911,10 @@ Scope {
                     return root.workspaceApplications(workspaceId);
                   }
                   activeTitle: ""
-                  activeColor: root.outputFocused ? theme.info : theme.textMuted
-                  textColor: theme.textPrimary
-                  mutedColor: theme.textMuted
-                  hoverColor: theme.surfaceAccent
+                  activeColor: root.outputFocused ? Theme.info : Theme.textMuted
+                  textColor: Theme.textPrimary
+                  mutedColor: Theme.textMuted
+                  hoverColor: Theme.surfaceAccent
                   compactWidth: root.desktopWorkspaceCompactWidth
                   expandActive: false
                   targetHeight: root.portraitPrimaryHeight
@@ -961,8 +951,8 @@ Scope {
                 Text {
                   anchors.horizontalCenter: parent.horizontalCenter
                   text: root.clockTimeText
-                  color: theme.textPrimary
-                  font.family: theme.uiFontFamily
+                  color: Theme.textPrimary
+                  font.family: Theme.uiFontFamily
                   font.pixelSize: 18
                   font.bold: true
                 }
@@ -971,8 +961,8 @@ Scope {
                   anchors.horizontalCenter: parent.horizontalCenter
                   visible: !root.portraitNarrow
                   text: root.clockDateText
-                  color: theme.textMuted
-                  font.family: theme.uiFontFamily
+                  color: Theme.textMuted
+                  font.family: Theme.uiFontFamily
                   font.pixelSize: 9
                   font.bold: true
                 }
@@ -1013,7 +1003,7 @@ Scope {
                 Layout.preferredHeight: root.portraitPrimaryHeight
                 symbol: "power"
                 size: 20
-                tint: portraitPowerMouse.containsMouse || root.powerMenuOpen ? theme.dangerStrong : theme.danger
+                tint: portraitPowerMouse.containsMouse || root.powerMenuOpen ? Theme.dangerStrong : Theme.danger
                 scale: portraitPowerMouse.pressed ? 0.86 : (portraitPowerMouse.containsMouse ? 1.08 : 1)
 
                 Behavior on tint {
@@ -1051,8 +1041,8 @@ Scope {
                 Layout.fillWidth: true
                 Layout.minimumWidth: root.portraitTitleReserve
                 text: root.activeTitle
-                color: text.length > 0 ? theme.textPrimary : theme.textMuted
-                font.family: theme.uiFontFamily
+                color: text.length > 0 ? Theme.textPrimary : Theme.textMuted
+                font.family: Theme.uiFontFamily
                 font.pixelSize: 14
                 font.bold: true
                 elide: Text.ElideRight
@@ -1108,7 +1098,7 @@ Scope {
                   visible: Boolean(root.sink?.ready && root.sink?.audio)
                   symbol: AudioStatus.icon(root.sink?.audio)
                   label: root.sink?.audio?.muted ? "OFF" : Math.round((root.sink?.audio?.volume || 0) * 100) + "%"
-                  iconColor: AudioStatus.accent(root.sink?.audio, theme)
+                  iconColor: AudioStatus.accent(root.sink?.audio, Theme)
                   clickable: true
                   targetHeight: root.portraitSecondaryHeight
                   onClicked: {
@@ -1160,7 +1150,7 @@ Scope {
     screenHeight: root.screen?.height || 0
     barHeight: root.barHeight
     preferredWidth: root.trayShelfWidth
-    gap: theme.barPopoverGap
+    gap: Theme.barPopoverGap
     active: root.trayShelfOpen
     onAnchorLost: { root.trayShelfPinned = false; root.trayShelfOpen = false; }
   }
@@ -1209,8 +1199,8 @@ Scope {
       x: shelfPlacement.x
       y: shelfPlacement.y
       radius: 12
-      color: theme.surface
-      border.color: theme.borderSubtle
+      color: Theme.surface
+      border.color: Theme.borderSubtle
       border.width: 1
       opacity: trayShelfTransition.progress
       scale: 0.9 + trayShelfTransition.progress * 0.1
@@ -1259,7 +1249,7 @@ Scope {
     screenHeight: root.screen?.height || 0
     barHeight: root.barHeight
     preferredWidth: root.detailPopupKind === "ram" ? 280 : 232
-    gap: theme.barPopoverGap
+    gap: Theme.barPopoverGap
     active: root.detailPopupOpen
     onAnchorLost: root.closeDetailPopup()
   }
@@ -1294,8 +1284,8 @@ Scope {
       height: Math.min(showingRam ? ramCard.implicitHeight : batteryAnalysisColumn.implicitHeight + 20, detailPopupPlacement.maximumHeight)
       clip: true
       radius: 12
-      color: theme.surface
-      border.color: theme.borderSubtle
+      color: Theme.surface
+      border.color: Theme.borderSubtle
       border.width: 1
       opacity: detailPopupTransition.progress
       scale: 0.9 + detailPopupTransition.progress * 0.1
@@ -1317,7 +1307,7 @@ Scope {
         opacity: detailPopupBox.showingRam ? 1 : 0
         enabled: detailPopupBox.showingRam
         anchors.fill: parent
-        colors: theme
+        colors: Theme
         details: root.metrics.ramDetails ?? null
         processes: detailPopupTransition.requested && detailPopupTransition.progress < 1 ? null : (root.sharedState.topProcesses ?? null)
         onCopyPid: pid => Quickshell.execDetached(["wl-copy", "--", pid])
@@ -1342,28 +1332,28 @@ Scope {
             icon: "󰔟"
             label: "Remaining"
             value: root.batteryMetric("estimateText")
-            accent: theme.info
+            accent: Theme.info
           }
 
           BatteryMetricRow {
             icon: "󱐋"
             label: "Now"
             value: root.batteryMetric("currentDraw")
-            accent: theme.resource
+            accent: Theme.resource
           }
 
           BatteryMetricRow {
             icon: "󰔚"
             label: "Last hour"
             value: root.batteryMetric("hourAverage")
-            accent: theme.utility
+            accent: Theme.utility
           }
 
           BatteryMetricRow {
             icon: "󰥔"
             label: "Since boot"
             value: root.batteryMetric("bootAverage")
-            accent: theme.special
+            accent: Theme.special
           }
         }
       }
@@ -1377,7 +1367,7 @@ Scope {
     screenHeight: root.screen?.height || 0
     barHeight: root.barHeight
     preferredWidth: 226
-    gap: theme.barPopoverGap
+    gap: Theme.barPopoverGap
     active: root.powerMenuOpen
     onAnchorLost: { root.power("close"); }
   }
@@ -1412,8 +1402,8 @@ Scope {
         x: powerPlacement.x
         y: powerPlacement.y
         radius: 12
-        color: theme.surface
-        border.color: theme.borderSubtle
+        color: Theme.surface
+        border.color: Theme.borderSubtle
         border.width: 1
         opacity: powerMenuTransition.progress
         scale: 0.9 + powerMenuTransition.progress * 0.1
@@ -1447,7 +1437,7 @@ Scope {
               id: lockAction
               iconText: ""
               label: "Lock"
-              accent: theme.special
+              accent: Theme.special
               onClicked: {
                 root.powerMenuOpen = false;
                 Quickshell.execDetached([root.backend, "lock"]);
@@ -1457,7 +1447,7 @@ Scope {
             PowerMenuAction {
               iconText: "󰤄"
               label: "Sleep"
-              accent: theme.info
+              accent: Theme.info
               onClicked: {
                 root.powerMenuOpen = false;
                 Quickshell.execDetached([root.backend, "bar", "session", "sleep"]);
@@ -1468,7 +1458,7 @@ Scope {
               visible: root.batteryState.available && root.canHibernate
               iconText: "󰒲"
               label: "Hibernate"
-              accent: theme.info
+              accent: Theme.info
               onClicked: {
                 root.powerMenuOpen = false;
                 Quickshell.execDetached([root.backend, "bar", "session", "hibernate"]);
@@ -1478,7 +1468,7 @@ Scope {
             PowerMenuAction {
               iconText: ""
               label: "Restart"
-              accent: theme.warning
+              accent: Theme.warning
               onClicked: {
                 root.powerMenuOpen = false;
                 Quickshell.execDetached([root.backend, "bar", "session", "restart"]);
@@ -1488,7 +1478,7 @@ Scope {
             PowerMenuAction {
               iconText: ""
               label: "Shutdown"
-              accent: theme.danger
+              accent: Theme.danger
               danger: true
               onClicked: {
                 root.powerMenuOpen = false;
@@ -1533,9 +1523,9 @@ Scope {
       anchors.centerIn: parent
       anchors.verticalCenterOffset: root.textOpticalYOffset
       text: wsButton.label
-      color: wsButton.active ? theme.info : theme.textPrimary
+      color: wsButton.active ? Theme.info : Theme.textPrimary
       opacity: wsButton.active ? 1 : wsButton.inactiveOpacity
-      font.family: theme.uiFontFamily
+      font.family: Theme.uiFontFamily
       font.pixelSize: 16
       font.bold: true
 
@@ -1583,7 +1573,7 @@ Scope {
     id: connectionSegment
     symbol: root.sharedState.connection.icon
     symbolSize: 20
-    iconColor: root.networkDetailsOpen ? theme.info : root.sharedState.connection.connected ? theme.textPrimary : theme.textMuted
+    iconColor: root.networkDetailsOpen ? Theme.info : root.sharedState.connection.connected ? Theme.textPrimary : Theme.textMuted
     clickable: true
     onClicked: root.networkToggleRequested(connectionSegment)
     ShellToolTip {
@@ -1599,8 +1589,8 @@ Scope {
     property string symbol: ""
     property int symbolSize: 16
     property string label
-    property color iconColor: theme.textPrimary
-    property color textColor: theme.textPrimary
+    property color iconColor: Theme.textPrimary
+    property color textColor: Theme.textPrimary
     property bool clickable: false
     readonly property bool hovered: segmentMouse.containsMouse
     property int preferredWidth: content.implicitWidth + barSpacing.itemPadding * 2
@@ -1626,7 +1616,7 @@ Scope {
         visible: segment.symbol.length === 0
         text: segment.icon
         color: segment.iconColor
-        font.family: theme.fontFamily
+        font.family: Theme.fontFamily
         font.pixelSize: 16
         font.bold: true
         verticalAlignment: Text.AlignVCenter
@@ -1644,7 +1634,7 @@ Scope {
       Text {
         text: segment.label
         color: segment.textColor
-        font.family: theme.uiFontFamily
+        font.family: Theme.uiFontFamily
         font.pixelSize: 16
         font.bold: true
         verticalAlignment: Text.AlignVCenter
@@ -1673,8 +1663,8 @@ Scope {
     Layout.preferredHeight: implicitHeight
     Layout.alignment: Qt.AlignVCenter
     radius: 8
-    color: Qt.alpha(theme.dangerStrong, 0.12)
-    border.color: Qt.alpha(theme.dangerStrong, 0.5)
+    color: Qt.alpha(Theme.dangerStrong, 0.12)
+    border.color: Qt.alpha(Theme.dangerStrong, 0.5)
     border.width: 1
 
     Row {
@@ -1684,16 +1674,16 @@ Scope {
 
       Text {
         text: "󰍬"
-        color: theme.dangerStrong
-        font.family: theme.fontFamily
+        color: Theme.dangerStrong
+        font.family: Theme.fontFamily
         font.pixelSize: 16
         anchors.verticalCenter: parent.verticalCenter
       }
 
       Text {
         text: "MIC"
-        color: theme.dangerStrong
-        font.family: theme.uiFontFamily
+        color: Theme.dangerStrong
+        font.family: Theme.uiFontFamily
         font.pixelSize: 11
         font.bold: true
         anchors.verticalCenter: parent.verticalCenter
@@ -1704,7 +1694,7 @@ Scope {
       id: microphoneHover
     }
     ThemedToolTip {
-      colors: theme
+      colors: Theme
       visible: parent.visible && microphoneHover.hovered
       delay: 350
       text: root.microphoneTooltip
@@ -1721,8 +1711,8 @@ Scope {
     Layout.preferredWidth: implicitWidth
     Layout.preferredHeight: implicitHeight
     radius: 8
-    color: Qt.alpha(theme.dangerStrong, 0.12)
-    border.color: Qt.alpha(theme.dangerStrong, 0.5)
+    color: Qt.alpha(Theme.dangerStrong, 0.12)
+    border.color: Qt.alpha(Theme.dangerStrong, 0.5)
     border.width: 1
 
     Row {
@@ -1735,7 +1725,7 @@ Scope {
         height: 8
         anchors.verticalCenter: parent.verticalCenter
         radius: 4
-        color: theme.dangerStrong
+        color: Theme.dangerStrong
 
         SequentialAnimation on opacity {
           running: indicator.visible
@@ -1759,8 +1749,8 @@ Scope {
         anchors.verticalCenter: parent.verticalCenter
         anchors.verticalCenterOffset: root.textOpticalYOffset
         text: "REC"
-        color: theme.dangerStrong
-        font.family: theme.uiFontFamily
+        color: Theme.dangerStrong
+        font.family: Theme.uiFontFamily
         font.pixelSize: 12
         font.bold: true
       }
@@ -1769,15 +1759,15 @@ Scope {
         width: 1
         height: 12
         anchors.verticalCenter: parent.verticalCenter
-        color: Qt.alpha(theme.dangerStrong, 0.34)
+        color: Qt.alpha(Theme.dangerStrong, 0.34)
       }
 
       Text {
         anchors.verticalCenter: parent.verticalCenter
         anchors.verticalCenterOffset: root.textOpticalYOffset
         text: indicator.elapsed
-        color: theme.textPrimary
-        font.family: theme.uiFontFamily
+        color: Theme.textPrimary
+        font.family: Theme.uiFontFamily
         font.pixelSize: 12
         font.bold: true
       }
@@ -1787,7 +1777,7 @@ Scope {
         width: visible ? 1 : 0
         height: 12
         anchors.verticalCenter: parent.verticalCenter
-        color: Qt.alpha(theme.dangerStrong, 0.34)
+        color: Qt.alpha(Theme.dangerStrong, 0.34)
       }
 
       Text {
@@ -1795,8 +1785,8 @@ Scope {
         anchors.verticalCenter: parent.verticalCenter
         anchors.verticalCenterOffset: root.textOpticalYOffset
         text: indicator.clockTime
-        color: theme.textPrimary
-        font.family: theme.uiFontFamily
+        color: Theme.textPrimary
+        font.family: Theme.uiFontFamily
         font.pixelSize: 12
         font.bold: true
       }
@@ -1808,7 +1798,7 @@ Scope {
     property string icon
     property string label
     property string value
-    property color accent: theme.accent
+    property color accent: Theme.accent
 
     Layout.fillWidth: true
     Layout.preferredHeight: 23
@@ -1824,7 +1814,7 @@ Scope {
         anchors.centerIn: parent
         text: metric.icon
         color: metric.accent
-        font.family: theme.fontFamily
+        font.family: Theme.fontFamily
         font.pixelSize: 12
         font.bold: true
       }
@@ -1832,8 +1822,8 @@ Scope {
 
     Text {
       text: metric.label
-      color: theme.textPrimary
-      font.family: theme.uiFontFamily
+      color: Theme.textPrimary
+      font.family: Theme.uiFontFamily
       font.pixelSize: 11
       font.bold: true
       elide: Text.ElideRight
@@ -1848,8 +1838,8 @@ Scope {
       Text {
         anchors.fill: parent
         text: metric.value
-        color: theme.textPrimary
-        font.family: theme.uiFontFamily
+        color: Theme.textPrimary
+        font.family: Theme.uiFontFamily
         font.pixelSize: 12
         font.bold: true
         horizontalAlignment: Text.AlignRight
@@ -1874,8 +1864,8 @@ Scope {
       id: notificationIcon
       anchors.centerIn: parent
       text: notif.icon
-      color: theme.textPrimary
-      font.family: theme.fontFamily
+      color: Theme.textPrimary
+      font.family: Theme.fontFamily
       font.pixelSize: 19
       font.bold: true
       scale: notificationMouse.pressed ? 0.88 : (notificationMouse.containsMouse ? 1.06 : 1)
@@ -1892,7 +1882,7 @@ Scope {
       width: 7
       height: 7
       radius: 4
-      color: theme.dangerStrong
+      color: Theme.dangerStrong
       anchors.right: parent.right
       anchors.rightMargin: 4
       anchors.top: parent.top
@@ -1967,8 +1957,8 @@ Scope {
     Layout.preferredWidth: root.trayOverflowButtonWidth
     Layout.preferredHeight: root.portraitMode ? 36 : 24
     radius: root.portraitMode ? 11 : 8
-    color: overflow.hovered || root.trayShelfOpen ? theme.surfaceAccent : "transparent"
-    border.color: root.trayShelfPinned ? Qt.alpha(theme.accent, 0.72) : "transparent"
+    color: overflow.hovered || root.trayShelfOpen ? Theme.surfaceAccent : "transparent"
+    border.color: root.trayShelfPinned ? Qt.alpha(Theme.accent, 0.72) : "transparent"
     border.width: 1
 
     scale: overflowMouse.pressed ? 0.9 : (overflow.hovered ? 1.04 : 1)
@@ -2013,16 +2003,16 @@ Scope {
         anchors.right: parent.right
         anchors.rightMargin: 1
         anchors.verticalCenter: parent.verticalCenter
-        color: theme.surface
-        border.color: theme.borderSubtle
+        color: Theme.surface
+        border.color: Theme.borderSubtle
         border.width: 1
 
         Text {
           anchors.centerIn: parent
           anchors.verticalCenterOffset: root.textOpticalYOffset
           text: overflow.items.length > 9 ? "9+" : String(overflow.items.length)
-          color: theme.textPrimary
-          font.family: theme.uiFontFamily
+          color: Theme.textPrimary
+          font.family: Theme.uiFontFamily
           font.pixelSize: overflow.items.length > 9 ? 8 : 9
           font.bold: true
         }
@@ -2040,7 +2030,7 @@ Scope {
 
 
   component PowerMenuAction: PowerAction {
-    colors: theme
+    colors: Theme
     onActiveFocusChanged: if (activeFocus) {
       const top = y + powerMenuColumn.y;
       powerFlickable.contentY = Math.max(0, Math.min(top, Math.max(powerFlickable.contentY, top + height - powerFlickable.height)));

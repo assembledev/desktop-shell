@@ -4,7 +4,7 @@ Desktop Shell is a compact, keyboard-first desktop control surface with cool
 neutral text, semantic accents, and translucent surfaces.
 
 Defaults live in [nix/theme.nix](nix/theme.nix). Runtime theme resolution and
-shared shape tokens belong to [Theme.qml](src/modules/common/Theme.qml);
+shared shape tokens belong to [Theme.qml](src/modules/config/Theme.qml);
 configured theme overrides take precedence over defaults. See
 [Configuration](docs/configuration.md#theme) for the supported interface.
 Change defaults in those files.

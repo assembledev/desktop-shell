@@ -19,11 +19,11 @@ import "modules/network"
 import "modules/tailscale"
 import "modules/wallpaper_picker"
 import "modules/window_switcher"
+import "modules/config"
 
 ShellRoot {
   id: root
-  ShellConfig { id: shellConfig }
-  ScreenPlacement { id: commandPlacement; configuration: shellConfig }
+  ScreenPlacement { id: commandPlacement; configuration: ShellConfig }
 
   function barFor(screen) {
     return bars.instances.find(bar => bar.screen === screen) || null;
@@ -92,7 +92,7 @@ ShellRoot {
   }
   Variants {
     id: bars
-    model: shellConfig.barScreens
+    model: ShellConfig.barScreens
     Bar {
       id: bar
       required property var modelData

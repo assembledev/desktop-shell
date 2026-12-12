@@ -328,7 +328,7 @@
               }
               ''
                 if rg -n \
-                  'theme\.(foreground|text|muted|mutedAlt|blue|terminalBlue|green|yellow|orange|red|brightRed|purple)\b' \
+                  '[Tt]heme\.(foreground|text|muted|mutedAlt|blue|terminalBlue|green|yellow|orange|red|brightRed|purple)\b' \
                   ${self}/src/modules \
                   --glob '*.qml' \
                   --glob '!Theme.qml'; then
@@ -431,6 +431,8 @@
         in
         {
           default = pkgs.mkShell {
+            DESKTOP_SHELL_THEME_JSON = builtins.toJSON (import ./nix/theme.nix);
+            DESKTOP_SHELL_WORKSPACES_JSON = builtins.toJSON (import ./nix/default-config.nix).workspaces.items;
             packages = with pkgs; [
               dbus
               deadnix

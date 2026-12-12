@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Quickshell
+import "../config"
 
 PopupWindow {
   id: root
@@ -38,13 +39,9 @@ PopupWindow {
   anchor.adjustment: PopupAdjustment.All
   // qmllint enable missing-type
 
-  Theme {
-    id: theme
-  }
-
   TextMetrics {
     id: tipMetrics
-    font.family: theme.uiFontFamily
+    font.family: Theme.uiFontFamily
     font.pixelSize: 11
     text: root.text
   }
@@ -52,9 +49,9 @@ PopupWindow {
   Rectangle {
     anchors.fill: parent
     anchors.margins: root.edgePadding
-    radius: theme.controlRadius
-    color: theme.surfaceToast
-    border.color: theme.borderMuted
+    radius: Theme.controlRadius
+    color: Theme.surfaceToast
+    border.color: Theme.borderMuted
     border.width: 1
 
     Text {
@@ -62,8 +59,8 @@ PopupWindow {
       anchors.centerIn: parent
       width: Math.min(tipMetrics.advanceWidth, root.availableTextWidth)
       text: root.text
-      color: theme.textPrimary
-      font.family: theme.uiFontFamily
+      color: Theme.textPrimary
+      font.family: Theme.uiFontFamily
       font.pixelSize: 11
       wrapMode: Text.WrapAtWordBoundaryOrAnywhere
       horizontalAlignment: Text.AlignHCenter

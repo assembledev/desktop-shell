@@ -260,56 +260,28 @@ let
   serviceTarget = cfg.systemd.target;
 in
 {
-  imports = [
-    (lib.mkRenamedOptionModule
-      [ "programs" "desktop-shell" "theme" "foreground" ]
-      [ "programs" "desktop-shell" "theme" "textPrimary" ]
-    )
-    (lib.mkRenamedOptionModule
-      [ "programs" "desktop-shell" "theme" "text" ]
-      [ "programs" "desktop-shell" "theme" "textSecondary" ]
-    )
-    (lib.mkRenamedOptionModule
-      [ "programs" "desktop-shell" "theme" "mutedAlt" ]
-      [ "programs" "desktop-shell" "theme" "textMuted" ]
-    )
-    (lib.mkRenamedOptionModule
-      [ "programs" "desktop-shell" "theme" "muted" ]
-      [ "programs" "desktop-shell" "theme" "textDisabled" ]
-    )
-    (lib.mkRenamedOptionModule
-      [ "programs" "desktop-shell" "theme" "terminalBlue" ]
-      [ "programs" "desktop-shell" "theme" "accent" ]
-    )
-    (lib.mkRenamedOptionModule
-      [ "programs" "desktop-shell" "theme" "blue" ]
-      [ "programs" "desktop-shell" "theme" "info" ]
-    )
-    (lib.mkRenamedOptionModule
-      [ "programs" "desktop-shell" "theme" "green" ]
-      [ "programs" "desktop-shell" "theme" "success" ]
-    )
-    (lib.mkRenamedOptionModule
-      [ "programs" "desktop-shell" "theme" "yellow" ]
-      [ "programs" "desktop-shell" "theme" "warning" ]
-    )
-    (lib.mkRenamedOptionModule
-      [ "programs" "desktop-shell" "theme" "orange" ]
-      [ "programs" "desktop-shell" "theme" "caution" ]
-    )
-    (lib.mkRenamedOptionModule
-      [ "programs" "desktop-shell" "theme" "red" ]
-      [ "programs" "desktop-shell" "theme" "danger" ]
-    )
-    (lib.mkRenamedOptionModule
-      [ "programs" "desktop-shell" "theme" "brightRed" ]
-      [ "programs" "desktop-shell" "theme" "dangerStrong" ]
-    )
-    (lib.mkRenamedOptionModule
-      [ "programs" "desktop-shell" "theme" "purple" ]
-      [ "programs" "desktop-shell" "theme" "special" ]
-    )
-  ];
+  imports =
+    lib.mapAttrsToList
+      (
+        old: new:
+        lib.mkRenamedOptionModule
+          [ "programs" "desktop-shell" "theme" old ]
+          [ "programs" "desktop-shell" "theme" new ]
+      )
+      {
+        foreground = "textPrimary";
+        text = "textSecondary";
+        mutedAlt = "textMuted";
+        muted = "textDisabled";
+        terminalBlue = "accent";
+        blue = "info";
+        green = "success";
+        yellow = "warning";
+        orange = "caution";
+        red = "danger";
+        brightRed = "dangerStrong";
+        purple = "special";
+      };
 
   options.programs.desktop-shell = {
     enable = mkEnableOption "Desktop Shell";

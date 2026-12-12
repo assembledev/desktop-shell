@@ -4,13 +4,13 @@ import QtQuick
 import QtQuick.Layouts
 import Quickshell
 import "../common"
+import "../config"
 import "SwitcherLayout.js" as SwitcherLayout
 
 Rectangle {
   id: workspaceCard
 
   required property var controller
-  required property Theme theme
   required property var slot
 
   readonly property string mode: controller.layoutForWorkspace(slot.id)
@@ -26,8 +26,8 @@ Rectangle {
   readonly property bool overflow: preview.extent > frame.width + 1
 
   radius: 12
-  color: selected ? theme.surfaceRaised : theme.surfaceMuted
-  border.color: dropTarget ? theme.special : selected ? Qt.alpha(theme.accent, 0.62) : theme.borderSubtle
+  color: selected ? Theme.surfaceRaised : Theme.surfaceMuted
+  border.color: dropTarget ? Theme.special : selected ? Qt.alpha(Theme.accent, 0.62) : Theme.borderSubtle
   border.width: 1
   z: dragSource ? 50 : 0
 
@@ -67,8 +67,8 @@ Rectangle {
     Text {
       Layout.fillWidth: true
       text: workspaceCard.slot.label
-      color: workspaceCard.selected ? workspaceCard.theme.accentHover : workspaceCard.theme.textPrimary
-      font.family: workspaceCard.theme.uiFontFamily
+      color: workspaceCard.selected ? Theme.accentHover : Theme.textPrimary
+      font.family: Theme.uiFontFamily
       font.pixelSize: 13
       font.weight: Font.DemiBold
       elide: Text.ElideRight
@@ -76,8 +76,8 @@ Rectangle {
 
     Text {
       text: workspaceCard.monocle ? "Focus" : workspaceCard.scrolling ? "Scroll" : "Tile"
-      color: workspaceCard.theme.textMuted
-      font.family: workspaceCard.theme.uiFontFamily
+      color: Theme.textMuted
+      font.family: Theme.uiFontFamily
       font.pixelSize: 11
     }
   }
@@ -90,8 +90,8 @@ Rectangle {
     anchors.topMargin: 34
     anchors.bottomMargin: workspaceCard.windows.length > 0 && (workspaceCard.scrolling || workspaceCard.monocle) ? 22 : 8
     radius: 8
-    color: workspaceCard.windows.length > 0 ? workspaceCard.theme.bgSolid : "transparent"
-    border.color: workspaceCard.windows.length > 0 ? workspaceCard.theme.borderSubtle : "transparent"
+    color: workspaceCard.windows.length > 0 ? Theme.bgSolid : "transparent"
+    border.color: workspaceCard.windows.length > 0 ? Theme.borderSubtle : "transparent"
 
     DropArea {
       anchors.fill: parent
@@ -109,8 +109,8 @@ Rectangle {
       visible: workspaceCard.windows.length === 0 && !workspaceCard.dropTarget
       anchors.centerIn: parent
       text: "Empty"
-      color: workspaceCard.theme.textMuted
-      font.family: workspaceCard.theme.uiFontFamily
+      color: Theme.textMuted
+      font.family: Theme.uiFontFamily
       font.pixelSize: 12
     }
 
@@ -140,7 +140,6 @@ Rectangle {
         delegate: SwitcherWindowPreview {
           required property string modelData
           controller: workspaceCard.controller
-          theme: workspaceCard.theme
           address: modelData
           workspace: workspaceCard.slot.id
           geometry: workspaceCard.preview.tiles[address] ?? ({ x: 0, y: 0, width: 0, height: 0 })
@@ -156,16 +155,16 @@ Rectangle {
       anchors.fill: parent
       visible: workspaceCard.dropTarget && !workspaceCard.dragSource
       radius: frame.radius
-      color: Qt.alpha(workspaceCard.theme.special, 0.22)
-      border.color: workspaceCard.theme.special
+      color: Qt.alpha(Theme.special, 0.22)
+      border.color: Theme.special
       border.width: 2
       z: 100
 
       Text {
         anchors.centerIn: parent
         text: "Move here"
-        color: workspaceCard.theme.textPrimary
-        font.family: workspaceCard.theme.uiFontFamily
+        color: Theme.textPrimary
+        font.family: Theme.uiFontFamily
         font.weight: Font.DemiBold
         font.pixelSize: 13
       }
@@ -187,7 +186,7 @@ Rectangle {
       anchors.verticalCenter: parent.verticalCenter
       height: 3
       radius: 1.5
-      color: workspaceCard.theme.borderMuted
+      color: Theme.borderMuted
     }
 
     Repeater {
@@ -199,7 +198,7 @@ Rectangle {
         height: 3
         anchors.verticalCenter: track.verticalCenter
         radius: 1.5
-        color: workspaceCard.theme.textDisabled
+        color: Theme.textDisabled
       }
     }
 
@@ -211,7 +210,7 @@ Rectangle {
       anchors.verticalCenter: parent.verticalCenter
       radius: 3
       color: "transparent"
-      border.color: workspaceCard.theme.textMuted
+      border.color: Theme.textMuted
     }
 
     Rectangle {
@@ -220,7 +219,7 @@ Rectangle {
       height: 3
       anchors.verticalCenter: parent.verticalCenter
       radius: 1.5
-      color: workspaceCard.selected ? workspaceCard.theme.accent : workspaceCard.theme.textSecondary
+      color: workspaceCard.selected ? Theme.accent : Theme.textSecondary
     }
 
     MouseArea {

@@ -46,7 +46,9 @@ let
     export DESKTOP_SHELL_GREETER_USER=${lib.escapeShellArg greeterCfg.user}
     export DESKTOP_SHELL_GREETER_SESSION=${lib.escapeShellArg sessionLauncher}
     export DESKTOP_SHELL_GREETER_WALLPAPER=${lib.escapeShellArg greeterCfg.wallpaperPath}
-    export DESKTOP_SHELL_THEME_JSON=${lib.escapeShellArg (builtins.toJSON greeterCfg.theme)}
+    export DESKTOP_SHELL_THEME_JSON=${
+      lib.escapeShellArg (builtins.toJSON ((import ./theme.nix) // greeterCfg.theme))
+    }
 
     # greetd connects child output directly to the VT. Capture the graphical
     # greeter's logs before Cage starts so they cannot surface on its exit.

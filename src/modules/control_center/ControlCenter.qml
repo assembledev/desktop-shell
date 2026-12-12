@@ -15,6 +15,7 @@ import "../common"
 import "../common/AudioStatus.js" as AudioStatus
 import "NotificationHistory.js" as History
 import "AudioCommands.js" as AudioCommands
+import "../config"
 
 Scope {
   id: root
@@ -28,16 +29,9 @@ Scope {
   signal notificationPopupActivateRequested(string outputName)
   signal focusBarVisibilityRequested(bool visible)
 
-  Theme {
-    id: theme
-  }
-
-  ShellConfig {
-    id: shellConfig
-  }
   ScreenPlacement {
     id: placement
-    configuration: shellConfig
+    configuration: ShellConfig
     onRemoved: root.open = false
     onScreenChanged: {
       if (root.open && screen !== null)
@@ -54,7 +48,7 @@ Scope {
     scannerActive: root.open && root.page === "wifi"
   }
 
-  property string backend: Quickshell.env("CONTROL_CENTER_BACKEND")
+  property string backend: Quickshell.env("DESKTOP_SHELL_BACKEND")
   property string preferencesDir: Quickshell.env("DESKTOP_SHELL_PREFERENCES_DIR")
   property var systemInfo: null
   property bool open: false
@@ -128,15 +122,15 @@ Scope {
   readonly property var osdKinds: ({
       brightness: {
         icon: "󰃠",
-        accent: theme.utility
+        accent: Theme.utility
       },
       volume: {
         icon: AudioStatus.icon(root.sink?.audio),
-        accent: AudioStatus.accent(root.sink?.audio, theme)
+        accent: AudioStatus.accent(root.sink?.audio, Theme)
       },
       fallback: {
         icon: "󰘳",
-        accent: theme.special
+        accent: Theme.special
       }
     })
   property var notifications: []
@@ -256,7 +250,7 @@ Scope {
   }
 
   function pruneOutputs() {
-    const names = shellConfig.screens.map(screen => String(screen.name));
+    const names = ShellConfig.screens.map(screen => String(screen.name));
     osdEntries = osdEntries.filter(entry => names.indexOf(entry.outputName) >= 0);
     for (let i = notificationPopupModel.count - 1; i >= 0; i--) {
       const id = notificationPopupModel.get(i).popupId;
@@ -266,7 +260,7 @@ Scope {
   }
 
   Connections {
-    target: shellConfig
+    target: ShellConfig
     function onScreensChanged() { root.pruneOutputs(); }
   }
 
@@ -461,7 +455,7 @@ Scope {
   }
 
   function streamAccent(node) {
-    return streamProperty(node, "media.class") === "Stream/Input/Audio" ? theme.special : theme.info;
+    return streamProperty(node, "media.class") === "Stream/Input/Audio" ? Theme.special : Theme.info;
   }
 
   function signalGlyph(value) {
@@ -514,7 +508,7 @@ Scope {
     if (image.length > 0) {
       // Quickshell converts a themed freedesktop image-path hint into an
       // unchecked image://icon URL before exposing Notification.image. Resolve
-      // that original theme name through the checked public API so a missing
+      // that original Theme name through the checked public API so a missing
       // icon becomes our normal fallback instead of a missing-texture image.
       let hintedImage = hintValue(notification, "image-path");
       if (hintedImage === undefined || hintedImage === null || hintedImage === "")
@@ -1812,7 +1806,7 @@ Scope {
 
   FontMetrics {
     id: notificationActionFont
-    font.family: theme.uiFontFamily
+    font.family: Theme.uiFontFamily
     font.pixelSize: 12
   }
 
@@ -2432,7 +2426,7 @@ Scope {
 
     Rectangle {
       anchors.fill: parent
-      color: theme.surfaceScrim
+      color: Theme.surfaceScrim
       opacity: mainSurfaceTransition.progress
 
       MouseArea {
@@ -2448,7 +2442,7 @@ Scope {
         anchors.right: parent.right
         anchors.top: parent.top
         anchors.bottom: parent.bottom
-        color: theme.surface
+        color: Theme.surface
         border.color: "transparent"
         border.width: 0
         radius: 0
@@ -2461,7 +2455,7 @@ Scope {
           anchors.top: parent.top
           anchors.bottom: parent.bottom
           width: 1
-          color: theme.borderMuted
+          color: Theme.borderMuted
         }
 
         MouseArea {
@@ -2515,7 +2509,7 @@ Scope {
   }
 
   Variants {
-    model: shellConfig.screens
+    model: ShellConfig.screens
     PanelWindow {
       id: osdWindow
       required property var modelData
@@ -2552,8 +2546,8 @@ Scope {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: parent.height * 0.26
         radius: 14
-        color: theme.surface
-        border.color: theme.borderSubtle
+        color: Theme.surface
+        border.color: Theme.borderSubtle
         border.width: 1
         opacity: osdSurfaceTransition.progress
         scale: 0.96 + osdSurfaceTransition.progress * 0.04
@@ -2589,7 +2583,7 @@ Scope {
   }
 
   Variants {
-    model: shellConfig.screens
+    model: ShellConfig.screens
     PanelWindow {
       id: popupWindow
       required property var modelData
@@ -2663,7 +2657,7 @@ Scope {
               width: parent.width
               count: popupCard.front && !popupCard.expanded ? popupCard.count : 1
               cornerRadius: popupToast.radius
-              colors: theme
+              colors: Theme
               opacity: popupToast.opacity
             }
 
@@ -2685,7 +2679,7 @@ Scope {
 
   Variants {
     id: focusEdges
-    model: shellConfig.barScreens
+    model: ShellConfig.barScreens
     PanelWindow {
       required property var modelData
       readonly property bool hovered: focusHover.containsMouse
@@ -2726,7 +2720,7 @@ Scope {
         anchors.right: parent.right
         anchors.top: parent.top
         height: root.focusBarOpen ? 2 : 4
-        color: theme.special
+        color: Theme.special
         opacity: root.focusBarOpen ? 0.35 : 0.8
 
         Behavior on height {
@@ -2751,7 +2745,7 @@ Scope {
       QuickControls {
         Layout.fillWidth: true
         controller: root
-        colors: theme
+        colors: Theme
         compact: mainContent.height < 600
       }
       RowLayout {
@@ -2763,8 +2757,8 @@ Scope {
         spacing: 8
         Text {
           text: "Notifications"
-          color: theme.textPrimary
-          font.family: theme.uiFontFamily
+          color: Theme.textPrimary
+          font.family: Theme.uiFontFamily
           font.pixelSize: 15
           font.bold: true
         }
@@ -2774,8 +2768,8 @@ Scope {
         Text {
           visible: root.notifications.length > 0
           text: root.notifications.length
-          color: theme.textMuted
-          font.family: theme.uiFontFamily
+          color: Theme.textMuted
+          font.family: Theme.uiFontFamily
           font.pixelSize: 10
         }
         ActionButton {
@@ -2791,8 +2785,8 @@ Scope {
         Text {
           Layout.fillWidth: true
           text: root.clearedNotifications.length + " cleared"
-          color: theme.textSecondary
-          font.family: theme.uiFontFamily
+          color: Theme.textSecondary
+          font.family: Theme.uiFontFamily
           font.pixelSize: 12
         }
         ActionButton {
@@ -2838,7 +2832,7 @@ Scope {
               anchors.top: historyCard.bottom
               width: parent.width
               count: historyRow.row?.first && historyRow.row?.last ? historyRow.row.group.items.length : 1
-              colors: theme
+              colors: Theme
             }
 
             NotificationItem {
@@ -2860,8 +2854,8 @@ Scope {
           anchors.centerIn: parent
           visible: root.notifications.length === 0
           text: "No notifications"
-          color: theme.textSecondary
-          font.family: theme.uiFontFamily
+          color: Theme.textSecondary
+          font.family: Theme.uiFontFamily
           font.pixelSize: 13
         }
       }
@@ -2869,7 +2863,7 @@ Scope {
         visible: Boolean(root.systemInfo?.available)
         Layout.fillWidth: true
         Layout.preferredHeight: implicitHeight
-        colors: theme
+        colors: Theme
         info: root.systemInfo
       }
     }
@@ -2890,7 +2884,7 @@ Scope {
         spacing: 16
         ShellGroup {
           Layout.fillWidth: true
-          colors: theme
+          colors: Theme
           implicitHeight: audioMixer.implicitHeight + 24
           ColumnLayout {
             id: audioMixer
@@ -2906,7 +2900,7 @@ Scope {
               devices: root.outputDevices
               expanded: root.outputExpanded
               showDivider: false
-              accent: theme.info
+              accent: Theme.info
               onToggleExpanded: root.outputExpanded = !root.outputExpanded
               onVolumeChanged: value => root.setNodeVolume(root.sink, value)
               onToggleMute: root.toggleNodeMute(root.sink)
@@ -2921,7 +2915,7 @@ Scope {
               current: root.source
               devices: root.inputDevices
               expanded: root.inputExpanded
-              accent: theme.special
+              accent: Theme.special
               onToggleExpanded: root.inputExpanded = !root.inputExpanded
               onVolumeChanged: value => root.setNodeVolume(root.source, value)
               onToggleMute: root.toggleNodeMute(root.source)
@@ -2949,8 +2943,8 @@ Scope {
           visible: root.appStreams.length === 0
           Layout.fillWidth: true
           text: "No applications are playing or recording audio"
-          color: theme.textSecondary
-          font.family: theme.uiFontFamily
+          color: Theme.textSecondary
+          font.family: Theme.uiFontFamily
           font.pixelSize: 12
           wrapMode: Text.Wrap
         }
@@ -2985,8 +2979,8 @@ Scope {
           implicitHeight: 68
           visible: root.displayPendingToken.length > 0
           radius: 9
-          color: Qt.alpha(theme.warning, 0.12)
-          border.color: Qt.alpha(theme.warning, 0.56)
+          color: Qt.alpha(Theme.warning, 0.12)
+          border.color: Qt.alpha(Theme.warning, 0.56)
           border.width: 1
 
           RowLayout {
@@ -2997,7 +2991,7 @@ Scope {
 
             ShellSymbol {
               symbol: "󰍹"
-              tint: theme.warning
+              tint: Theme.warning
               size: 18
               Layout.preferredWidth: 24
             }
@@ -3008,16 +3002,16 @@ Scope {
               Text {
                 Layout.fillWidth: true
                 text: "Testing this layout"
-                color: theme.textPrimary
-                font.family: theme.uiFontFamily
+                color: Theme.textPrimary
+                font.family: Theme.uiFontFamily
                 font.pixelSize: 12
                 font.bold: true
               }
               Text {
                 Layout.fillWidth: true
                 text: "Reverting in " + root.displayConfirmSeconds + " seconds"
-                color: theme.textSecondary
-                font.family: theme.uiFontFamily
+                color: Theme.textSecondary
+                font.family: Theme.uiFontFamily
                 font.pixelSize: 11
               }
             }
@@ -3040,8 +3034,8 @@ Scope {
           Layout.fillWidth: true
           visible: root.displayError.length > 0
           text: root.displayError
-          color: theme.danger
-          font.family: theme.uiFontFamily
+          color: Theme.danger
+          font.family: Theme.uiFontFamily
           font.pixelSize: 11
           wrapMode: Text.Wrap
         }
@@ -3064,8 +3058,8 @@ Scope {
               Text {
                 Layout.fillWidth: true
                 text: "Arrangement"
-                color: theme.textMuted
-                font.family: theme.uiFontFamily
+                color: Theme.textMuted
+                font.family: Theme.uiFontFamily
                 font.pixelSize: 12
                 font.bold: true
               }
@@ -3080,8 +3074,8 @@ Scope {
               Layout.fillWidth: true
               visible: !root.displaysReady
               text: "Detecting displays…"
-              color: theme.textSecondary
-              font.family: theme.uiFontFamily
+              color: Theme.textSecondary
+              font.family: Theme.uiFontFamily
               font.pixelSize: 11
             }
 
@@ -3089,13 +3083,13 @@ Scope {
               Layout.fillWidth: true
               visible: root.displaysReady && root.displays.length === 0
               text: "No connected displays"
-              color: theme.textSecondary
-              font.family: theme.uiFontFamily
+              color: Theme.textSecondary
+              font.family: Theme.uiFontFamily
               font.pixelSize: 11
             }
 
             DisplayArrangement {
-              colors: theme
+              colors: Theme
               draft: root.displayDraft
               Layout.fillWidth: true
               visible: root.displays.length > 0
@@ -3118,8 +3112,8 @@ Scope {
                 implicitHeight: 36
                 radius: 8
                 clip: true
-                color: theme.surfaceMuted
-                border.color: theme.borderSubtle
+                color: Theme.surfaceMuted
+                border.color: Theme.borderSubtle
                 border.width: 1
 
                 RowLayout {
@@ -3226,7 +3220,7 @@ Scope {
         spacing: 12
         ShellSymbol {
           symbol: "wifi"
-          tint: root.wifiEnabled ? theme.info : theme.textMuted
+          tint: root.wifiEnabled ? Theme.info : Theme.textMuted
           size: 24
           Layout.preferredWidth: 24
           Layout.preferredHeight: 24
@@ -3237,16 +3231,16 @@ Scope {
           spacing: 3
           Text {
             text: root.wifiEnabled ? "On" : "Off"
-            color: theme.textPrimary
-            font.family: theme.uiFontFamily
+            color: Theme.textPrimary
+            font.family: Theme.uiFontFamily
             font.pixelSize: 14
             font.bold: true
           }
           Text {
             Layout.fillWidth: true
             text: root.wifiConnected ? "Connected to " + root.wifiHeaderTitle() : root.wifiHeaderSubtitle()
-            color: theme.textSecondary
-            font.family: theme.uiFontFamily
+            color: Theme.textSecondary
+            font.family: Theme.uiFontFamily
             font.pixelSize: 11
             elide: Text.ElideRight
           }
@@ -3254,7 +3248,7 @@ Scope {
         RadioSwitch {
           Accessible.name: "Wi-Fi radio"
           checked: root.wifiEnabled
-          accent: theme.info
+          accent: Theme.info
           enabled: root.wifiToggleAvailable
           onClicked: root.toggleWifi()
         }
@@ -3262,7 +3256,7 @@ Scope {
       Rectangle {
         Layout.fillWidth: true
         implicitHeight: 1
-        color: theme.borderMuted
+        color: Theme.borderMuted
       }
       ConnectivityError {
         Layout.fillWidth: true
@@ -3275,8 +3269,8 @@ Scope {
         visible: root.wifiAdapterAvailable()
         Text {
           text: "Networks"
-          color: theme.textPrimary
-          font.family: theme.uiFontFamily
+          color: Theme.textPrimary
+          font.family: Theme.uiFontFamily
           font.pixelSize: 13
           font.bold: true
         }
@@ -3285,8 +3279,8 @@ Scope {
         }
         Text {
           text: root.wifiNetworks.length + " available"
-          color: theme.textMuted
-          font.family: theme.uiFontFamily
+          color: Theme.textMuted
+          font.family: Theme.uiFontFamily
           font.pixelSize: 10
         }
         IconButton {
@@ -3327,7 +3321,7 @@ Scope {
           width: Math.min(parent.width - 32, 310)
           visible: !wifiScroll.visible
           glyph: "wifi"
-          accent: theme.info
+          accent: Theme.info
           title: !wifi.backendAvailable ? "Network service unavailable" : !wifi.hardwareEnabled || !wifi.device ? "Wi-Fi is unavailable" : !root.wifiEnabled ? "Wi-Fi is off" : "No nearby networks"
           message: !wifi.backendAvailable ? "NetworkManager did not provide a networking backend." : !wifi.hardwareEnabled || !wifi.device ? "No wireless adapter is ready." : !root.wifiEnabled ? "Turn it on to discover nearby networks." : "Refresh to look for nearby networks."
           showAction: wifi.backendAvailable && wifi.hardwareEnabled && wifi.device !== null
@@ -3350,7 +3344,7 @@ Scope {
         spacing: 12
         ShellSymbol {
           symbol: "bluetooth"
-          tint: root.bluetoothEnabled ? theme.special : theme.textMuted
+          tint: root.bluetoothEnabled ? Theme.special : Theme.textMuted
           size: 24
           Layout.preferredWidth: 24
           Layout.preferredHeight: 24
@@ -3361,16 +3355,16 @@ Scope {
           spacing: 3
           Text {
             text: !root.bluetoothAvailable ? "Unavailable" : root.bluetoothEnabled ? "On" : "Off"
-            color: theme.textPrimary
-            font.family: theme.uiFontFamily
+            color: Theme.textPrimary
+            font.family: Theme.uiFontFamily
             font.pixelSize: 14
             font.bold: true
           }
           Text {
             Layout.fillWidth: true
             text: root.bluetoothHeaderSubtitle()
-            color: theme.textSecondary
-            font.family: theme.uiFontFamily
+            color: Theme.textSecondary
+            font.family: Theme.uiFontFamily
             font.pixelSize: 11
             elide: Text.ElideRight
           }
@@ -3379,7 +3373,7 @@ Scope {
           Accessible.name: "Bluetooth radio"
           checked: root.bluetoothEnabled
           busy: root.bluetoothOperation === "enable" || root.bluetoothOperation === "disable"
-          accent: theme.special
+          accent: Theme.special
           enabled: root.bluetoothAvailable && !root.bluetoothBusy
           onClicked: root.toggleBluetooth()
         }
@@ -3387,7 +3381,7 @@ Scope {
       Rectangle {
         Layout.fillWidth: true
         implicitHeight: 1
-        color: theme.borderMuted
+        color: Theme.borderMuted
       }
       ConnectivityError {
         Layout.fillWidth: true
@@ -3401,14 +3395,14 @@ Scope {
         spacing: 8
         ShellSymbol {
           symbol: root.bluetoothDiscoverable ? "eye" : "eye-off"
-          tint: theme.special
+          tint: Theme.special
           size: 16
         }
         Text {
           Layout.fillWidth: true
           text: root.bluetoothDiscoverable ? "Visible to nearby devices while this page is open" : "Paired devices can still reconnect"
-          color: theme.textSecondary
-          font.family: theme.uiFontFamily
+          color: Theme.textSecondary
+          font.family: Theme.uiFontFamily
           font.pixelSize: 11
           wrapMode: Text.WordWrap
         }
@@ -3416,7 +3410,7 @@ Scope {
           glyph: "refresh"
           tooltip: "Restart Bluetooth discovery"
           flatAction: true
-          accent: theme.special
+          accent: Theme.special
           enabled: root.bluetoothSessionActive && !root.bluetoothBusy
           onClicked: root.restartBluetoothDiscovery()
         }
@@ -3443,8 +3437,8 @@ Scope {
               Layout.bottomMargin: 6
               visible: root.bluetoothPairedDevices().length > 0
               text: "My devices"
-              color: theme.textPrimary
-              font.family: theme.uiFontFamily
+              color: Theme.textPrimary
+              font.family: Theme.uiFontFamily
               font.pixelSize: 13
               font.bold: true
             }
@@ -3461,8 +3455,8 @@ Scope {
               Layout.bottomMargin: 6
               visible: root.bluetoothNearbyDevices().length > 0
               text: "Nearby devices"
-              color: theme.textPrimary
-              font.family: theme.uiFontFamily
+              color: Theme.textPrimary
+              font.family: Theme.uiFontFamily
               font.pixelSize: 13
               font.bold: true
             }
@@ -3480,7 +3474,7 @@ Scope {
           width: Math.min(parent.width - 32, 310)
           visible: !bluetoothScroll.visible
           glyph: "bluetooth"
-          accent: theme.special
+          accent: Theme.special
           title: !root.bluetoothAvailable ? "Bluetooth is unavailable" : !root.bluetoothEnabled ? "Bluetooth is off" : "No devices found"
           message: !root.bluetoothAvailable ? "No controller is ready on this system." : !root.bluetoothEnabled ? "Turn it on to reconnect paired devices or add a new one." : "Put the accessory in pairing mode. It will appear here automatically."
           showAction: root.bluetoothAvailable
@@ -3500,14 +3494,14 @@ Scope {
     spacing: 8
     ShellSymbol {
       symbol: "warning"
-      tint: theme.danger
+      tint: Theme.danger
       size: 18
     }
     Text {
       Layout.fillWidth: true
       text: connectivityError.message
-      color: theme.textPrimary
-      font.family: theme.uiFontFamily
+      color: Theme.textPrimary
+      font.family: Theme.uiFontFamily
       font.pixelSize: 11
       wrapMode: Text.WordWrap
     }
@@ -3540,8 +3534,8 @@ Scope {
     Text {
       Layout.fillWidth: true
       text: empty.title
-      color: theme.textPrimary
-      font.family: theme.uiFontFamily
+      color: Theme.textPrimary
+      font.family: Theme.uiFontFamily
       font.pixelSize: 15
       font.bold: true
       horizontalAlignment: Text.AlignHCenter
@@ -3549,8 +3543,8 @@ Scope {
     Text {
       Layout.fillWidth: true
       text: empty.message
-      color: theme.textSecondary
-      font.family: theme.uiFontFamily
+      color: Theme.textSecondary
+      font.family: Theme.uiFontFamily
       font.pixelSize: 12
       wrapMode: Text.WordWrap
       horizontalAlignment: Text.AlignHCenter
@@ -3567,13 +3561,13 @@ Scope {
 
   component Section: ColumnLayout {
     property string title
-    property color accent: theme.accent
+    property color accent: Theme.accent
     Layout.fillWidth: true
     spacing: 8
     Text {
       text: parent.title
-      color: theme.textPrimary
-      font.family: theme.uiFontFamily
+      color: Theme.textPrimary
+      font.family: Theme.uiFontFamily
       font.pixelSize: 13
       font.bold: true
     }
@@ -3593,7 +3587,7 @@ Scope {
     contentItem: Rectangle {
       implicitWidth: 4
       radius: 2
-      color: theme.accent
+      color: Theme.accent
       opacity: 0.72
     }
 
@@ -3627,8 +3621,8 @@ Scope {
       Text {
         Layout.fillWidth: true
         text: header.pageTitle
-        color: theme.textPrimary
-        font.family: theme.uiFontFamily
+        color: Theme.textPrimary
+        font.family: Theme.uiFontFamily
         font.pixelSize: 20
         font.bold: true
         elide: Text.ElideRight
@@ -3646,23 +3640,23 @@ Scope {
     property string glyph: ""
     property string label
     property bool active: false
-    property color accent: theme.accent
+    property color accent: Theme.accent
     text: label
-    color: theme.textSecondary
-    font.family: theme.uiFontFamily
+    color: Theme.textSecondary
+    font.family: Theme.uiFontFamily
     font.pixelSize: 10
   }
 
   component ActionButton: ShellButton {
-    colors: theme
+    colors: Theme
   }
   component IconButton: ShellButton {
-    colors: theme
+    colors: Theme
     implicitWidth: 32
     implicitHeight: 32
   }
   component RadioSwitch: ShellSwitch {
-    colors: theme
+    colors: Theme
   }
 
   component GainValueBadge: Rectangle {
@@ -3673,8 +3667,8 @@ Scope {
     implicitWidth: gainText.implicitWidth + (boosted ? 14 : 0)
     implicitHeight: 22
     radius: 7
-    color: boosted ? Qt.alpha(theme.caution, 0.14) : "transparent"
-    border.color: boosted ? Qt.alpha(theme.caution, 0.48) : "transparent"
+    color: boosted ? Qt.alpha(Theme.caution, 0.14) : "transparent"
+    border.color: boosted ? Qt.alpha(Theme.caution, 0.48) : "transparent"
     border.width: 1
     opacity: muted ? 0.52 : 1
 
@@ -3682,23 +3676,23 @@ Scope {
       id: gainText
       anchors.centerIn: parent
       text: (gainBadge.boosted ? "Boost " : "") + Math.round(gainBadge.value * 100) + "%"
-      color: gainBadge.boosted ? theme.caution : theme.textSecondary
-      font.family: theme.uiFontFamily
+      color: gainBadge.boosted ? Theme.caution : Theme.textSecondary
+      font.family: Theme.uiFontFamily
       font.pixelSize: gainBadge.boosted ? 9 : 11
       font.bold: gainBadge.boosted
     }
   }
 
   component GainSlider: ShellSlider {
-    colors: theme
+    colors: Theme
   }
 
   component Bar: Rectangle {
     property real value: 0
-    property color accent: theme.accent
+    property color accent: Theme.accent
     implicitHeight: 8
     radius: 4
-    color: theme.surfaceMuted
+    color: Theme.surfaceMuted
     Rectangle {
       width: parent.width * root.clamp(parent.value, 0, 1)
       height: parent.height
@@ -3723,7 +3717,7 @@ Scope {
     property string icon: ""
     property real level: 0
     property string label: ""
-    property color accent: theme.accent
+    property color accent: Theme.accent
     spacing: 12
 
     ShellSymbol {
@@ -3739,8 +3733,8 @@ Scope {
     }
     Text {
       text: osdRow.label
-      color: theme.textSecondary
-      font.family: theme.uiFontFamily
+      color: Theme.textSecondary
+      font.family: Theme.uiFontFamily
       font.pixelSize: 12
       horizontalAlignment: Text.AlignRight
       Layout.preferredWidth: 38
@@ -3768,7 +3762,7 @@ Scope {
 
         ShellSymbol {
           symbol: displayInspector.output?.internal ? "󰌢" : "󰍹"
-          tint: theme.info
+          tint: Theme.info
           size: 18
           Layout.preferredWidth: 24
         }
@@ -3780,8 +3774,8 @@ Scope {
           Text {
             Layout.fillWidth: true
             text: root.displayName(displayInspector.output)
-            color: theme.textPrimary
-            font.family: theme.uiFontFamily
+            color: Theme.textPrimary
+            font.family: Theme.uiFontFamily
             font.pixelSize: 12
             font.bold: true
             elide: Text.ElideRight
@@ -3790,8 +3784,8 @@ Scope {
           Text {
             Layout.fillWidth: true
             text: String(displayInspector.output?.name || "")
-            color: theme.textSecondary
-            font.family: theme.uiFontFamily
+            color: Theme.textSecondary
+            font.family: Theme.uiFontFamily
             font.pixelSize: 9
           }
         }
@@ -3799,8 +3793,8 @@ Scope {
         Text {
           visible: root.displays.length > 1 && root.displayPrimary === String(displayInspector.output?.name || "")
           text: "Primary"
-          color: theme.info
-          font.family: theme.uiFontFamily
+          color: Theme.info
+          font.family: Theme.uiFontFamily
           font.pixelSize: 9
           font.bold: true
         }
@@ -3810,7 +3804,7 @@ Scope {
           glyph: root.displayPrimary === String(displayInspector.output?.name || "") ? "" : ""
           tooltip: root.displayPrimary === String(displayInspector.output?.name || "") ? "" : "Set as primary display"
           active: root.displayPrimary === String(displayInspector.output?.name || "")
-          accent: theme.info
+          accent: Theme.info
           onClicked: root.displayPrimary = String(displayInspector.output?.name || "")
         }
       }
@@ -3818,7 +3812,7 @@ Scope {
       Rectangle {
         Layout.fillWidth: true
         Layout.preferredHeight: 1
-        color: theme.borderSubtle
+        color: Theme.borderSubtle
         opacity: 0.72
       }
 
@@ -3829,8 +3823,8 @@ Scope {
 
         Text {
           text: "Mode"
-          color: theme.textMuted
-          font.family: theme.uiFontFamily
+          color: Theme.textMuted
+          font.family: Theme.uiFontFamily
           font.pixelSize: 10
           Layout.preferredWidth: 48
         }
@@ -3859,8 +3853,8 @@ Scope {
             leftPadding: 10
             rightPadding: 28
             text: root.displayModeLabel(displayModeBox.displayText)
-            color: theme.textSecondary
-            font.family: theme.uiFontFamily
+            color: Theme.textSecondary
+            font.family: Theme.uiFontFamily
             font.pixelSize: 10
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
@@ -3868,15 +3862,15 @@ Scope {
           indicator: ShellSymbol {
             symbol: "down"
             size: 12
-            tint: theme.textSecondary
+            tint: Theme.textSecondary
             x: displayModeBox.width - width - 10
             y: (displayModeBox.height - height) / 2
           }
           background: Rectangle {
             implicitHeight: 34
             radius: 6
-            color: displayModeBox.hovered ? theme.surfaceMutedHover : theme.surfaceMuted
-            border.color: displayModeBox.activeFocus ? theme.info : theme.borderSubtle
+            color: displayModeBox.hovered ? Theme.surfaceMutedHover : Theme.surfaceMuted
+            border.color: displayModeBox.activeFocus ? Theme.info : Theme.borderSubtle
             border.width: 1
           }
           delegate: ItemDelegate {
@@ -3886,13 +3880,13 @@ Scope {
             hoverEnabled: false
             contentItem: Text {
               text: root.displayModeLabel(modelData)
-              color: theme.textSecondary
-              font.family: theme.uiFontFamily
+              color: Theme.textSecondary
+              font.family: Theme.uiFontFamily
               font.pixelSize: 10
               verticalAlignment: Text.AlignVCenter
             }
             background: Rectangle {
-              color: highlighted || (mainInputIntent.pointerActive && displayModeHover.hovered) ? theme.surfaceMutedHover : theme.bgSolid
+              color: highlighted || (mainInputIntent.pointerActive && displayModeHover.hovered) ? Theme.surfaceMutedHover : Theme.bgSolid
             }
             HoverHandler {
               id: displayModeHover
@@ -3917,8 +3911,8 @@ Scope {
             }
             background: Rectangle {
               radius: 7
-              color: theme.bgSolid
-              border.color: theme.borderSubtle
+              color: Theme.bgSolid
+              border.color: Theme.borderSubtle
               border.width: 1
             }
           }
@@ -3928,7 +3922,7 @@ Scope {
       Rectangle {
         Layout.fillWidth: true
         Layout.preferredHeight: 1
-        color: theme.borderSubtle
+        color: Theme.borderSubtle
         opacity: 0.72
       }
 
@@ -3939,8 +3933,8 @@ Scope {
 
         Text {
           text: "Scale"
-          color: theme.textMuted
-          font.family: theme.uiFontFamily
+          color: Theme.textMuted
+          font.family: Theme.uiFontFamily
           font.pixelSize: 10
           Layout.preferredWidth: 48
         }
@@ -3952,14 +3946,14 @@ Scope {
           to: 3
           stepSize: 0.25
           value: displayInspector.selectedScale
-          accent: theme.info
+          accent: Theme.info
           onMoved: root.setDisplayDraftValue(String(displayInspector.output?.name || ""), "scale", value)
         }
 
         Text {
           text: Math.round(displayInspector.selectedScale * 100) + "%"
-          color: theme.textSecondary
-          font.family: theme.uiFontFamily
+          color: Theme.textSecondary
+          font.family: Theme.uiFontFamily
           font.pixelSize: 10
           horizontalAlignment: Text.AlignRight
           Layout.preferredWidth: 38
@@ -3976,7 +3970,7 @@ Scope {
     property var devices: []
     property bool expanded: false
     property bool showDivider: true
-    property color accent: theme.accent
+    property color accent: Theme.accent
     signal toggleExpanded
     signal volumeChanged(real value)
     signal toggleMute
@@ -3994,7 +3988,7 @@ Scope {
       anchors.right: parent.right
       anchors.top: parent.top
       height: 1
-      color: audioSection.expanded ? Qt.alpha(audioSection.accent, 0.7) : theme.borderSubtle
+      color: audioSection.expanded ? Qt.alpha(audioSection.accent, 0.7) : Theme.borderSubtle
     }
 
     ColumnLayout {
@@ -4011,7 +4005,7 @@ Scope {
 
         IconButton {
           glyph: audioSection.icon
-          accent: AudioStatus.accent(audioSection.current?.audio, theme)
+          accent: AudioStatus.accent(audioSection.current?.audio, Theme)
           active: false
           tooltip: (audioSection.current?.audio?.muted ? "Unmute " : "Mute ") + audioSection.title.toLowerCase()
           onClicked: audioSection.toggleMute()
@@ -4023,8 +4017,8 @@ Scope {
           Text {
             Layout.fillWidth: true
             text: audioSection.title
-            color: theme.textMuted
-            font.family: theme.uiFontFamily
+            color: Theme.textMuted
+            font.family: Theme.uiFontFamily
             font.pixelSize: 11
             font.bold: true
             elide: Text.ElideRight
@@ -4032,8 +4026,8 @@ Scope {
           Text {
             Layout.fillWidth: true
             text: root.deviceName(audioSection.current)
-            color: theme.textPrimary
-            font.family: theme.uiFontFamily
+            color: Theme.textPrimary
+            font.family: Theme.uiFontFamily
             font.pixelSize: 12
             font.bold: true
             elide: Text.ElideRight
@@ -4091,7 +4085,7 @@ Scope {
     property string glyph
     property var node
     property bool active: false
-    property color accent: theme.info
+    property color accent: Theme.info
     Layout.fillWidth: true
     implicitHeight: 46
     focusPolicy: Qt.StrongFocus
@@ -4099,9 +4093,9 @@ Scope {
     Accessible.role: Accessible.RadioButton
     Accessible.checked: active
     background: Rectangle {
-      radius: theme.controlRadius
-      color: deviceRow.active ? theme.selectedBg : deviceRow.hovered ? theme.bgHover : "transparent"
-      border.color: theme.accent
+      radius: Theme.controlRadius
+      color: deviceRow.active ? Theme.selectedBg : deviceRow.hovered ? Theme.bgHover : "transparent"
+      border.color: Theme.accent
       border.width: deviceRow.visualFocus ? 2 : 0
     }
 
@@ -4112,14 +4106,14 @@ Scope {
       ShellSymbol {
         Layout.preferredWidth: 24
         symbol: deviceRow.glyph
-        tint: deviceRow.active ? deviceRow.accent : theme.textPrimary
+        tint: deviceRow.active ? deviceRow.accent : Theme.textPrimary
         size: 15
       }
       Text {
         Layout.fillWidth: true
         text: root.deviceName(deviceRow.node)
-        color: theme.textSecondary
-        font.family: theme.uiFontFamily
+        color: Theme.textSecondary
+        font.family: Theme.uiFontFamily
         font.pixelSize: 11
         elide: Text.ElideRight
       }
@@ -4152,7 +4146,7 @@ Scope {
       anchors.right: parent.right
       anchors.top: parent.top
       height: 1
-      color: theme.borderSubtle
+      color: Theme.borderSubtle
       opacity: 0.38
     }
 
@@ -4191,8 +4185,8 @@ Scope {
           Text {
             Layout.fillWidth: true
             text: root.streamName(node)
-            color: theme.textPrimary
-            font.family: theme.uiFontFamily
+            color: Theme.textPrimary
+            font.family: Theme.uiFontFamily
             font.pixelSize: 11
             font.bold: true
             elide: Text.ElideRight
@@ -4200,8 +4194,8 @@ Scope {
           Text {
             Layout.fillWidth: true
             text: root.streamSubtitle(node)
-            color: theme.textMuted
-            font.family: theme.uiFontFamily
+            color: Theme.textMuted
+            font.family: Theme.uiFontFamily
             font.pixelSize: 9
             elide: Text.ElideRight
           }
@@ -4214,7 +4208,7 @@ Scope {
 
         IconButton {
           glyph: AudioStatus.icon(row.node?.audio)
-          accent: AudioStatus.accent(row.node?.audio, theme)
+          accent: AudioStatus.accent(row.node?.audio, Theme)
           tooltip: (row.streamMuted ? "Unmute " : "Mute ") + root.streamName(node)
           active: false
           implicitWidth: 30
@@ -4250,7 +4244,7 @@ Scope {
     property var notification
     property real visualSize: 28
     property string fallbackIcon: root.notificationIsCritical(notification) ? "" : ""
-    property color accent: root.notificationIsCritical(notification) ? theme.danger : theme.info
+    property color accent: root.notificationIsCritical(notification) ? Theme.danger : Theme.info
 
     implicitWidth: visualSize
     implicitHeight: visualSize
@@ -4297,14 +4291,14 @@ Scope {
       Text {
         Layout.fillWidth: true
         text: "Progress"
-        color: theme.textMuted
-        font.family: theme.uiFontFamily
+        color: Theme.textMuted
+        font.family: Theme.uiFontFamily
         font.pixelSize: 9
       }
       Text {
         text: notificationProgress.progressData?.text || ""
-        color: theme.textSecondary
-        font.family: theme.uiFontFamily
+        color: Theme.textSecondary
+        font.family: Theme.uiFontFamily
         font.pixelSize: 9
       }
     }
@@ -4312,7 +4306,7 @@ Scope {
     Bar {
       Layout.fillWidth: true
       value: Number(notificationProgress.progressData?.value || 0)
-      accent: theme.info
+      accent: Theme.info
     }
   }
 
@@ -4342,11 +4336,11 @@ Scope {
       implicitHeight: 34
       text: root.notificationReplyDrafts[inlineReply.notification?.id] ?? ""
       placeholderText: String(inlineReply.notification?.inlineReplyPlaceholder || "Reply")
-      color: theme.textSecondary
-      selectionColor: theme.accent
-      selectedTextColor: theme.textOnAccent
-      placeholderTextColor: theme.textMuted
-      font.family: theme.uiFontFamily
+      color: Theme.textSecondary
+      selectionColor: Theme.accent
+      selectedTextColor: Theme.textOnAccent
+      placeholderTextColor: Theme.textMuted
+      font.family: Theme.uiFontFamily
       font.pixelSize: 11
       selectByMouse: true
       onTextEdited: root.setNotificationReplyDraft(inlineReply.notification?.id, text)
@@ -4354,8 +4348,8 @@ Scope {
 
       background: Rectangle {
         radius: 8
-        color: theme.surfaceMuted
-        border.color: replyField.activeFocus ? theme.accent : theme.borderMuted
+        color: Theme.surfaceMuted
+        border.color: replyField.activeFocus ? Theme.accent : Theme.borderMuted
         border.width: 1
       }
     }
@@ -4374,13 +4368,13 @@ Scope {
     property string chevron: ""
     property bool highlighted: false
     property bool focused: false
-    readonly property color accent: highlighted ? theme.special : theme.info
+    readonly property color accent: highlighted ? Theme.special : Theme.info
 
     implicitWidth: badgeContents.implicitWidth + 14
     implicitHeight: 24
-    radius: theme.controlRadius
+    radius: Theme.controlRadius
     color: Qt.alpha(accent, highlighted ? 0.18 : 0.10)
-    border.color: focused ? theme.accent : Qt.alpha(accent, 0.26)
+    border.color: focused ? Theme.accent : Qt.alpha(accent, 0.26)
     border.width: focused ? 2 : 1
 
     Row {
@@ -4397,10 +4391,10 @@ Scope {
       Text {
         anchors.verticalCenter: parent.verticalCenter
         text: badge.count
-        font.family: theme.uiFontFamily
+        font.family: Theme.uiFontFamily
         font.pixelSize: 11
         font.bold: true
-        color: theme.textPrimary
+        color: Theme.textPrimary
       }
       ShellSymbol {
         anchors.verticalCenter: parent.verticalCenter
@@ -4435,9 +4429,9 @@ Scope {
         onClicked: root.invokeNotificationAction(modelData)
 
         background: Rectangle {
-          color: notificationAction.visualFocus ? theme.selectedBg
-            : notificationAction.down ? theme.bgHover
-            : notificationAction.hovered ? theme.surfaceHover : "transparent"
+          color: notificationAction.visualFocus ? Theme.selectedBg
+            : notificationAction.down ? Theme.bgHover
+            : notificationAction.hovered ? Theme.surfaceHover : "transparent"
 
           Behavior on color {
             MotionColorAnimation { role: MotionNumberAnimation.Feedback }
@@ -4477,13 +4471,13 @@ Scope {
     }
     signal dismiss
     implicitHeight: notifColumn.implicitHeight + (firstInGroup ? 22 : 16)
-    radius: theme.groupRadius
+    radius: Theme.groupRadius
     topLeftRadius: firstInGroup ? radius : 0
     topRightRadius: topLeftRadius
     bottomLeftRadius: lastInGroup ? radius : 0
     bottomRightRadius: bottomLeftRadius
-    color: firstInGroup ? theme.surfaceRaised : theme.surfaceSoft
-    border.color: activeFocus ? theme.accent : theme.borderMuted
+    color: firstInGroup ? Theme.surfaceRaised : Theme.surfaceSoft
+    border.color: activeFocus ? Theme.accent : Theme.borderMuted
     border.width: activeFocus ? 2 : 1
 
     MouseArea {
@@ -4515,8 +4509,8 @@ Scope {
           Layout.minimumWidth: 0
           text: notifRow.firstInGroup ? root.notificationAppName(notifRow.notification) : notifRow.title
           textFormat: Text.PlainText
-          color: notifRow.firstInGroup ? theme.textMuted : theme.textPrimary
-          font.family: theme.uiFontFamily
+          color: notifRow.firstInGroup ? Theme.textMuted : Theme.textPrimary
+          font.family: Theme.uiFontFamily
           font.pixelSize: notifRow.firstInGroup ? 11 : 13
           font.bold: true
           wrapMode: notifRow.firstInGroup ? Text.NoWrap : Text.WrapAtWordBoundaryOrAnywhere
@@ -4524,8 +4518,8 @@ Scope {
         }
         Text {
           text: root.relativeNotificationTime(notifRow.item?.time || 0)
-          color: theme.textMuted
-          font.family: theme.uiFontFamily
+          color: Theme.textMuted
+          font.family: Theme.uiFontFamily
           font.pixelSize: 10
         }
         ShellButtonBase {
@@ -4559,8 +4553,8 @@ Scope {
         visible: notifRow.firstInGroup
         text: notifRow.title
         textFormat: Text.PlainText
-        color: theme.textPrimary
-        font.family: theme.uiFontFamily
+        color: Theme.textPrimary
+        font.family: Theme.uiFontFamily
         font.pixelSize: 13
         font.bold: true
         wrapMode: Text.WrapAtWordBoundaryOrAnywhere
@@ -4570,9 +4564,9 @@ Scope {
         visible: notifRow.hasBody
         text: notifRow.bodyText
         textFormat: Text.StyledText
-        linkColor: theme.accent
-        color: theme.textSecondary
-        font.family: theme.uiFontFamily
+        linkColor: Theme.accent
+        color: Theme.textSecondary
+        font.family: Theme.uiFontFamily
         font.pixelSize: 12
         wrapMode: Text.WrapAtWordBoundaryOrAnywhere
         onLinkActivated: function (link) {
@@ -4610,8 +4604,8 @@ Scope {
     signal hide
     implicitHeight: Math.max(86, toastColumn.implicitHeight + toastColumn.anchors.margins + toastColumn.anchors.bottomMargin)
     radius: 12
-    color: theme.surface
-    border.color: theme.borderSubtle
+    color: Theme.surface
+    border.color: Theme.borderSubtle
     border.width: 1
     opacity: 0
     x: 24
@@ -4779,8 +4773,8 @@ Scope {
           Text {
             Layout.fillWidth: true
             text: root.notificationAppName(toast.notification)
-            color: theme.textMuted
-            font.family: theme.uiFontFamily
+            color: Theme.textMuted
+            font.family: Theme.uiFontFamily
             font.pixelSize: 11
             font.bold: true
             elide: Text.ElideRight
@@ -4789,8 +4783,8 @@ Scope {
             Layout.fillWidth: true
             text: toast.notification?.summary || ""
             textFormat: Text.PlainText
-            color: theme.textPrimary
-            font.family: theme.uiFontFamily
+            color: Theme.textPrimary
+            font.family: Theme.uiFontFamily
             font.pixelSize: 14
             wrapMode: Text.WrapAtWordBoundaryOrAnywhere
             maximumLineCount: 2
@@ -4816,9 +4810,9 @@ Scope {
         visible: toast.hasBody
         text: toast.bodyText
         textFormat: Text.StyledText
-        linkColor: theme.accent
-        color: theme.textSecondary
-        font.family: theme.uiFontFamily
+        linkColor: Theme.accent
+        color: Theme.textSecondary
+        font.family: Theme.uiFontFamily
         font.pixelSize: 13
         wrapMode: Text.WrapAtWordBoundaryOrAnywhere
         maximumLineCount: 3
@@ -4852,9 +4846,9 @@ Scope {
       anchors.bottomMargin: 7
       duration: root.notificationPopupDuration(toast.notification)
       persistent: toast.persistent
-      trackColor: theme.surfaceMuted
-      accentColor: theme.info
-      hoverAccentColor: theme.special
+      trackColor: Theme.surfaceMuted
+      accentColor: Theme.info
+      hoverAccentColor: Theme.special
       onExpired: {
         if (toast.item?.id !== undefined)
           toast.close(false);
@@ -4870,13 +4864,13 @@ Scope {
     Layout.fillWidth: true
     implicitHeight: 64
     radius: 0
-    color: bluetoothHover.containsMouse ? theme.surfaceHover : "transparent"
+    color: bluetoothHover.containsMouse ? Theme.surfaceHover : "transparent"
     Rectangle {
       anchors.left: parent.left
       anchors.right: parent.right
       anchors.bottom: parent.bottom
       height: 1
-      color: theme.borderMuted
+      color: Theme.borderMuted
     }
 
     RowLayout {
@@ -4887,7 +4881,7 @@ Scope {
 
       ShellSymbol {
         symbol: root.bluetoothDeviceIcon(bluetoothRow.device)
-        tint: bluetoothRow.device.connected ? theme.special : theme.textMuted
+        tint: bluetoothRow.device.connected ? Theme.special : Theme.textMuted
         size: 24
         Layout.preferredWidth: 24
         Layout.preferredHeight: 24
@@ -4901,8 +4895,8 @@ Scope {
         Text {
           Layout.fillWidth: true
           text: bluetoothRow.device.name
-          color: theme.textPrimary
-          font.family: theme.uiFontFamily
+          color: Theme.textPrimary
+          font.family: Theme.uiFontFamily
           font.pixelSize: 13
           font.bold: true
           elide: Text.ElideRight
@@ -4911,8 +4905,8 @@ Scope {
         Text {
           Layout.fillWidth: true
           text: root.bluetoothDeviceDescription(bluetoothRow.device)
-          color: theme.textSecondary
-          font.family: theme.uiFontFamily
+          color: Theme.textSecondary
+          font.family: Theme.uiFontFamily
           font.pixelSize: 11
           elide: Text.ElideRight
         }
@@ -4931,7 +4925,7 @@ Scope {
         maximumWidth: 126
         flatAction: true
         active: false
-        accent: theme.special
+        accent: Theme.special
         enabled: !root.bluetoothBusy
         onClicked: root.runBluetoothDeviceAction(bluetoothRow.device)
       }
@@ -4954,13 +4948,13 @@ Scope {
     Layout.fillWidth: true
     implicitHeight: expanded ? 120 : 62
     radius: 0
-    color: wifiHover.containsMouse ? theme.surfaceHover : "transparent"
+    color: wifiHover.containsMouse ? Theme.surfaceHover : "transparent"
     Rectangle {
       anchors.left: parent.left
       anchors.right: parent.right
       anchors.bottom: parent.bottom
       height: 1
-      color: theme.borderMuted
+      color: Theme.borderMuted
     }
 
     onExpandedChanged: {
@@ -4980,7 +4974,7 @@ Scope {
           Layout.preferredWidth: 34
           Layout.preferredHeight: 18
           value: root.wifiSignal(wifiRow.network)
-          accent: wifiRow.network.connected ? theme.info : theme.textMuted
+          accent: wifiRow.network.connected ? Theme.info : Theme.textMuted
         }
         ColumnLayout {
           Layout.fillWidth: true
@@ -4988,8 +4982,8 @@ Scope {
           Text {
             Layout.fillWidth: true
             text: wifiRow.network.name
-            color: theme.textPrimary
-            font.family: theme.uiFontFamily
+            color: Theme.textPrimary
+            font.family: Theme.uiFontFamily
             font.pixelSize: 13
             font.bold: true
             elide: Text.ElideRight
@@ -4997,8 +4991,8 @@ Scope {
           Text {
             Layout.fillWidth: true
             text: root.wifiNetworkDescription(wifiRow.network)
-            color: theme.textSecondary
-            font.family: theme.uiFontFamily
+            color: Theme.textSecondary
+            font.family: Theme.uiFontFamily
             font.pixelSize: 11
             elide: Text.ElideRight
           }
@@ -5034,20 +5028,20 @@ Scope {
           Layout.fillWidth: true
           Accessible.name: "Password for " + wifiRow.network.name
           placeholderText: "Network password"
-          placeholderTextColor: theme.textMuted
+          placeholderTextColor: Theme.textMuted
           echoMode: wifiRow.revealPassword ? TextInput.Normal : TextInput.Password
           text: root.pendingPassword
           onTextEdited: root.pendingPassword = text
           enabled: !root.wifiBusy
-          color: theme.textSecondary
-          selectionColor: theme.accent
-          selectedTextColor: theme.textOnAccent
-          font.family: theme.uiFontFamily
+          color: Theme.textSecondary
+          selectionColor: Theme.accent
+          selectedTextColor: Theme.textOnAccent
+          font.family: Theme.uiFontFamily
           font.pixelSize: 12
           background: Rectangle {
             radius: 8
-            color: theme.bgSolid
-            border.color: theme.borderMuted
+            color: Theme.bgSolid
+            border.color: Theme.borderMuted
             border.width: 1
           }
           onAccepted: {
@@ -5106,7 +5100,7 @@ Scope {
   component SignalMeter: Item {
     id: meter
     property int value: 0
-    property color accent: theme.accent
+    property color accent: Theme.accent
 
     Row {
       anchors.centerIn: parent

@@ -6,6 +6,7 @@ import Quickshell
 import Quickshell.Services.SystemTray
 import Quickshell.Widgets
 import "../common"
+import "../config"
 
 Scope {
   id: root
@@ -48,10 +49,6 @@ Scope {
   signal opened(bool fromShelf)
   signal closed(bool fromShelf)
 
-  Theme {
-    id: theme
-  }
-
   MotionTransition {
     id: surfaceTransition
     requested: root.expanded
@@ -77,7 +74,7 @@ Scope {
     screenHeight: root.shellScreen?.height || 0
     barHeight: root.barSurface?.height || 0
     preferredWidth: 332
-    gap: theme.barPopoverGap
+    gap: Theme.barPopoverGap
     active: root.expanded
     onAnchorLost: root.closeMenu()
   }
@@ -296,8 +293,8 @@ Scope {
         width: root.menuWidth
         height: root.menuHeight
         radius: 14
-        color: theme.surface
-        border.color: theme.borderSubtle
+        color: Theme.surface
+        border.color: Theme.borderSubtle
         border.width: 1
         clip: true
         opacity: surfaceTransition.progress
@@ -318,7 +315,7 @@ Scope {
           anchors.margins: 1
           radius: 13
           color: "transparent"
-          border.color: Qt.alpha(theme.textPrimary, 0.045)
+          border.color: Qt.alpha(Theme.textPrimary, 0.045)
           border.width: 1
         }
 
@@ -352,8 +349,8 @@ Scope {
             anchors.rightMargin: backButton.visible ? 8 : 0
             y: contextLabel.visible ? 2 : Math.round((parent.height - implicitHeight) / 2)
             text: root.applicationTitle
-            color: theme.textSecondary
-            font.family: theme.uiFontFamily
+            color: Theme.textSecondary
+            font.family: Theme.uiFontFamily
             font.pixelSize: 13
             font.bold: true
             elide: Text.ElideRight
@@ -367,8 +364,8 @@ Scope {
             anchors.topMargin: 1
             visible: text.length > 0
             text: root.contextTitle
-            color: root.depth > 1 ? theme.accent : theme.textMuted
-            font.family: theme.uiFontFamily
+            color: root.depth > 1 ? Theme.accent : Theme.textMuted
+            font.family: Theme.uiFontFamily
             font.pixelSize: 10
             font.bold: root.depth > 1
             elide: Text.ElideRight
@@ -396,15 +393,15 @@ Scope {
             contentItem: ShellSymbol {
               symbol: "back"
               size: 16
-              tint: theme.textSecondary
+              tint: Theme.textSecondary
             }
 
             background: Rectangle {
               radius: 9
-              color: backButton.hovered || backButton.visualFocus ? theme.surfaceHover : theme.surfaceAccent
+              color: backButton.hovered || backButton.visualFocus ? Theme.surfaceHover : Theme.surfaceAccent
               border.color: backButton.hovered || backButton.visualFocus
-                ? Qt.alpha(theme.accent, 0.6)
-                : theme.borderSubtle
+                ? Qt.alpha(Theme.accent, 0.6)
+                : Theme.borderSubtle
               border.width: 1
 
               Behavior on color {
@@ -427,7 +424,7 @@ Scope {
           y: 55
           width: parent.width - 24
           height: 1
-          color: theme.borderSubtle
+          color: Theme.borderSubtle
         }
 
         Item {
@@ -460,8 +457,8 @@ Scope {
                 Text {
                   anchors.centerIn: parent
                   text: "No actions available"
-                  color: theme.textMuted
-                  font.family: theme.uiFontFamily
+                  color: Theme.textMuted
+                  font.family: Theme.uiFontFamily
                   font.pixelSize: 11
                 }
               }
@@ -543,7 +540,7 @@ Scope {
                       width: parent.width - 16
                       height: 1
                       anchors.verticalCenter: parent.verticalCenter
-                      color: theme.borderSubtle
+                      color: Theme.borderSubtle
                     }
 
                     Rectangle {
@@ -554,9 +551,9 @@ Scope {
                       anchors.topMargin: 1
                       anchors.bottomMargin: 1
                       radius: 9
-                      color: entryRow.highlighted ? theme.surfaceHover : "transparent"
+                      color: entryRow.highlighted ? Theme.surfaceHover : "transparent"
                       border.color: entryRow.highlighted
-                        ? theme.borderSubtle
+                        ? Theme.borderSubtle
                         : "transparent"
                       border.width: 1
 
@@ -575,7 +572,7 @@ Scope {
                       height: 16
                       radius: 1
                       anchors.verticalCenter: parent.verticalCenter
-                      color: theme.accent
+                      color: Theme.accent
                     }
 
                     Item {
@@ -600,11 +597,11 @@ Scope {
                         radius: entryRow.radioEntry ? 8 : 4
                         anchors.centerIn: parent
                         color: entryRow.entryChecked || entryRow.partiallyChecked
-                          ? theme.accent
+                          ? Theme.accent
                           : "transparent"
                         border.color: entryRow.entryChecked || entryRow.partiallyChecked
-                          ? Qt.alpha(theme.accent, 0.95)
-                          : theme.textMuted
+                          ? Qt.alpha(Theme.accent, 0.95)
+                          : Theme.textMuted
                         border.width: 1
 
                         Behavior on color {
@@ -620,7 +617,7 @@ Scope {
                           height: 6
                           radius: 3
                           anchors.centerIn: parent
-                          color: theme.bgSolid
+                          color: Theme.bgSolid
                         }
 
                         Text {
@@ -628,7 +625,7 @@ Scope {
                           anchors.centerIn: parent
                           anchors.verticalCenterOffset: -1
                           text: entryRow.partiallyChecked ? "−" : "✓"
-                          color: theme.bgSolid
+                          color: Theme.bgSolid
                           font.pixelSize: 11
                           font.bold: true
                         }
@@ -641,8 +638,8 @@ Scope {
                       width: parent.width - x - (entryRow.modelData?.hasChildren ? 30 : 12)
                       height: parent.height
                       text: entryRow.text
-                      color: entryRow.modelData?.enabled ? theme.textSecondary : theme.textMuted
-                      font.family: theme.uiFontFamily
+                      color: entryRow.modelData?.enabled ? Theme.textSecondary : Theme.textMuted
+                      font.family: Theme.uiFontFamily
                       font.pixelSize: 12
                       font.bold: Boolean(entryRow.modelData?.hasChildren)
                       verticalAlignment: Text.AlignVCenter
@@ -660,7 +657,7 @@ Scope {
                       anchors.verticalCenter: parent.verticalCenter
                       symbol: "right"
                       size: 16
-                      tint: entryRow.highlighted ? theme.accent : theme.textMuted
+                      tint: entryRow.highlighted ? Theme.accent : Theme.textMuted
                       scale: entryRow.highlighted ? 1.14 : 1
 
                       Behavior on scale {

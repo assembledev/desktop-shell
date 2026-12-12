@@ -1,7 +1,9 @@
+pragma Singleton
+
 import QtQuick
 import Quickshell
 import Quickshell.Hyprland
-import "HyprlandWorkspace.js" as HyprlandWorkspaceModel
+import "../common/HyprlandWorkspace.js" as HyprlandWorkspaceModel
 
 QtObject {
   id: root
@@ -34,13 +36,7 @@ QtObject {
     } catch (error) {
       console.error("desktop-shell: invalid workspace topology: " + error);
     }
-    return [
-      { id: 1, label: "I", x: 0, y: 0 },
-      { id: 2, label: "II", x: 1, y: 0 },
-      { id: 3, label: "III", x: 2, y: 0 },
-      { id: 4, label: "IV", x: 3, y: 0 },
-      { id: 5, label: "V", x: 4, y: 0 }
-    ];
+    return [];
   }
 
   function workspaceItems(outputName) {

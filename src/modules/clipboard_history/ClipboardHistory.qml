@@ -10,20 +10,16 @@ import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Wayland
 import "../common"
+import "../config"
 
 Scope {
   id: root
   property var taskHost: null
   function cancelTask() { closePicker(); }
 
-  Theme {
-    id: theme
-  }
-
-  ShellConfig { id: shellConfig }
   ScreenPlacement {
     id: placement
-    configuration: shellConfig
+    configuration: ShellConfig
     onRemoved: root.closePicker()
   }
   MotionTransition {
@@ -352,7 +348,7 @@ Scope {
 
     Rectangle {
       anchors.fill: parent
-      color: theme.surfaceScrim
+      color: Theme.surfaceScrim
       opacity: surfaceTransition.progress
     }
 
@@ -370,8 +366,8 @@ Scope {
       anchors.horizontalCenter: parent.horizontalCenter
       anchors.verticalCenter: parent.verticalCenter
       radius: 14
-      color: theme.surface
-      border.color: theme.borderSubtle
+      color: Theme.surface
+      border.color: Theme.borderSubtle
       border.width: 1
       clip: true
       opacity: surfaceTransition.progress
@@ -398,8 +394,8 @@ Scope {
           Text {
             Layout.fillWidth: true
             text: "Clipboard"
-            color: theme.textPrimary
-            font.family: theme.uiFontFamily
+            color: Theme.textPrimary
+            font.family: Theme.uiFontFamily
             font.pixelSize: 20
             font.bold: true
             elide: Text.ElideRight
@@ -407,8 +403,8 @@ Scope {
 
           Text {
             text: String(list.count)
-            color: theme.textMuted
-            font.family: theme.uiFontFamily
+            color: Theme.textMuted
+            font.family: Theme.uiFontFamily
             font.pixelSize: 12
             font.bold: true
           }
@@ -432,8 +428,8 @@ Scope {
           Layout.fillWidth: true
           Layout.preferredHeight: 44
           radius: 10
-          color: theme.surfaceMuted
-          border.color: search.activeFocus ? theme.accent : theme.borderMuted
+          color: Theme.surfaceMuted
+          border.color: search.activeFocus ? Theme.accent : Theme.borderMuted
           border.width: 1
 
           ShellSymbol {
@@ -441,7 +437,7 @@ Scope {
             anchors.leftMargin: 14
             anchors.verticalCenter: parent.verticalCenter
             symbol: "search"
-            tint: search.activeFocus ? theme.accent : theme.textMuted
+            tint: search.activeFocus ? Theme.accent : Theme.textMuted
             size: 18
           }
 
@@ -452,10 +448,10 @@ Scope {
             anchors.right: parent.right
             anchors.rightMargin: 14
             anchors.verticalCenter: parent.verticalCenter
-            color: theme.textPrimary
-            selectionColor: theme.selectedBg
-            selectedTextColor: theme.textPrimary
-            font.family: theme.uiFontFamily
+            color: Theme.textPrimary
+            selectionColor: Theme.selectedBg
+            selectedTextColor: Theme.textPrimary
+            font.family: Theme.uiFontFamily
             font.pixelSize: 13
             clip: true
             focus: true
@@ -494,9 +490,9 @@ Scope {
             height: list.currentItem?.height || 0
             y: list.currentItem?.y || 0
             radius: 10
-            color: theme.surfaceRaised
+            color: Theme.surfaceRaised
             border.width: 1
-            border.color: theme.accent
+            border.color: Theme.accent
             z: 1
 
             Behavior on y {
@@ -578,7 +574,7 @@ Scope {
             contentItem: Rectangle {
               implicitWidth: 4
               radius: 2
-              color: theme.accent
+              color: Theme.accent
               opacity: scrollBar.pressed ? 1 : scrollBar.hovered ? 0.9 : 0.65
             }
           }
@@ -608,7 +604,7 @@ Scope {
             height: image ? 112 : 64
             radius: 10
             color: !selected && inputIntent.pointerActive && rowMouse.containsMouse
-              ? theme.surfaceHover
+              ? Theme.surfaceHover
               : "transparent"
             border.width: 1
             border.color: "transparent"
@@ -652,9 +648,9 @@ Scope {
                 Layout.preferredWidth: item.image ? 168 : 28
                 Layout.preferredHeight: item.image ? 92 : 28
                 radius: 7
-                color: item.image ? theme.surfaceMuted : "transparent"
+                color: item.image ? Theme.surfaceMuted : "transparent"
                 border.width: item.image ? 1 : 0
-                border.color: theme.border
+                border.color: Theme.border
                 clip: true
 
                 Image {
@@ -677,7 +673,7 @@ Scope {
                   visible: thumbnail.status !== Image.Ready
                   anchors.centerIn: parent
                   symbol: item.image ? "image" : item.link ? "link" : "document"
-                  tint: item.image ? theme.info : theme.textSecondary
+                  tint: item.image ? Theme.info : Theme.textSecondary
                   size: item.image ? 28 : 20
                 }
 
@@ -692,8 +688,8 @@ Scope {
                   Layout.fillWidth: true
                   text: item.image ? "Image" : item.cleanLabel
                   textFormat: Text.PlainText
-                  color: theme.textPrimary
-                  font.family: theme.uiFontFamily
+                  color: Theme.textPrimary
+                  font.family: Theme.uiFontFamily
                   font.pixelSize: item.image ? 15 : 13
                   wrapMode: Text.Wrap
                   elide: Text.ElideRight
@@ -704,8 +700,8 @@ Scope {
                   visible: item.image
                   Layout.fillWidth: true
                   text: [item.kind.toUpperCase(), item.dimensions.replace("x", " × "), item.size].filter(Boolean).join(" · ")
-                  color: theme.textMuted
-                  font.family: theme.uiFontFamily
+                  color: Theme.textMuted
+                  font.family: Theme.uiFontFamily
                   font.pixelSize: 11
                   elide: Text.ElideRight
                 }
@@ -736,8 +732,8 @@ Scope {
           Layout.fillHeight: list.count === 0
           visible: root.loading || list.count === 0 || root.message.length > 0
           text: root.message.length > 0 ? root.message : root.loading ? "Loading..." : "Clipboard is empty"
-          color: theme.textSecondary
-          font.family: theme.uiFontFamily
+          color: Theme.textSecondary
+          font.family: Theme.uiFontFamily
           font.pixelSize: 13
           horizontalAlignment: Text.AlignHCenter
           verticalAlignment: Text.AlignVCenter
@@ -752,9 +748,9 @@ Scope {
   }
 
   component IconButton: ShellButton {
-    colors: theme
+    colors: Theme
     property bool danger: false
-    accent: danger ? theme.danger : theme.accent
+    accent: danger ? Theme.danger : Theme.accent
     flatAction: true
   }
 }

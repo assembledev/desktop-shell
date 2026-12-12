@@ -8,6 +8,7 @@ import Quickshell.Io
 import "../common"
 import "../control_center"
 import "NetworkStatus.js" as Status
+import "../config"
 
 Scope {
   id: root
@@ -26,11 +27,9 @@ Scope {
   readonly property bool wifi: model.connected && model.data.type === "wifi"
   signal wifiRequested(var screen)
 
-  Theme { id: theme }
-  ShellConfig { id: configuration }
   ScreenPlacement {
     id: placement
-    configuration: configuration
+    configuration: ShellConfig
     onRemoved: root.closeDetails()
   }
   MotionTransition { id: transition; requested: root.open }
@@ -122,7 +121,7 @@ Scope {
     screenHeight: root.screen?.height || 0
     barHeight: root.barSurface?.height || 0
     preferredWidth: 376
-    gap: theme.barPopoverGap
+    gap: Theme.barPopoverGap
     active: root.open
     onAnchorLost: root.closeDetails()
   }
@@ -152,9 +151,9 @@ Scope {
         y: popupPlacement.y
         width: popupPlacement.width
         height: Math.min(content.implicitHeight + 32, popupPlacement.maximumHeight)
-        radius: theme.groupRadius
-        color: theme.surface
-        border.color: theme.borderMuted
+        radius: Theme.groupRadius
+        color: Theme.surface
+        border.color: Theme.borderMuted
         border.width: 1
         clip: true
         opacity: transition.progress
@@ -179,20 +178,20 @@ Scope {
               Text {
                 Layout.fillWidth: true
                 text: root.model.connected && !root.wifi ? "Ethernet" : "Network"
-                color: theme.textPrimary
-                font.family: theme.uiFontFamily
+                color: Theme.textPrimary
+                font.family: Theme.uiFontFamily
                 font.pixelSize: 16
                 font.bold: true
               }
-              ShellButton { colors: theme; glyph: "close"; tooltip: "Close network details"; onClicked: root.closeDetails() }
+              ShellButton { colors: Theme; glyph: "close"; tooltip: "Close network details"; onClicked: root.closeDetails() }
             }
             ShellGroup {
               Layout.fillWidth: true
               implicitHeight: 66
-              colors: theme
+              colors: Theme
               ConnectivityRow {
                 anchors.fill: parent
-                colors: theme
+                colors: Theme
                 navigationOnly: true
                 active: root.wifi
                 glyph: root.wifi ? root.model.icon : "wifi"
@@ -228,8 +227,8 @@ Scope {
                   copyable: modelData.copyable
                 }
               }
-              Rectangle { Layout.fillWidth: true; Layout.topMargin: 10; Layout.bottomMargin: 8; implicitHeight: 1; color: theme.borderMuted }
-              Text { text: "Current traffic"; color: theme.textMuted; font.family: theme.uiFontFamily; font.pixelSize: 12 }
+              Rectangle { Layout.fillWidth: true; Layout.topMargin: 10; Layout.bottomMargin: 8; implicitHeight: 1; color: Theme.borderMuted }
+              Text { text: "Current traffic"; color: Theme.textMuted; font.family: Theme.uiFontFamily; font.pixelSize: 12 }
               RowLayout {
                 Layout.fillWidth: true
                 Layout.topMargin: 8
@@ -242,8 +241,8 @@ Scope {
               Layout.fillWidth: true
               visible: !root.model.connected
               text: root.model.data.available ? "No active connection. Choose Wi-Fi or plug in Ethernet." : "NetworkManager is unavailable."
-              color: theme.textSecondary
-              font.family: theme.uiFontFamily
+              color: Theme.textSecondary
+              font.family: Theme.uiFontFamily
               font.pixelSize: 13
               wrapMode: Text.Wrap
             }
@@ -265,16 +264,16 @@ Scope {
     Text {
       Layout.preferredWidth: implicitWidth
       text: row.label
-      color: theme.textSecondary
-      font.family: theme.uiFontFamily
+      color: Theme.textSecondary
+      font.family: Theme.uiFontFamily
       font.pixelSize: 13
     }
     Item { Layout.fillWidth: true }
     Text {
       visible: !row.copyable
       text: row.value || row.placeholder
-      color: theme.textPrimary
-      font.family: theme.uiFontFamily
+      color: Theme.textPrimary
+      font.family: Theme.uiFontFamily
       font.pixelSize: 13
     }
     ShellButtonBase {
@@ -294,19 +293,19 @@ Scope {
         Text {
           Layout.fillWidth: true
           text: row.value || row.placeholder
-          color: row.copied ? theme.success : theme.textPrimary
-          font.family: theme.uiFontFamily
+          color: row.copied ? Theme.success : Theme.textPrimary
+          font.family: Theme.uiFontFamily
           font.pixelSize: 13
           elide: Text.ElideMiddle
           horizontalAlignment: Text.AlignRight
         }
-        ShellSymbol { symbol: row.copied ? "check" : "copy"; tint: row.copied ? theme.success : theme.textMuted; size: 14; visible: copyButton.enabled }
+        ShellSymbol { symbol: row.copied ? "check" : "copy"; tint: row.copied ? Theme.success : Theme.textMuted; size: 14; visible: copyButton.enabled }
       }
       background: Rectangle {
-        radius: theme.controlRadius
-        color: copyButton.hovered || copyButton.down ? theme.surfaceHover : "transparent"
+        radius: Theme.controlRadius
+        color: copyButton.hovered || copyButton.down ? Theme.surfaceHover : "transparent"
         border.width: copyButton.visualFocus ? 2 : 0
-        border.color: theme.accent
+        border.color: Theme.accent
       }
     }
   }
@@ -316,9 +315,9 @@ Scope {
     property string direction
     Layout.fillWidth: true
     spacing: 5
-    ShellSymbol { symbol: parent.glyph; tint: theme.info; size: 16 }
-    Text { text: parent.label; color: theme.textPrimary; font.family: theme.uiFontFamily; font.pixelSize: 13 }
-    Text { text: parent.direction; color: theme.textMuted; font.family: theme.uiFontFamily; font.pixelSize: 11 }
+    ShellSymbol { symbol: parent.glyph; tint: Theme.info; size: 16 }
+    Text { text: parent.label; color: Theme.textPrimary; font.family: Theme.uiFontFamily; font.pixelSize: 13 }
+    Text { text: parent.direction; color: Theme.textMuted; font.family: Theme.uiFontFamily; font.pixelSize: 11 }
     Item { Layout.fillWidth: true }
   }
 }

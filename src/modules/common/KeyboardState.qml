@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Io
+import "../config"
 
 Scope {
   id: root
@@ -9,10 +10,8 @@ Scope {
   property string backend: Quickshell.env("DESKTOP_SHELL_BACKEND")
   property var data: ({ name: "", layout: "", index: -1 })
   readonly property string label: Number(data.index) >= 0
-    ? config.keyboardLayoutLabel(data.index) : "--"
+    ? ShellConfig.keyboardLayoutLabel(data.index) : "--"
   property bool refreshPending: false
-
-  ShellConfig { id: config }
 
   function refresh() {
     if (sample.running)

@@ -6,6 +6,7 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import "../common"
+import "../config"
 
 Scope {
   id: root
@@ -17,14 +18,9 @@ Scope {
   required property var barSurface
   readonly property var screen: placement.screen
 
-  Theme {
-    id: theme
-  }
-
-  ShellConfig { id: shellConfig }
   ScreenPlacement {
     id: placement
-    configuration: shellConfig
+    configuration: ShellConfig
     onRemoved: root.closeCalendar()
   }
   MotionTransition {
@@ -135,7 +131,7 @@ Scope {
     screenHeight: root.screen?.height || 0
     barHeight: root.barSurface?.height || 0
     preferredWidth: 390
-    gap: theme.barPopoverGap
+    gap: Theme.barPopoverGap
     active: root.open
     onAnchorLost: root.closeCalendar()
   }
@@ -197,8 +193,8 @@ Scope {
           x: popupPlacement.x
           y: popupPlacement.y
           radius: 14
-          color: Qt.alpha(theme.bgSolid, 0.86)
-          border.color: theme.borderSubtle
+          color: Qt.alpha(Theme.bgSolid, 0.86)
+          border.color: Theme.borderSubtle
           border.width: 1
           clip: true
           opacity: surfaceTransition.progress
@@ -237,8 +233,8 @@ Scope {
                 Text {
                   Layout.fillWidth: true
                   text: Qt.formatDate(root.today, "dddd").toUpperCase()
-                  color: theme.utility
-                  font.family: theme.uiFontFamily
+                  color: Theme.utility
+                  font.family: Theme.uiFontFamily
                   font.pixelSize: 11
                   font.bold: true
                   elide: Text.ElideRight
@@ -247,8 +243,8 @@ Scope {
                 Text {
                   Layout.fillWidth: true
                   text: Qt.formatDate(root.today, "d MMMM yyyy")
-                  color: theme.textPrimary
-                  font.family: theme.uiFontFamily
+                  color: Theme.textPrimary
+                  font.family: Theme.uiFontFamily
                   font.pixelSize: 22
                   font.bold: true
                   elide: Text.ElideRight
@@ -258,7 +254,7 @@ Scope {
               Rectangle {
                 Layout.fillWidth: true
                 Layout.preferredHeight: 1
-                color: theme.borderSubtle
+                color: Theme.borderSubtle
               }
 
               RowLayout {
@@ -275,8 +271,8 @@ Scope {
                 Text {
                   Layout.fillWidth: true
                   text: Qt.formatDate(new Date(root.viewYear, root.viewMonth, 1), "MMMM yyyy")
-                  color: theme.textSecondary
-                  font.family: theme.uiFontFamily
+                  color: Theme.textSecondary
+                  font.family: Theme.uiFontFamily
                   font.pixelSize: 15
                   font.bold: true
                   horizontalAlignment: Text.AlignHCenter
@@ -302,8 +298,8 @@ Scope {
                   Layout.preferredWidth: 24
                   Layout.preferredHeight: 24
                   text: "#"
-                  color: theme.textMuted
-                  font.family: theme.uiFontFamily
+                  color: Theme.textMuted
+                  font.family: Theme.uiFontFamily
                   font.pixelSize: 9
                   font.bold: true
                   horizontalAlignment: Text.AlignHCenter
@@ -322,8 +318,8 @@ Scope {
                     required property string narrowName
 
                     text: narrowName.toUpperCase()
-                    color: theme.textMuted
-                    font.family: theme.uiFontFamily
+                    color: Theme.textMuted
+                    font.family: Theme.uiFontFamily
                     font.pixelSize: 10
                     font.bold: true
                     horizontalAlignment: Text.AlignHCenter
@@ -342,8 +338,8 @@ Scope {
                     required property int weekNumber
 
                     text: weekNumber
-                    color: theme.textMuted
-                    font.family: theme.uiFontFamily
+                    color: Theme.textMuted
+                    font.family: Theme.uiFontFamily
                     font.pixelSize: 9
                     font.bold: true
                     horizontalAlignment: Text.AlignHCenter
@@ -376,13 +372,13 @@ Scope {
                       width: 30
                       height: 30
                       radius: 9
-                      color: dayCell.isToday ? theme.accent : "transparent"
+                      color: dayCell.isToday ? Theme.accent : "transparent"
 
                       Text {
                         anchors.centerIn: parent
                         text: dayCell.model.day
-                        color: dayCell.isToday ? theme.textOnAccent : theme.textSecondary
-                        font.family: theme.uiFontFamily
+                        color: dayCell.isToday ? Theme.textOnAccent : Theme.textSecondary
+                        font.family: Theme.uiFontFamily
                         font.pixelSize: 12
                         font.bold: dayCell.isToday
                         horizontalAlignment: Text.AlignHCenter
@@ -394,7 +390,7 @@ Scope {
               }
 
               ShellButton {
-                colors: theme
+                colors: Theme
                 Layout.alignment: Qt.AlignHCenter
                 Layout.preferredHeight: 20
                 label: "Return to today"
@@ -412,7 +408,7 @@ Scope {
   }
 
   component CalendarButton: ShellButton {
-    colors: theme
+    colors: Theme
     Layout.preferredWidth: 34
     Layout.preferredHeight: 30
   }

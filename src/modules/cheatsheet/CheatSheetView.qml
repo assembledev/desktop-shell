@@ -7,6 +7,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
 import "../common"
+import "../config"
 
 Scope {
   id: root
@@ -14,14 +15,9 @@ Scope {
   function cancelTask() { closeSheet(); }
   onOpenChanged: { if (!open && taskHost) taskHost.releaseTask(root); }
 
-  Theme {
-    id: theme
-  }
-
-  ShellConfig { id: shellConfig }
   ScreenPlacement {
     id: placement
-    configuration: shellConfig
+    configuration: ShellConfig
     onRemoved: root.closeSheet()
   }
   MotionTransition {
@@ -29,7 +25,7 @@ Scope {
     requested: root.open
   }
 
-  property string hotkeysPath: Quickshell.env("DESKTOP_SHELL_HOTKEYS_JSON")
+  property string hotkeysPath: Quickshell.env("DESKTOP_SHELL_CONFIG")
   property bool open: false
   property var entries: []
   property var categories: []
@@ -294,8 +290,8 @@ Scope {
     }).join("\n");
   }
   component ReferenceText: Text {
-    color: theme.textPrimary
-    font.family: theme.uiFontFamily
+    color: Theme.textPrimary
+    font.family: Theme.uiFontFamily
     font.pixelSize: 13
     textFormat: Text.PlainText
     wrapMode: Text.Wrap
@@ -309,10 +305,10 @@ Scope {
     return tokens;
   }
   function keyTone(key) {
-    if (key === "Super") return theme.accent;
-    if (key === "Alt" || key === "Left Alt" || key === "Right Alt") return theme.info;
-    if (key === "Shift") return theme.utility;
-    return theme.textPrimary;
+    if (key === "Super") return Theme.accent;
+    if (key === "Alt" || key === "Left Alt" || key === "Right Alt") return Theme.info;
+    if (key === "Shift") return Theme.utility;
+    return Theme.textPrimary;
   }
   component ShortcutChord: Flow {
     id: chord
@@ -362,7 +358,7 @@ Scope {
       y: 8
       width: parent.width - x
       text: action.entry.title
-      color: theme.textSecondary
+      color: Theme.textSecondary
     }
   }
   component SectionHeading: Item {
@@ -379,7 +375,7 @@ Scope {
       y: 28
       width: parent.width
       height: 1
-      color: theme.borderMuted
+      color: Theme.borderMuted
     }
   }
   component KeyFirstSection: Column {
@@ -411,7 +407,7 @@ Scope {
 
     Rectangle {
       anchors.fill: parent
-      color: theme.surfaceScrim
+      color: Theme.surfaceScrim
       opacity: surfaceTransition.progress
       MouseArea {
         anchors.fill: parent
@@ -425,10 +421,10 @@ Scope {
       width: Math.min(1200, window.width - 56)
       height: Math.min(window.height - 56, Math.max(680, contentColumns.implicitHeight + 118))
       anchors.centerIn: parent
-      radius: theme.groupRadius
-      color: theme.surface
+      radius: Theme.groupRadius
+      color: Theme.surface
       border.width: 1
-      border.color: theme.borderSubtle
+      border.color: Theme.borderSubtle
       clip: true
       opacity: surfaceTransition.progress
       scale: 0.95 + surfaceTransition.progress * 0.05
@@ -452,7 +448,7 @@ Scope {
           font.bold: true
         }
         ShellButton {
-          colors: theme
+          colors: Theme
           glyph: "close"
           tooltip: "Close shortcuts"
           flatAction: true
@@ -465,7 +461,7 @@ Scope {
         y: 64
         width: parent.width - 48
         height: 1
-        color: theme.borderMuted
+        color: Theme.borderMuted
       }
 
       Row {
@@ -498,7 +494,7 @@ Scope {
         width: parent.width - 48
         visible: root.categories.length === 0 || root.message.length > 0
         text: root.message.length > 0 ? root.message : "No shortcuts"
-        color: theme.textSecondary
+        color: Theme.textSecondary
         horizontalAlignment: Text.AlignHCenter
       }
     }

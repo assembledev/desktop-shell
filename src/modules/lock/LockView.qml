@@ -2,13 +2,10 @@ import QtQuick
 import QtQuick.Window
 import "../common"
 import "../bar"
+import "../config"
 
 Item {
   id: root
-
-  Theme {
-    id: theme
-  }
 
   BarSpacing {
     id: statusSpacing
@@ -33,7 +30,7 @@ Item {
   property real entranceProgress: 0
   property real fieldShake: 0
 
-  readonly property color bg: theme.bgSolid
+  readonly property color bg: Theme.bgSolid
   readonly property int fieldWidth: Math.max(0, Math.min(420, width - 48))
 
   signal appendText(string text)
@@ -90,15 +87,15 @@ Item {
       anchors.fill: parent
       gradient: Gradient {
         orientation: Gradient.Vertical
-        GradientStop { position: 0.0; color: Qt.alpha(theme.bgSolid, 0.86) }
-        GradientStop { position: 0.42; color: Qt.alpha(theme.bgSolid, 0.84) }
-        GradientStop { position: 1.0; color: Qt.alpha(theme.bgSolid, 0.92) }
+        GradientStop { position: 0.0; color: Qt.alpha(Theme.bgSolid, 0.86) }
+        GradientStop { position: 0.42; color: Qt.alpha(Theme.bgSolid, 0.84) }
+        GradientStop { position: 1.0; color: Qt.alpha(Theme.bgSolid, 0.92) }
       }
     }
 
     Rectangle {
       anchors.fill: parent
-      color: theme.surfaceScrim
+      color: Theme.surfaceScrim
     }
   }
 
@@ -147,8 +144,8 @@ Item {
 
       Text {
         text: root.keyboardText
-        color: theme.textSecondary
-        font.family: theme.uiFontFamily
+        color: Theme.textSecondary
+        font.family: Theme.uiFontFamily
         font.pixelSize: 13
         height: 24
         verticalAlignment: Text.AlignVCenter
@@ -159,7 +156,7 @@ Item {
         width: 1
         height: 12
         anchors.verticalCenter: parent.verticalCenter
-        color: theme.border
+        color: Theme.border
       }
 
       Row {
@@ -169,9 +166,9 @@ Item {
 
         Text {
           text: root.batteryIcon
-          color: root.batterySeverity === "critical" ? theme.danger
-            : root.batterySeverity === "low" ? theme.warning : theme.resource
-          font.family: theme.fontFamily
+          color: root.batterySeverity === "critical" ? Theme.danger
+            : root.batterySeverity === "low" ? Theme.warning : Theme.resource
+          font.family: Theme.fontFamily
           font.pixelSize: 15
           height: parent.height
           verticalAlignment: Text.AlignVCenter
@@ -179,8 +176,8 @@ Item {
 
         Text {
           text: root.batteryText
-          color: root.batterySeverity === "critical" ? theme.danger : theme.textSecondary
-          font.family: theme.uiFontFamily
+          color: root.batterySeverity === "critical" ? Theme.danger : Theme.textSecondary
+          font.family: Theme.uiFontFamily
           font.pixelSize: 13
           height: parent.height
           verticalAlignment: Text.AlignVCenter
@@ -199,8 +196,8 @@ Item {
       Text {
         width: parent.width
         text: root.clockText
-        color: theme.textPrimary
-        font.family: theme.uiFontFamily
+        color: Theme.textPrimary
+        font.family: Theme.uiFontFamily
         font.pixelSize: Math.max(56, Math.min(96, root.width * 0.075))
         font.weight: Font.Normal
         horizontalAlignment: Text.AlignHCenter
@@ -209,8 +206,8 @@ Item {
       Text {
         width: parent.width
         text: root.dateText
-        color: theme.textSecondary
-        font.family: theme.uiFontFamily
+        color: Theme.textSecondary
+        font.family: Theme.uiFontFamily
         font.pixelSize: 16
         horizontalAlignment: Text.AlignHCenter
         elide: Text.ElideRight
@@ -221,8 +218,8 @@ Item {
       Text {
         width: parent.width
         text: root.userText
-        color: theme.textMuted
-        font.family: theme.uiFontFamily
+        color: Theme.textMuted
+        font.family: Theme.uiFontFamily
         font.pixelSize: 13
         horizontalAlignment: Text.AlignHCenter
         elide: Text.ElideRight
@@ -233,8 +230,8 @@ Item {
         width: parent.width
         height: 56
         radius: 10
-        color: Qt.alpha(theme.bgRaised, 0.94)
-        border.color: root.failed ? theme.danger : Qt.alpha(theme.accent, 0.45)
+        color: Qt.alpha(Theme.bgRaised, 0.94)
+        border.color: root.failed ? Theme.danger : Qt.alpha(Theme.accent, 0.45)
         border.width: 1
         transform: Translate { x: root.fieldShake }
 
@@ -255,8 +252,8 @@ Item {
           anchors.leftMargin: 18
           anchors.verticalCenter: parent.verticalCenter
           text: ""
-          color: root.failed ? theme.danger : theme.accent
-          font.family: theme.fontFamily
+          color: root.failed ? Theme.danger : Theme.accent
+          font.family: Theme.fontFamily
           font.pixelSize: 16
 
           SequentialAnimation on opacity {
@@ -281,8 +278,8 @@ Item {
             width: parent.width
             text: root.authRunning ? "Checking…" : "Password"
             visible: root.passwordLength === 0 || root.authRunning
-            color: theme.textMuted
-            font.family: theme.uiFontFamily
+            color: Theme.textMuted
+            font.family: Theme.uiFontFamily
             font.pixelSize: 15
             elide: Text.ElideRight
           }
@@ -298,15 +295,15 @@ Item {
                 width: 5
                 height: 5
                 radius: 2.5
-                color: theme.textPrimary
+                color: Theme.textPrimary
               }
             }
 
             Text {
               visible: root.passwordLength > 24
               text: "+"
-              color: theme.textPrimary
-              font.family: theme.uiFontFamily
+              color: Theme.textPrimary
+              font.family: Theme.uiFontFamily
               font.pixelSize: 12
               anchors.verticalCenter: parent.verticalCenter
             }
@@ -321,13 +318,13 @@ Item {
           width: 36
           height: 36
           radius: 6
-          color: submitMouse.containsMouse && submitMouse.enabled ? theme.surfaceHover : "transparent"
+          color: submitMouse.containsMouse && submitMouse.enabled ? Theme.surfaceHover : "transparent"
 
           Text {
             anchors.centerIn: parent
             text: ""
-            color: submitMouse.enabled ? theme.accent : theme.textMuted
-            font.family: theme.fontFamily
+            color: submitMouse.enabled ? Theme.accent : Theme.textMuted
+            font.family: Theme.fontFamily
             font.pixelSize: 16
           }
 
@@ -347,8 +344,8 @@ Item {
         width: parent.width
         height: 40
         text: root.authRunning ? "" : (root.message || (root.failed ? "Wrong password" : ""))
-        color: root.failed ? theme.danger : theme.textMuted
-        font.family: theme.uiFontFamily
+        color: root.failed ? Theme.danger : Theme.textMuted
+        font.family: Theme.uiFontFamily
         font.pixelSize: 13
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.Wrap

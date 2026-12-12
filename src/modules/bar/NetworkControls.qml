@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Layouts
 import QtQuick.Window
 import "../common"
+import "../config"
 
 Item {
   id: network
@@ -30,7 +31,6 @@ Item {
   Layout.preferredWidth: visible ? content.implicitWidth : 0
   Layout.preferredHeight: targetHeight
 
-  Theme { id: theme }
   function status(control) {
     const current = controller.status(control);
     if (control.id !== "tailscale" || controller.sharedTailscaleStatus || !tailscaleModel || !tailscaleModel.fresh) return current;
@@ -92,8 +92,8 @@ Item {
             height: 24
             radius: 7
             color: statusItem.failed
-              ? Qt.alpha(theme.danger, itemMouse.containsMouse ? 0.18 : 0.09)
-              : (itemMouse.containsMouse ? theme.surfaceAccent : "transparent")
+              ? Qt.alpha(Theme.danger, itemMouse.containsMouse ? 0.18 : 0.09)
+              : (itemMouse.containsMouse ? Theme.surfaceAccent : "transparent")
 
             Behavior on color {
               MotionColorAnimation { role: MotionNumberAnimation.Feedback }
@@ -125,8 +125,8 @@ Item {
               text: statusItem.failed
                 ? ((modelData.label || statusItem.currentStatus.text || "Network") + " !")
                 : (statusItem.currentStatus.text || modelData.label || "")
-              color: statusItem.failed ? theme.danger : theme.textPrimary
-              font.family: theme.uiFontFamily
+              color: statusItem.failed ? Theme.danger : Theme.textPrimary
+              font.family: Theme.uiFontFamily
               font.pixelSize: 16
               font.bold: true
             }
@@ -136,9 +136,9 @@ Item {
               height: 6
               radius: 3
               anchors.verticalCenter: parent.verticalCenter
-              color: statusItem.failed ? theme.danger : statusItem.busy
-                ? theme.warning
-                : (statusItem.active ? theme.success : (statusItem.login ? theme.warning : theme.textMuted))
+              color: statusItem.failed ? Theme.danger : statusItem.busy
+                ? Theme.warning
+                : (statusItem.active ? Theme.success : (statusItem.login ? Theme.warning : Theme.textMuted))
             }
           }
 
@@ -154,14 +154,14 @@ Item {
         ShellButton {
           id: detailsArrow
           visible: hasDetails
-          colors: theme
+          colors: Theme
           glyph: "down"
           Accessible.name: hasProfiles ? (modelData.label || modelData.id) + " profiles" : "Tailscale peers"
           Layout.preferredWidth: 20
           Layout.preferredHeight: 28
           horizontalPadding: 2
           flatAction: true
-          accent: (hasProfiles ? network.profileDetailsId === modelData.id : network.tailscaleDetailsOpen) ? theme.info : theme.textPrimary
+          accent: (hasProfiles ? network.profileDetailsId === modelData.id : network.tailscaleDetailsOpen) ? Theme.info : Theme.textPrimary
           onClicked: hasProfiles ? network.profilesRequested(modelData.id, detailsArrow) : network.tailscaleDetailsRequested(detailsArrow)
         }
 
@@ -171,7 +171,7 @@ Item {
           Layout.leftMargin: hasDetails && visible ? network.itemGap : 0
           Layout.preferredHeight: 14
           Layout.alignment: Qt.AlignVCenter
-          color: Qt.alpha(theme.textMuted, 0.44)
+          color: Qt.alpha(Theme.textMuted, 0.44)
           radius: 1
         }
       }

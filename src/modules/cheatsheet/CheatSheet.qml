@@ -2,13 +2,13 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import "../common"
+import "../config"
 
 Scope {
   id: root
   property var taskHost: null
 
-  ShellConfig { id: shellConfig }
-  ScreenPlacement { id: commandPlacement; configuration: shellConfig }
+  ScreenPlacement { id: commandPlacement; configuration: ShellConfig }
 
   property var pendingCalls: []
 

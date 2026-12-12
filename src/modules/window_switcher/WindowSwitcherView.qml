@@ -8,6 +8,7 @@ import "../common"
 import "../common/HyprlandWindow.js" as HyprlandWindow
 import "../launcher/LauncherSearch.js" as LauncherSearch
 import "SwitcherLayout.js" as SwitcherLayout
+import "../config"
 
 Scope {
   id: root
@@ -15,14 +16,9 @@ Scope {
   function cancelTask() { cancel(); }
   onSessionActiveChanged: { if (!sessionActive && taskHost) taskHost.releaseTask(root); }
 
-  Theme {
-    id: switcherTheme
-  }
-
-  ShellConfig { id: shellConfig }
   ScreenPlacement {
     id: placement
-    configuration: shellConfig
+    configuration: ShellConfig
     onRemoved: root.cancel()
   }
   HyprlandAdapter { id: hyprland }
@@ -47,7 +43,7 @@ Scope {
     onLoadFailed: root.savedLayouts = ({})
   }
 
-  readonly property var workspaceItems: shellConfig.workspaceItems()
+  readonly property var workspaceItems: ShellConfig.workspaceItems()
   readonly property var workspaces: workspaceItems.map(item => item.id)
   readonly property var workspaceRows: SwitcherLayout.workspaceRows(workspaceItems)
   readonly property int panelInset: 16
@@ -89,12 +85,10 @@ Scope {
   property var activeWindow: ({})
   property var focusOrder: []
   property bool stateRefreshQueued: false
-  readonly property var desktopApplications: DesktopEntries.applications.values || []
   readonly property var selectedWindow: windowByAddress(selectedAddress)
   readonly property int selectedWorkspace: Number(selectedWindow?.workspace?.id || 0)
   readonly property int draggingWorkspace: Number(windowByAddress(draggingAddress)?.workspace?.id || 0)
 
-  readonly property var applicationIdentities: LauncherSearch.applicationIdentityIndex(desktopApplications)
   readonly property var workspaceWindowIndex: HyprlandWindow.indexWindowsByWorkspace(windows, validWindow)
   readonly property var windowsByAddress: {
     const indexed = Object.create(null);
@@ -193,7 +187,7 @@ Scope {
   }
 
   function applicationForWindow(win) {
-    return LauncherSearch.applicationForWindow(applicationIdentities, win);
+    return ApplicationIndex.forWindow(win);
   }
 
   function iconSource(win) {
@@ -707,7 +701,7 @@ Scope {
       active: surfaceTransition.presented
       sourceComponent: Rectangle {
         id: switcherSurface
-        color: switcherTheme.surfaceScrim
+        color: Theme.surfaceScrim
         opacity: surfaceTransition.progress
         focus: true
 
@@ -780,8 +774,8 @@ Scope {
           height: Math.min(Math.max(1, parent.height - 32), headerHeight + gridHeight + footerHeight)
           anchors.centerIn: parent
           radius: 16
-          color: switcherTheme.surface
-          border.color: switcherTheme.border
+          color: Theme.surface
+          border.color: Theme.border
           border.width: 1
           scale: 0.98 + surfaceTransition.progress * 0.02
           transform: Translate { y: (1 - surfaceTransition.progress) * 12 }
@@ -802,7 +796,7 @@ Scope {
               Layout.preferredWidth: 29
               Layout.preferredHeight: 29
               source: root.iconSource(root.selectedWindow)
-              tint: switcherTheme.textSecondary
+              tint: Theme.textSecondary
             }
 
             ColumnLayout {
@@ -812,8 +806,8 @@ Scope {
               Text {
                 Layout.fillWidth: true
                 text: root.selectedWindow?.title || root.selectedWindow?.class || "Windows"
-                color: switcherTheme.textPrimary
-                font.family: switcherTheme.uiFontFamily
+                color: Theme.textPrimary
+                font.family: Theme.uiFontFamily
                 font.pixelSize: 17
                 font.weight: Font.DemiBold
                 elide: Text.ElideRight
@@ -823,8 +817,8 @@ Scope {
                 Layout.fillWidth: true
                 visible: text.length > 0
                 text: root.applicationForWindow(root.selectedWindow)?.name || root.selectedWindow?.class || ""
-                color: switcherTheme.textMuted
-                font.family: switcherTheme.uiFontFamily
+                color: Theme.textMuted
+                font.family: Theme.uiFontFamily
                 font.pixelSize: 11
                 elide: Text.ElideRight
               }
@@ -883,7 +877,6 @@ Scope {
                       id: previewCard
                       required property var modelData
                       controller: root
-                      theme: switcherTheme
                       slot: modelData
                       anchors.verticalCenter: workspaceRow.verticalCenter
                       width: previewCard.windows.length > 0 ? workspaceRow.rowLayout?.windowWidth || 0
@@ -901,8 +894,8 @@ Scope {
             anchors.bottom: parent.bottom
             anchors.bottomMargin: 8
             text: "Arrows to select  ·  Release Alt to focus"
-            color: switcherTheme.textMuted
-            font.family: switcherTheme.uiFontFamily
+            color: Theme.textMuted
+            font.family: Theme.uiFontFamily
             font.pixelSize: 11
           }
         }

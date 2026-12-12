@@ -40,7 +40,7 @@ Scope {
   NetworkState {
     id: networkState
     backend: root.backend
-    configPath: Quickshell.env("DESKTOP_SHELL_NETWORK_CONTROLS")
+    configPath: Quickshell.env("DESKTOP_SHELL_CONFIG")
     tailscaleDetailsActive: tailscaleState.detailsActive
   }
 

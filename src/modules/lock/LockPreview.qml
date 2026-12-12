@@ -8,10 +8,9 @@ import "../config"
 Scope {
   id: root
 
-  ShellConfig { id: shellConfig }
   ScreenPlacement {
     id: placement
-    configuration: shellConfig
+    configuration: ShellConfig
     onRemoved: root.open = false
   }
 
@@ -74,7 +73,7 @@ Scope {
       clockText: root.clockText
       dateText: root.dateText
       userText: Quickshell.env("USER") || Quickshell.env("LOGNAME")
-      keyboardText: shellConfig.keyboardLayoutLabel(0)
+      keyboardText: ShellConfig.keyboardLayoutLabel(0)
       batteryVisible: true
       batteryText: "44%"
       batteryIcon: "󰂄"

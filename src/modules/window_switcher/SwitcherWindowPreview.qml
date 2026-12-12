@@ -4,13 +4,13 @@ import QtQuick
 import Quickshell.Wayland
 import Quickshell.Widgets
 import "../common"
+import "../config"
 import "../common/HyprlandWindow.js" as HyprlandWindow
 
 ClippingRectangle {
   id: tile
 
   required property var controller
-  required property Theme theme
   required property string address
   required property var geometry
   required property int workspace
@@ -35,9 +35,9 @@ ClippingRectangle {
   height: geometry.height
   visible: geometry.width > 0 && (inViewport || dragging)
   radius: Math.min(7, height / 5, width / 5)
-  color: theme.bgRaised
-  border.color: dropTarget ? theme.special : selected ? theme.accent
-    : pointer.containsMouse ? theme.border : theme.borderSubtle
+  color: Theme.bgRaised
+  border.color: dropTarget ? Theme.special : selected ? Theme.accent
+    : pointer.containsMouse ? Theme.border : Theme.borderSubtle
   border.width: selected || dropTarget ? 2 : 1
   z: dragging ? 60 : (selected ? 10 : windowData?.floating ? 3 : 2)
   contentUnderBorder: true
@@ -101,7 +101,7 @@ ClippingRectangle {
       width: Math.min(34, preview.width * 0.42, preview.height * 0.47)
       height: width
       source: tile.applicationIcon
-      tint: tile.theme.textMuted
+      tint: Theme.textMuted
     }
   }
 
@@ -112,7 +112,7 @@ ClippingRectangle {
     anchors.right: parent.right
     anchors.bottom: parent.bottom
     height: 22
-    color: tile.selected ? tile.theme.selectedBg : tile.theme.bgSolid
+    color: tile.selected ? Theme.selectedBg : Theme.bgSolid
 
     SwitcherAppIcon {
       id: icon
@@ -123,7 +123,7 @@ ClippingRectangle {
       anchors.leftMargin: 7
       anchors.verticalCenter: parent.verticalCenter
       source: tile.applicationIcon
-      tint: tile.theme.textSecondary
+      tint: Theme.textSecondary
     }
 
     Text {
@@ -132,8 +132,8 @@ ClippingRectangle {
       anchors.rightMargin: 6
       verticalAlignment: Text.AlignVCenter
       text: tile.title
-      color: tile.selected ? tile.theme.textPrimary : tile.theme.textSecondary
-      font.family: tile.theme.uiFontFamily
+      color: tile.selected ? Theme.textPrimary : Theme.textSecondary
+      font.family: Theme.uiFontFamily
       font.pixelSize: 11
       elide: Text.ElideRight
     }

@@ -17,7 +17,7 @@ while IFS= read -r -d '' config_key && IFS= read -r -d '' config_value; do
   case "$config_key" in
     DESKTOP_SHELL_*) export "${config_key?}" ;;
   esac
-done < <(jq -je -f "${BASH_SOURCE[0]%/*}/config-environment.jq" "$desktop_shell_config" 2>/dev/null)
+done < <(jq -je --slurpfile defaults "${DESKTOP_SHELL_DEFAULT_CONFIG:-/dev/null}" -f "${BASH_SOURCE[0]%/*}/config-environment.jq" "$desktop_shell_config" 2>/dev/null)
 config_reader_pid=$!
 if ! wait "$config_reader_pid"; then
   printf 'desktop-shell: invalid configuration: %s\n' "$desktop_shell_config" >&2
@@ -26,8 +26,6 @@ fi
 unset config_key config_value config_reader_pid
 
 export DESKTOP_SHELL_CONFIG="$desktop_shell_config"
-export DESKTOP_SHELL_NETWORK_CONTROLS="$desktop_shell_config"
-export DESKTOP_SHELL_HOTKEYS_JSON="$desktop_shell_config"
 
 if [ -n "$recording_state_file" ] && [ "${recording_state_file#/}" = "$recording_state_file" ]; then
   recording_state_file="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/$recording_state_file"

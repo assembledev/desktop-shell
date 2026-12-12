@@ -6,18 +6,14 @@ import Quickshell.Hyprland
 import Quickshell.Wayland
 import Quickshell.Widgets
 import "../common"
+import "../config"
 
 Scope {
   id: root
 
-  Theme {
-    id: theme
-  }
-
-  ShellConfig { id: shellConfig }
   ScreenPlacement {
     id: placement
-    configuration: shellConfig
+    configuration: ShellConfig
     onRemoved: root.hide()
   }
 
@@ -39,8 +35,8 @@ Scope {
     return artist || album || playerName;
   }
   readonly property color artworkTone: hasLocalArtwork
-    ? (artworkPalette.colors[0] ?? theme.special)
-    : theme.special
+    ? (artworkPalette.colors[0] ?? Theme.special)
+    : Theme.special
 
   MotionTransition {
     id: surfaceTransition
@@ -155,7 +151,7 @@ Scope {
       id: card
       anchors.fill: parent
       radius: 16
-      color: theme.surface
+      color: Theme.surface
       border.color: Qt.alpha(root.artworkTone, 0.54)
       border.width: 1
       contentUnderBorder: true
@@ -176,8 +172,8 @@ Scope {
         gradient: Gradient {
           orientation: Gradient.Horizontal
           GradientStop { position: 0; color: Qt.alpha(root.artworkTone, 0.22) }
-          GradientStop { position: 0.56; color: Qt.alpha(theme.special, 0.07) }
-          GradientStop { position: 1; color: Qt.alpha(theme.bgSolid, 0.12) }
+          GradientStop { position: 0.56; color: Qt.alpha(Theme.special, 0.07) }
+          GradientStop { position: 1; color: Qt.alpha(Theme.bgSolid, 0.12) }
         }
       }
 
@@ -198,8 +194,8 @@ Scope {
           Layout.preferredWidth: 64
           Layout.preferredHeight: 64
           radius: 11
-          color: Qt.alpha(theme.special, 0.15)
-          border.color: Qt.alpha(theme.textPrimary, 0.2)
+          color: Qt.alpha(Theme.special, 0.15)
+          border.color: Qt.alpha(Theme.textPrimary, 0.2)
           border.width: 1
           contentUnderBorder: true
 
@@ -219,8 +215,8 @@ Scope {
             anchors.centerIn: parent
             visible: artworkImage.status !== Image.Ready
             text: "󰎈"
-            color: theme.special
-            font.family: theme.fontFamily
+            color: Theme.special
+            font.family: Theme.fontFamily
             font.pixelSize: 26
           }
         }
@@ -240,13 +236,13 @@ Scope {
               Layout.preferredWidth: 16
               Layout.preferredHeight: 3
               radius: 2
-              color: theme.special
+              color: Theme.special
             }
 
             Text {
               text: "NOW PLAYING"
-              color: theme.textMuted
-              font.family: theme.uiFontFamily
+              color: Theme.textMuted
+              font.family: Theme.uiFontFamily
               font.pixelSize: 9
               font.bold: true
               font.letterSpacing: 1
@@ -256,22 +252,22 @@ Scope {
               Layout.preferredWidth: 3
               Layout.preferredHeight: 3
               radius: 2
-              color: theme.textMuted
+              color: Theme.textMuted
             }
 
             Text {
               Layout.fillWidth: true
               text: root.playerName.toUpperCase()
-              color: theme.textMuted
-              font.family: theme.uiFontFamily
+              color: Theme.textMuted
+              font.family: Theme.uiFontFamily
               font.pixelSize: 9
               elide: Text.ElideRight
             }
 
             Text {
               text: root.hasKnownLength ? root.formatTime(root.playbackLength) : "--:--"
-              color: root.hovered ? theme.textSecondary : theme.textMuted
-              font.family: theme.uiFontFamily
+              color: root.hovered ? Theme.textSecondary : Theme.textMuted
+              font.family: Theme.uiFontFamily
               font.pixelSize: 9
               font.bold: root.hovered
             }
@@ -280,8 +276,8 @@ Scope {
           Text {
             Layout.fillWidth: true
             text: root.title
-            color: theme.textPrimary
-            font.family: theme.uiFontFamily
+            color: Theme.textPrimary
+            font.family: Theme.uiFontFamily
             font.pixelSize: 13
             font.bold: true
             elide: Text.ElideRight
@@ -290,8 +286,8 @@ Scope {
           Text {
             Layout.fillWidth: true
             text: root.subtitle
-            color: theme.textSecondary
-            font.family: theme.uiFontFamily
+            color: Theme.textSecondary
+            font.family: Theme.uiFontFamily
             font.pixelSize: 10
             elide: Text.ElideRight
           }
@@ -304,9 +300,9 @@ Scope {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         duration: root.displayTimeout
-        trackColor: theme.surfaceMuted
+        trackColor: Theme.surfaceMuted
         accentColor: Qt.alpha(root.artworkTone, 0.86)
-        hoverAccentColor: theme.special
+        hoverAccentColor: Theme.special
         onExpired: root.hide()
       }
 

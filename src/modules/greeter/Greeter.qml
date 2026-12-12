@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Services.Greetd
 import "../common"
 import "../lock"
+import "../config"
 
 Scope {
   id: root
@@ -146,11 +147,7 @@ Scope {
   FloatingWindow {
     id: window
     visible: true
-    color: theme.bgSolid
-
-    Theme {
-      id: theme
-    }
+    color: Theme.bgSolid
 
     Component.onCompleted: root.refocus()
 

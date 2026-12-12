@@ -11,6 +11,7 @@ import Quickshell.Widgets
 import "../common"
 import "../common/HyprlandWindow.js" as HyprlandWindow
 import "LauncherSearch.js" as LauncherSearch
+import "../config"
 
 Scope {
   id: root
@@ -27,21 +28,16 @@ Scope {
       taskHost.releaseTask(root);
   }
 
-  Theme {
-    id: theme
-  }
-
-  ShellConfig { id: shellConfig }
   ScreenPlacement {
     id: placement
-    configuration: shellConfig
+    configuration: ShellConfig
     onRemoved: root.closeLauncher()
   }
   HyprlandAdapter { id: hyprland }
   ProfileController {
     id: profileController
     applications: root.apps
-    profiles: shellConfig.launchProfiles
+    profiles: ShellConfig.launchProfiles
     presentationWindows: root.windows
     onApplyFinished: root.scheduleStateSnapshot()
   }
@@ -93,16 +89,16 @@ Scope {
   readonly property string stateHome: Quickshell.env("XDG_STATE_HOME")
     || Quickshell.env("HOME") + "/.local/state"
   readonly property string launcherHistoryPath: stateHome + "/desktop-shell/launcher-usage.json"
-  readonly property color bg: theme.surfaceToast
-  readonly property color bgRaised: theme.surfaceRaised
-  readonly property color bgHover: theme.surfaceHover
-  readonly property color textPrimary: theme.textPrimary
-  readonly property color textMuted: theme.textMuted
-  readonly property color accent: theme.accent
-  readonly property color infoAccent: theme.info
-  readonly property color launchAccent: theme.utility
-  readonly property color focusAccent: theme.special
-  readonly property color resourceAccent: theme.resource
+  readonly property color bg: Theme.surfaceToast
+  readonly property color bgRaised: Theme.surfaceRaised
+  readonly property color bgHover: Theme.surfaceHover
+  readonly property color textPrimary: Theme.textPrimary
+  readonly property color textMuted: Theme.textMuted
+  readonly property color accent: Theme.accent
+  readonly property color infoAccent: Theme.info
+  readonly property color launchAccent: Theme.utility
+  readonly property color focusAccent: Theme.special
+  readonly property color resourceAccent: Theme.resource
   readonly property color modeAccent: mode === "focus" ? focusAccent : launchAccent
 
   function openLauncher(screen, requestedMode) {
@@ -307,7 +303,7 @@ Scope {
 
   function workspaceLabel(win) {
     const id = Number(win?.workspace?.id);
-    return Number.isFinite(id) ? shellConfig.workspaceLabel(id) : "?";
+    return Number.isFinite(id) ? ShellConfig.workspaceLabel(id) : "?";
   }
 
   function windowsForApp(app) {
@@ -795,7 +791,7 @@ Scope {
 
     Rectangle {
       anchors.fill: parent
-      color: theme.surfaceScrim
+      color: Theme.surfaceScrim
       opacity: surfaceTransition.progress
     }
 
@@ -814,8 +810,8 @@ Scope {
       anchors.verticalCenter: parent.verticalCenter
       anchors.verticalCenterOffset: 24
       radius: 14
-      color: theme.surface
-      border.color: theme.borderSubtle
+      color: Theme.surface
+      border.color: Theme.borderSubtle
       border.width: 1
       clip: true
 
@@ -845,8 +841,8 @@ Scope {
           Layout.fillWidth: true
           Layout.preferredHeight: 56
           radius: 10
-          color: theme.surfaceMuted
-          border.color: search.activeFocus ? root.accent : theme.borderSubtle
+          color: Theme.surfaceMuted
+          border.color: search.activeFocus ? root.accent : Theme.borderSubtle
           border.width: 1
 
           Text {
@@ -855,7 +851,7 @@ Scope {
             anchors.verticalCenter: parent.verticalCenter
             text: ""
             color: root.accent
-            font.family: theme.fontFamily
+            font.family: Theme.fontFamily
             font.pixelSize: 18
           }
 
@@ -898,13 +894,13 @@ Scope {
             height: parent.height - 12
             background: null
             color: root.textPrimary
-            selectedTextColor: theme.textOnAccent
+            selectedTextColor: Theme.textOnAccent
             selectionColor: root.accent
             placeholderText: root.mode === "focus"
               ? "Search open windows and tabs"
               : "Search applications or @profile"
             placeholderTextColor: root.textMuted
-            font.family: theme.uiFontFamily
+            font.family: Theme.uiFontFamily
             font.pixelSize: 16
             font.bold: true
 
@@ -1040,8 +1036,8 @@ Scope {
           Layout.fillWidth: true
           Layout.preferredHeight: 112
           radius: 18
-          color: theme.surfaceAccent
-          border.color: theme.borderMuted
+          color: Theme.surfaceAccent
+          border.color: Theme.borderMuted
 
           Column {
             anchors.centerIn: parent
@@ -1051,7 +1047,7 @@ Scope {
               anchors.horizontalCenter: parent.horizontalCenter
               text: root.mode === "focus" ? "󰖯" : (root.launchProfileQuery() !== null ? "󰐕" : "")
               color: root.mode === "focus" ? root.focusAccent : root.accent
-              font.family: theme.fontFamily
+              font.family: Theme.fontFamily
               font.pixelSize: 22
             }
 
@@ -1059,7 +1055,7 @@ Scope {
               anchors.horizontalCenter: parent.horizontalCenter
               text: root.emptyResultTitle()
               color: root.textPrimary
-              font.family: theme.uiFontFamily
+              font.family: Theme.uiFontFamily
               font.pixelSize: 18
               font.bold: true
             }
@@ -1068,7 +1064,7 @@ Scope {
               anchors.horizontalCenter: parent.horizontalCenter
               text: root.emptyResultDetail()
               color: root.textMuted
-              font.family: theme.uiFontFamily
+              font.family: Theme.uiFontFamily
               font.pixelSize: 11
             }
           }
@@ -1084,7 +1080,7 @@ Scope {
             anchors.right: parent.right
             anchors.top: parent.top
             height: 1
-            color: theme.borderSubtle
+            color: Theme.borderSubtle
           }
 
           RowLayout {
@@ -1099,7 +1095,7 @@ Scope {
                 ? "↑↓ select   ·   Tab switch mode   ·   ! tabs only"
                 : "↑↓ select   ·   @ profile   ·   Tab switch mode"
               color: root.textMuted
-              font.family: theme.uiFontFamily
+              font.family: Theme.uiFontFamily
               font.pixelSize: 10
             }
 
@@ -1114,7 +1110,7 @@ Scope {
                 return "Enter focus   ·   Ctrl+Enter launch new";
               }
               color: root.modeAccent
-              font.family: theme.uiFontFamily
+              font.family: Theme.uiFontFamily
               font.pixelSize: 10
               font.bold: true
             }
@@ -1146,7 +1142,7 @@ Scope {
       anchors.centerIn: parent
       text: switchText.label
       color: switchText.active ? switchText.accent : root.textMuted
-      font.family: theme.uiFontFamily
+      font.family: Theme.uiFontFamily
       font.pixelSize: 12
       font.bold: true
     }
@@ -1211,7 +1207,7 @@ Scope {
     height: focusMode ? 64 : 70
     radius: 10
     color: !selected && rowHover.containsMouse
-      ? theme.surfaceAccent
+      ? Theme.surfaceAccent
       : (targetActive ? Qt.alpha(root.infoAccent, 0.055) : "transparent")
     border.color: "transparent"
     border.width: 1
@@ -1265,7 +1261,7 @@ Scope {
           anchors.centerIn: parent
           text: "◇"
           color: row.selected ? row.accent : root.textMuted
-          font.family: theme.uiFontFamily
+          font.family: Theme.uiFontFamily
           font.pixelSize: row.focusMode ? 22 : 24
           font.bold: true
         }
@@ -1281,7 +1277,7 @@ Scope {
           text: row.primaryText
           color: root.textPrimary
           elide: Text.ElideRight
-          font.family: theme.uiFontFamily
+          font.family: Theme.uiFontFamily
           font.pixelSize: row.focusMode ? 14 : 16
           font.bold: true
         }
@@ -1292,7 +1288,7 @@ Scope {
           text: row.secondaryText
           color: row.focusMode && row.selected ? Qt.alpha(root.textPrimary, 0.72) : root.textMuted
           elide: Text.ElideRight
-          font.family: theme.uiFontFamily
+          font.family: Theme.uiFontFamily
           font.pixelSize: 10
         }
       }
@@ -1306,7 +1302,7 @@ Scope {
           visible: row.targetActive
           text: "CURRENT"
           color: root.infoAccent
-          font.family: theme.uiFontFamily
+          font.family: Theme.uiFontFamily
           font.pixelSize: 9
           font.bold: true
         }
@@ -1316,7 +1312,7 @@ Scope {
           implicitWidth: Math.max(36, workspaceText.implicitWidth + 16)
           radius: 8
           color: row.selected ? Qt.alpha(root.focusAccent, 0.10) : "transparent"
-          border.color: row.selected ? Qt.alpha(root.focusAccent, 0.36) : theme.borderMuted
+          border.color: row.selected ? Qt.alpha(root.focusAccent, 0.36) : Theme.borderMuted
           border.width: 1
 
           Text {
@@ -1324,7 +1320,7 @@ Scope {
             anchors.fill: parent
             text: row.tabMode ? "TAB" : root.workspaceLabel(row.targetWindow)
             color: row.selected ? root.focusAccent : (row.targetActive ? root.infoAccent : root.textMuted)
-            font.family: theme.uiFontFamily
+            font.family: Theme.uiFontFamily
             font.pixelSize: 10
             font.bold: true
             horizontalAlignment: Text.AlignHCenter
@@ -1347,7 +1343,7 @@ Scope {
           anchors.centerIn: parent
           text: row.wins.length + " OPEN"
           color: root.resourceAccent
-          font.family: theme.uiFontFamily
+          font.family: Theme.uiFontFamily
           font.pixelSize: 9
           font.bold: true
         }
@@ -1367,7 +1363,7 @@ Scope {
           anchors.centerIn: parent
           text: "PROFILE"
           color: root.launchAccent
-          font.family: theme.uiFontFamily
+          font.family: Theme.uiFontFamily
           font.pixelSize: 9
           font.bold: true
         }

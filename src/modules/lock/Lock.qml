@@ -9,10 +9,6 @@ import "../config"
 Scope {
   id: root
 
-  Theme {
-    id: theme
-  }
-
   // The standalone process observes native power state before surfaces appear.
   BatteryState {
     id: batteryState
@@ -179,7 +175,7 @@ Scope {
 
     WlSessionLockSurface {
       id: surface
-      color: theme.bgSolid
+      color: Theme.bgSolid
 
       function refocusField() {
         focusRetryTimer.restart();
