@@ -39,6 +39,7 @@ Run the relevant regressions inside `nix develop`:
 | --- | --- |
 | Battery model and history | `python3 tests/native/battery-state.py` |
 | Battery notifications | `bash tests/native/battery-notifications.sh` |
+| Shell startup, preferences and multi-output bar popups | `python3 tests/native/bar-popup-placement.py` with Sway on PATH |
 | Network popup focus | `bash tests/native/network-popover-focus.sh` |
 | Calendar navigation | `bash tests/native/calendar-navigation.sh` |
 | Tray menus | `python3 tests/native/tray-menu.py` |

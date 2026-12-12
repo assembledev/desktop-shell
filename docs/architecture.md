@@ -44,9 +44,11 @@ come from their live services.
 
 `HyprlandAdapter.qml` centralizes compositor operations. Authoritative
 `j/clients` snapshots from Hyprland's request socket supply window identity and
-geometry; Quickshell's persistent model supplies change events. Launcher
-indexes refresh when applications or clients change, so typing only filters
-and ranks the current index.
+geometry. Quickshell's persistent model supplies change events. The bars and
+switcher share the desktop-entry identity index in `ApplicationIndex.qml`.
+`LauncherSearch.js` indexes visible applications and clients when they change,
+then filters and ranks that index as the user types. `LauncherHistory.qml` owns
+the usage file and merges launches that arrive during its initial read.
 
 `ProfileController.qml` launches and places profile applications. It serializes
 moves using compositor events and uses standard desktop-entry metadata for
@@ -67,8 +69,15 @@ switcher reads live layout and window geometry from Hyprland. See
 
 `src/shell.qml` creates a bar for each selected output around one shared
 `BarState.qml`. Telemetry, battery warnings, network controls, keyboard state,
-and command endpoints have one owner rather than one per bar. The control
-center owns one notification server and shared event models.
+and command endpoints are shared across outputs. `NotificationModel.qml` owns
+the notification server, history and DND preference. The bars read unread
+state and DND directly from that model. Focus mode reveals the bars at the
+top edge and hides them after the pointer leaves all bars and the control
+center closes.
+
+`ControlCenter.qml` coordinates panel navigation. Its audio, Bluetooth,
+brightness, display and Wi-Fi models live across page changes. The settings
+pages load on demand.
 
 `RamState.qml` reads `/proc/meminfo` asynchronously inside Quickshell. It
 publishes `MemTotal - MemAvailable` every five seconds while at least one
@@ -143,9 +152,9 @@ greeter integration. cliphist stores clipboard content.
 Optional Tailscale controls use LocalAPI for status and peers and the CLI for
 supported actions.
 
-The Control Center observes Bluetooth adapter and device changes through
-Quickshell. Its Bluetooth page owns the temporary pairing and discovery
-session. The host pairing agent handles authentication, and the backend owns
+`BluetoothModel.qml` observes adapter and device changes through Quickshell.
+It owns the temporary pairing and discovery session while the page is open.
+The host pairing agent handles authentication, and the backend owns
 radio actions.
 
 The network popover follows physical uplink changes from NetworkManager and
@@ -168,8 +177,9 @@ setup, operator rights, secrets, and privileged helpers. See
 
 Home Manager serializes typed options into one JSON file. The backend resolves
 that file through `lib/config-environment.jq` and passes values as NUL-delimited
-data, without evaluating shell code. Add configuration projections there rather
-than starting a parser for each field.
+data, without evaluating shell code. It merges partial themes with the palette
+from `nix/theme.nix`. The theme and shell configuration are singletons in each
+Quickshell process.
 
 `nix/package.nix` assembles the QML tree, backend, defaults, and Lua files. Its
 wrapper supplies runtime commands and immutable source paths. Backend commands
