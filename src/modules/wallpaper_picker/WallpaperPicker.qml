@@ -285,8 +285,6 @@ Scope {
       // Reserve feedback space so applying never moves the carousel or layer surface.
       height: 250 + applyFeedback.implicitHeight + 8
       opacity: surfaceTransition.progress
-      scale: 0.92 + surfaceTransition.progress * 0.08
-      transformOrigin: Item.Bottom
       transform: Translate {
         y: (1 - surfaceTransition.progress) * 28
       }

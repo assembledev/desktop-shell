@@ -23,7 +23,10 @@ Change defaults in those files.
   Reuse shared controls and `ShellSymbol`; keep symbols centered and hover
   feedback covering the clickable area.
 - Keep keyboard focus visible and give controls accessible names. Show action
-  progress and failures from the backend.
+  progress and failures from the backend. Update keyboard selection immediately
+  so the highlighted item always matches the action Enter will invoke.
+- Keep content legible through page changes. Use at most one spatial effect
+  per transition and let QML own motion on animated shell layers.
 - Keep related controls compact and groups distinguishable. Components own
   their geometry; bar spacing belongs to
   [BarSpacing.qml](src/modules/bar/BarSpacing.qml), and animation roles belong

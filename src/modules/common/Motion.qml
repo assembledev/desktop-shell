@@ -4,11 +4,12 @@ QtObject {
   // Fast interaction feedback should feel immediate. Spatial motion gets more
   // time because the eye needs to track where an object went, while exits are
   // deliberately shorter than entrances.
-  readonly property int feedbackDuration: 120
-  readonly property int focusTravelDuration: 220
-  readonly property int surfaceEnterDuration: 300
-  readonly property int surfaceExitDuration: 200
-  readonly property int contentDuration: 250
+  readonly property int feedbackDuration: 75
+  readonly property int focusTravelDuration: 140
+  readonly property int popoverEnterDuration: 140
+  readonly property int surfaceEnterDuration: 190
+  readonly property int surfaceExitDuration: 120
+  readonly property int contentDuration: 140
   readonly property int expressiveDuration: 380
 
   readonly property var feedbackCurve: [0.2, 0, 0, 1, 1, 1]

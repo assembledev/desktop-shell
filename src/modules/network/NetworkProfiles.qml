@@ -25,7 +25,11 @@ Scope {
   readonly property alias surface: window
 
   ScreenPlacement { id: placement; configuration: ShellConfig; onRemoved: root.closeDetails() }
-  MotionTransition { id: transition; requested: root.open }
+  MotionTransition {
+    id: transition
+    enterRole: MotionNumberAnimation.PopoverEnter
+    requested: root.open
+  }
 
   function openDetails(controlId, screen, trigger) {
     if (!controller.controls.some(item => item.id === controlId) || !placement.capture(screen)) return;
@@ -84,9 +88,7 @@ Scope {
         border.width: 1
         clip: true
         opacity: transition.progress
-        scale: 0.94 + transition.progress * 0.06
-        transformOrigin: Item.Top
-        transform: Translate { y: (1 - transition.progress) * -10 }
+        transform: Translate { y: (1 - transition.progress) * -6 }
         MouseArea { anchors.fill: parent; onClicked: mouse => mouse.accepted = true }
         Flickable {
           anchors.fill: parent

@@ -6,6 +6,7 @@ NumberAnimation {
   enum Role {
     Feedback,
     FocusTravel,
+    PopoverEnter,
     SurfaceEnter,
     SurfaceExit,
     Content,
@@ -21,6 +22,8 @@ NumberAnimation {
     switch (role) {
     case MotionNumberAnimation.Feedback:
       return motion.feedbackDuration;
+    case MotionNumberAnimation.PopoverEnter:
+      return motion.popoverEnterDuration;
     case MotionNumberAnimation.SurfaceEnter:
       return motion.surfaceEnterDuration;
     case MotionNumberAnimation.SurfaceExit:
@@ -39,6 +42,7 @@ NumberAnimation {
     switch (role) {
     case MotionNumberAnimation.Feedback:
       return motion.feedbackCurve;
+    case MotionNumberAnimation.PopoverEnter:
     case MotionNumberAnimation.SurfaceEnter:
       return motion.surfaceEnterCurve;
     case MotionNumberAnimation.SurfaceExit:

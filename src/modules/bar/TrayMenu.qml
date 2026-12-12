@@ -51,6 +51,7 @@ Scope {
 
   MotionTransition {
     id: surfaceTransition
+    enterRole: MotionNumberAnimation.PopoverEnter
     requested: root.expanded
     onDismissed: {
       if (root.expanded || !root.rendered)
@@ -289,7 +290,7 @@ Scope {
         id: menuCard
 
         x: root.menuX
-        y: root.menuTop - (1 - surfaceTransition.progress) * 12
+        y: root.menuTop - (1 - surfaceTransition.progress) * 6
         width: root.menuWidth
         height: root.menuHeight
         radius: 14
@@ -298,8 +299,6 @@ Scope {
         border.width: 1
         clip: true
         opacity: surfaceTransition.progress
-        scale: 0.9 + surfaceTransition.progress * 0.1
-        transformOrigin: Item.Top
 
         Behavior on height {
           MotionNumberAnimation { role: MotionNumberAnimation.Content }

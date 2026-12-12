@@ -7,7 +7,7 @@ QtObject {
   property bool presented: false
   property real progress: 0
   property bool animationEnabled: true
-  property real enterSpeedMultiplier: 1
+  property int enterRole: MotionNumberAnimation.SurfaceEnter
   property real exitSpeedMultiplier: 1
   property int activeRole: MotionNumberAnimation.SurfaceExit
   property real activeSpeedMultiplier: 1
@@ -31,8 +31,8 @@ QtObject {
 
   onRequestedChanged: {
     if (requested) {
-      activeRole = MotionNumberAnimation.SurfaceEnter;
-      activeSpeedMultiplier = enterSpeedMultiplier;
+      activeRole = enterRole;
+      activeSpeedMultiplier = 1;
       presented = true;
       progress = 1;
     } else {
@@ -46,8 +46,8 @@ QtObject {
 
   Component.onCompleted: {
     if (requested) {
-      activeRole = MotionNumberAnimation.SurfaceEnter;
-      activeSpeedMultiplier = enterSpeedMultiplier;
+      activeRole = enterRole;
+      activeSpeedMultiplier = 1;
       presented = true;
       progress = 1;
     }

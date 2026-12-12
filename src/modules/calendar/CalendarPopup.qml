@@ -25,6 +25,7 @@ Scope {
   }
   MotionTransition {
     id: surfaceTransition
+    enterRole: MotionNumberAnimation.PopoverEnter
     requested: root.open
   }
 
@@ -198,10 +199,8 @@ Scope {
           border.width: 1
           clip: true
           opacity: surfaceTransition.progress
-          scale: 0.92 + surfaceTransition.progress * 0.08
-          transformOrigin: Item.Top
           transform: Translate {
-            y: (1 - surfaceTransition.progress) * -12
+            y: (1 - surfaceTransition.progress) * -6
           }
 
           MouseArea {
@@ -224,7 +223,6 @@ Scope {
               y: 16
               width: parent.width - 32
               spacing: 14
-              opacity: Math.max(0, Math.min(1, (surfaceTransition.progress - 0.14) / 0.86))
 
               ColumnLayout {
                 Layout.fillWidth: true

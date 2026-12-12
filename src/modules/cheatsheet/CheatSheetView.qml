@@ -427,10 +427,6 @@ Scope {
       border.color: Theme.borderSubtle
       clip: true
       opacity: surfaceTransition.progress
-      scale: 0.95 + surfaceTransition.progress * 0.05
-      transform: Translate {
-        y: (1 - surfaceTransition.progress) * 20
-      }
       MouseArea {
         anchors.fill: parent
         onClicked: function(mouse) { mouse.accepted = true; }

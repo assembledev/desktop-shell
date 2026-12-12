@@ -47,7 +47,7 @@ root = args.root
 qs = shutil.which("quickshell")
 env=os.environ.copy();env['QT_QPA_PLATFORM']='wayland';env['QT_QPA_PLATFORMTHEME']='';
 for name in list(env):
- if name.startswith('DESKTOP_SHELL_'):env.pop(name)
+ if name.startswith('DESKTOP_SHELL_') and name != 'DESKTOP_SHELL_THEME_JSON':env.pop(name)
 clientlog=(root/'client-output').open('w');qslog=(root/'quickshell-output').open('w')
 client=subprocess.Popen([str(root/'client'),str(root/'actions')],env=env,stdout=clientlog,stderr=subprocess.STDOUT)
 process=subprocess.Popen([qs,'--no-color','--path',str(root/'shell.qml')],env=env,stdout=qslog,stderr=subprocess.STDOUT)

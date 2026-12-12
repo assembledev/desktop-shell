@@ -11,6 +11,8 @@ ColorAnimation {
     switch (role) {
     case MotionNumberAnimation.FocusTravel:
       return motion.focusTravelDuration;
+    case MotionNumberAnimation.PopoverEnter:
+      return motion.popoverEnterDuration;
     case MotionNumberAnimation.SurfaceEnter:
       return motion.surfaceEnterDuration;
     case MotionNumberAnimation.SurfaceExit:
@@ -28,6 +30,7 @@ ColorAnimation {
     switch (role) {
     case MotionNumberAnimation.FocusTravel:
       return motion.focusTravelCurve;
+    case MotionNumberAnimation.PopoverEnter:
     case MotionNumberAnimation.SurfaceEnter:
       return motion.surfaceEnterCurve;
     case MotionNumberAnimation.SurfaceExit:

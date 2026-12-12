@@ -27,7 +27,7 @@ ShellRoot {
    id:trigger
    width:120;height:37;color:"#d8384164"
    Text {anchors.centerIn:parent;text:"Tray fixture";color:"white"}
-   MouseArea {anchors.fill:parent;onClicked:{suite.triggerCount++;menu.openFor(suite.item,160,0,false)}}
+   MouseArea {anchors.fill:parent;onClicked:{suite.triggerCount++;menu.openFor(suite.item,trigger,null)}}
   }
  }
  TrayMenu {id:menu;shellScreen:bar.screen;barSurface:bar}
@@ -50,7 +50,7 @@ ShellRoot {
  IpcHandler {
   target:"fixture"
   function state():string {return suite.state()}
-  function open():void {menu.openFor(suite.item,160,0,false)}
+  function open():void {menu.openFor(suite.item,trigger,null)}
   function key(name:string):bool {return Boolean(suite.quickWindow()?.active) && events.keyClick(Qt["Key_"+name],Qt.NoModifier,-1)}
   function mouse(index:int):bool {const row=suite.rows()[index];return Boolean(row)&&events.mouseClick(row,row.width/2,row.height/2,Qt.LeftButton,Qt.NoModifier,-1)}
   function quit():void {menu.closeImmediately();Qt.quit()}

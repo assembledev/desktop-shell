@@ -40,6 +40,7 @@ Scope {
 
   MotionTransition {
     id: surfaceTransition
+    enterRole: MotionNumberAnimation.PopoverEnter
     requested: root.revealed
     onDismissed: {
       if (!root.revealed)
@@ -156,11 +157,9 @@ Scope {
       border.width: 1
       contentUnderBorder: true
       opacity: surfaceTransition.progress
-      scale: 0.92 + surfaceTransition.progress * 0.08
-      transformOrigin: Item.BottomRight
 
       transform: Translate {
-        x: (1 - surfaceTransition.progress) * 30
+        x: (1 - surfaceTransition.progress) * 12
       }
 
       Behavior on border.color {
@@ -182,7 +181,6 @@ Scope {
         anchors.fill: parent
         anchors.margins: 10
         spacing: 13
-        opacity: Math.max(0, Math.min(1, (surfaceTransition.progress - 0.14) / 0.86))
         transform: Translate {
           // Translate moves pixels without changing layout geometry.
           // qmllint disable Quick.layout-positioning
