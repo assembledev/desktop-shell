@@ -80,8 +80,8 @@ ShellRoot {
 
   BarState {
     id: barState
-    dnd: controlCenter.dnd
-    notificationUnread: controlCenter.notifications.length > 0
+    dnd: controlCenter.inbox.dnd
+    notificationUnread: controlCenter.inbox.notifications.length > 0
     metricsVisible: bars.instances.some(bar => bar.metricsVisible)
     ramDetailsVisible: bars.instances.some(bar => bar.ramDetailsVisible)
     vramVisible: bars.instances.some(bar => bar.vramVisible)
@@ -125,7 +125,7 @@ ShellRoot {
   }
   BatteryNotifications {
     data: barState.batteryState.data
-    onDismissRequested: id => controlCenter.dismissNotification(id)
+    onDismissRequested: id => controlCenter.inbox.dismissNotification(id)
   }
   NetworkDetails {
     taskHost: root

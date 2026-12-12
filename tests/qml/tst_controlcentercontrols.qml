@@ -143,6 +143,10 @@ TestCase {
     id: quickComponent
     ControlCenter.QuickControls {
       controller: mock
+      inbox: mock
+      backlight: mock
+      display: mock
+      bluetooth: mock
       colors: suite.colors
       width: 396
       height: implicitHeight

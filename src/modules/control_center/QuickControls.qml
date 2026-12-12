@@ -6,6 +6,10 @@ import "../common/AudioStatus.js" as AudioStatus
 ColumnLayout {
   id: quick
   required property var controller
+  required property var bluetooth
+  required property var display
+  required property var backlight
+  required property var inbox
   required property var colors
   property bool compact: false
   spacing: 10
@@ -99,11 +103,11 @@ ColumnLayout {
           title: "Bluetooth"
           glyph: "bluetooth"
           accent: quick.colors.special
-          subtitle: quick.controller.bluetoothSummaryText()
-          active: quick.controller.bluetoothEnabled
-          toggleEnabled: quick.controller.bluetoothAvailable && !quick.controller.bluetoothBusy
+          subtitle: quick.bluetooth.bluetoothSummaryText()
+          active: quick.bluetooth.bluetoothEnabled
+          toggleEnabled: quick.bluetooth.bluetoothAvailable && !quick.bluetooth.bluetoothBusy
           roundedTop: false
-          onToggleRequested: quick.controller.toggleBluetooth()
+          onToggleRequested: quick.bluetooth.toggleBluetooth()
           onDetailRequested: quick.controller.page = "bluetooth"
         }
       }
@@ -121,11 +125,11 @@ ColumnLayout {
         implicitHeight: quick.compact ? 41 : 49
         title: "Do Not Disturb"
         glyph: "moon"
-        subtitle: quick.controller.dnd ? "On" : "Off"
-        active: quick.controller.dnd
+        subtitle: quick.inbox.dnd ? "On" : "Off"
+        active: quick.inbox.dnd
         checkable: true
-        checked: quick.controller.dnd
-        onClicked: quick.controller.toggleDnd()
+        checked: quick.inbox.dnd
+        onClicked: quick.inbox.toggleDnd()
       }
       ShellTaskButton {
         Layout.fillWidth: true
@@ -147,7 +151,7 @@ ColumnLayout {
     Layout.fillWidth: true
     colors: quick.colors
     implicitHeight: 74
-    visible: quick.controller.brightnessSupported || quick.controller.displaysReady
+    visible: quick.backlight.brightnessSupported || quick.display.displaysReady
     ColumnLayout {
       anchors.fill: parent
       spacing: 0
@@ -169,18 +173,18 @@ ColumnLayout {
         glyph: "sun"
         name: "Brightness"
         muteControl: false
-        value: quick.controller.brightness
-        pending: quick.controller.brightnessBusy
-        available: quick.controller.brightnessSupported && quick.controller.brightnessWritable
-        onMoved: value => quick.controller.setBrightness(value)
-        visible: quick.controller.brightnessSupported
+        value: quick.backlight.brightness
+        pending: quick.backlight.brightnessBusy
+        available: quick.backlight.brightnessSupported && quick.backlight.brightnessWritable
+        onMoved: value => quick.backlight.setBrightness(value)
+        visible: quick.backlight.brightnessSupported
       }
     }
   }
   Text {
     Layout.fillWidth: true
-    visible: quick.controller.brightnessError.length > 0
-    text: quick.controller.brightnessError
+    visible: quick.backlight.brightnessError.length > 0
+    text: quick.backlight.brightnessError
     color: quick.colors.danger
     font.family: quick.colors.uiFontFamily
     font.pixelSize: 12

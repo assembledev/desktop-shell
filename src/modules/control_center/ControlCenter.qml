@@ -4,17 +4,16 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell
-import Quickshell.Bluetooth
 import Quickshell.Hyprland
 import Quickshell.Io
 import Quickshell.Networking
 import Quickshell.Wayland
 import Quickshell.Services.Pipewire
-import Quickshell.Services.Notifications
 import "../common"
 import "../common/AudioStatus.js" as AudioStatus
 import "NotificationHistory.js" as History
 import "AudioCommands.js" as AudioCommands
+import "Backend.js" as Backend
 import "../config"
 
 Scope {
@@ -35,7 +34,7 @@ Scope {
     onRemoved: root.open = false
     onScreenChanged: {
       if (root.open && screen !== null)
-        root.refreshBrightnessCapabilities();
+        brightnessModel.refreshBrightnessCapabilities();
     }
   }
   MotionTransition {
@@ -48,11 +47,35 @@ Scope {
     scannerActive: root.open && root.page === "wifi"
   }
 
+  BluetoothModel {
+    id: bluetoothModel
+    backend: root.backend
+    active: root.open && root.page === "bluetooth"
+  }
+  DisplayModel {
+    id: displayModel
+    backend: root.backend
+    active: root.open && root.page === "display"
+    onOutputsChanged: brightnessModel.refreshBrightnessCapabilities()
+  }
+  BrightnessModel {
+    id: brightnessModel
+    backend: root.backend
+    onLevelChanged: level => root.showOsd("brightness", level)
+  }
+  NotificationModel {
+    id: notificationModel
+    backend: root.backend
+    preferencesDir: root.preferencesDir
+    active: root.open
+    outputName: String(placement.target()?.name || "")
+  }
+  readonly property alias inbox: notificationModel
+
   property string backend: Quickshell.env("DESKTOP_SHELL_BACKEND")
   property string preferencesDir: Quickshell.env("DESKTOP_SHELL_PREFERENCES_DIR")
   property var systemInfo: null
   property bool open: false
-  property bool dnd: false
   property string page: "main"
   property string displayedPage: "main"
   property int pageDirection: 1
@@ -66,53 +89,6 @@ Scope {
   property string connectionTargetSsid: ""
   readonly property bool wifiBusy: wifi.busy
   readonly property bool wifiToggleAvailable: wifi.backendAvailable && wifi.hardwareEnabled && wifi.device !== null && !wifiBusy
-  readonly property BluetoothAdapter bluetoothAdapter: Bluetooth.defaultAdapter
-  readonly property bool bluetoothAvailable: bluetoothAdapter !== null
-  readonly property bool bluetoothEnabled: bluetoothAdapter?.enabled ?? false
-  readonly property bool bluetoothDiscoverable: bluetoothAdapter?.discoverable ?? false
-  readonly property bool bluetoothPageActive: open && page === "bluetooth"
-  readonly property var bluetoothDevices: bluetoothEnabled
-    ? Array.from(bluetoothAdapter.devices.values).sort(function (a, b) {
-      if (a.connected !== b.connected)
-        return a.connected ? -1 : 1;
-      return a.name.localeCompare(b.name);
-    }) : []
-  property string bluetoothOperation: ""
-  property string bluetoothOperationAddress: ""
-  property string bluetoothError: ""
-  property bool bluetoothSessionActive: false
-  property bool bluetoothSessionClosing: false
-  property bool bluetoothDiscoveryStarted: false
-  property bool bluetoothDiscoveryStopRequested: false
-  property string pendingBluetoothForgetAddress: ""
-  readonly property bool bluetoothBusy: bluetoothOperation.length > 0
-  property double lastBluetoothPageTick: 0
-  readonly property int backendQueryTimeout: 6
-  property real brightness: 0
-  property string brightnessBackend: "backlight"
-  property string brightnessValuePath: ""
-  property bool brightnessSupported: false
-  property bool brightnessWritable: false
-  property int pendingBrightnessPercent: 0
-  property bool brightnessReady: false
-  property string brightnessActionError: ""
-  property string brightnessReadError: ""
-  readonly property string brightnessError: brightnessActionError || brightnessReadError
-  property bool brightnessPending: false
-  readonly property bool brightnessBusy: brightnessPending || brightnessProc.running
-  property bool displaysReady: false
-  property var displays: []
-  property bool displayProfileAvailable: false
-  property string displayPrimary: ""
-  property string displayInitialPrimary: ""
-  property string displaySelected: ""
-  property var displayDraft: ({})
-  property string displayOperation: ""
-  property string displayError: ""
-  property string displayPendingToken: ""
-  property int displayConfirmSeconds: 0
-  property bool displayRefreshPending: false
-  readonly property bool displayEditorLocked: displayPendingToken.length > 0 || displayOperation.length > 0
   property bool volumeReady: false
   readonly property int osdTimeout: 1100
   readonly property int osdRowHeight: 38
@@ -133,12 +109,6 @@ Scope {
         accent: Theme.special
       }
     })
-  property var notifications: []
-  property var clearedNotifications: []
-  property var expandedNotificationGroups: ({})
-  property var notificationReplyDrafts: ({})
-  property double notificationTimelineNow: Date.now()
-  property var notificationPopupById: ({})
   property bool focusMode: false
   property bool focusBarOpen: false
   property bool barHovered: false
@@ -146,12 +116,6 @@ Scope {
     && !focusEdges.instances.some(edge => edge.hovered)
   property bool outputExpanded: false
   property bool inputExpanded: false
-  readonly property int popupTimeout: 6500
-  readonly property int clearUndoTimeout: 6000
-  readonly property int notificationPopupDefaultWidth: 386
-  readonly property int notificationPopupMaxWidth: 560
-  readonly property int notificationActionMinWidth: 112
-  readonly property int notificationActionSpacing: 6
 
   property var sink: Pipewire.defaultAudioSink
   property var source: Pipewire.defaultAudioSource
@@ -252,11 +216,7 @@ Scope {
   function pruneOutputs() {
     const names = ShellConfig.screens.map(screen => String(screen.name));
     osdEntries = osdEntries.filter(entry => names.indexOf(entry.outputName) >= 0);
-    for (let i = notificationPopupModel.count - 1; i >= 0; i--) {
-      const id = notificationPopupModel.get(i).popupId;
-      if (names.indexOf(popupData(id).outputName) < 0)
-        hidePopup(id);
-    }
+    notificationModel.pruneOutputs(names);
   }
 
   Connections {
@@ -282,124 +242,6 @@ Scope {
       entries.push(entry);
     osdEntries = entries;
     armOsdSweep();
-  }
-
-  function itemNotification(item) {
-    return item?.notification || null;
-  }
-
-  function setNotificationReplyDraft(id, text) {
-    if (id === undefined || id === null || (notificationReplyDrafts[id] ?? "") === text)
-      return;
-    const drafts = Object.assign({}, notificationReplyDrafts);
-    if (text.length > 0)
-      drafts[id] = text;
-    else
-      delete drafts[id];
-    notificationReplyDrafts = drafts;
-  }
-
-  function notificationAppName(notification) {
-    return String(notification?.appName || "Application");
-  }
-
-  function notificationIsResident(notification) {
-    return Boolean(notification?.resident) || hintBoolean(notification, "resident", false);
-  }
-
-  function notificationPopupPersistent(notification) {
-    return notificationIsResident(notification) || Number(notification?.expireTimeout ?? -1) === 0 || Boolean(notification?.hasInlineReply);
-  }
-
-  function notificationPopupDuration(notification) {
-    const requested = Number(notification?.expireTimeout ?? -1);
-    return requested > 0 ? Math.max(1000, requested) : popupTimeout;
-  }
-
-  function notificationIsCritical(notification) {
-    const urgency = notification?.urgency;
-    if (typeof urgency === "number")
-      return urgency >= 2;
-
-    const hint = hintValue(notification, "urgency");
-    if (typeof hint === "number")
-      return hint >= 2;
-
-    const normalized = String(urgency ?? hint ?? "").trim().toLowerCase();
-    return normalized === "critical" || normalized === "2";
-  }
-
-  function relativeNotificationTime(timestamp) {
-    const now = notificationTimelineNow;
-    const elapsed = Math.max(0, now - Number(timestamp || now));
-    const seconds = Math.floor(elapsed / 1000);
-    const minutes = Math.floor(elapsed / 60000);
-    if (seconds < 60)
-      return seconds + "s";
-    if (minutes < 60)
-      return minutes + "m";
-
-    const hours = Math.floor(minutes / 60);
-    if (hours < 24)
-      return hours + "h";
-
-    const days = Math.floor(hours / 24);
-    if (days < 7)
-      return days + "d";
-
-    return Qt.formatDateTime(new Date(Number(timestamp)), "MMM d");
-  }
-
-  function notificationGroupKey(notification, priority = notificationIsCritical(notification) || notificationPopupPersistent(notification)) {
-    return (priority ? "priority:" : "recent:") + notificationAppName(notification).toLowerCase();
-  }
-
-  function notificationGroups(priority) {
-    const groupsByKey = {};
-    const groups = [];
-
-    for (const item of notifications) {
-      const notification = itemNotification(item);
-      const critical = notificationIsCritical(notification);
-      const persistent = notificationPopupPersistent(notification);
-      const needsAttention = critical || persistent;
-      if (needsAttention !== priority)
-        continue;
-
-      const appName = notificationAppName(notification);
-      const key = notificationGroupKey(notification, priority);
-      let group = groupsByKey[key];
-      if (!group) {
-        group = {
-          key: key,
-          appName: appName,
-          items: [],
-          critical: false,
-          resident: false,
-          latestTime: Number(item?.time || 0)
-        };
-        groupsByKey[key] = group;
-        groups.push(group);
-      }
-
-      group.items.push(item);
-      group.critical = group.critical || critical;
-      group.resident = group.resident || persistent;
-      group.latestTime = Math.max(group.latestTime, Number(item?.time || 0));
-    }
-
-    return groups;
-  }
-
-  function notificationGroupExpanded(key) {
-    return Boolean(expandedNotificationGroups[String(key)]);
-  }
-
-  function toggleNotificationGroup(key) {
-    const next = Object.assign({}, expandedNotificationGroups);
-    const normalized = String(key);
-    next[normalized] = !next[normalized];
-    expandedNotificationGroups = next;
   }
 
   function deviceName(node) {
@@ -456,109 +298,6 @@ Scope {
 
   function streamAccent(node) {
     return streamProperty(node, "media.class") === "Stream/Input/Audio" ? Theme.special : Theme.info;
-  }
-
-  function signalGlyph(value) {
-    if (value >= 80)
-      return "▂▄▆█";
-    if (value >= 55)
-      return "▂▄▆_";
-    if (value >= 30)
-      return "▂▄__";
-    return "▂___";
-  }
-
-  function notificationActions(actions) {
-    return (actions || []).filter(function (action) {
-      const label = String(action?.text || "").trim();
-      return action && label.length > 0 && action.invoke;
-    });
-  }
-
-  function visibleNotificationActions(notification) {
-    return notificationActions(notification?.actions).filter(function (action) {
-      return String(action?.identifier || "") !== "default";
-    });
-  }
-
-  function defaultNotificationAction(notification) {
-    const actions = notificationActions(notification?.actions);
-    for (let i = 0; i < actions.length; i++) {
-      if (String(actions[i]?.identifier || "") === "default")
-        return actions[i];
-    }
-    return null;
-  }
-
-  function actionLabel(action) {
-    return String(action?.text || "").trim();
-  }
-
-  function iconSource(icon) {
-    const value = String(icon || "").trim();
-    if (value.length === 0)
-      return "";
-    if (value.startsWith("/") || value.startsWith("file:") || value.startsWith("image:") || value.startsWith("qrc:"))
-      return value;
-    return Quickshell.iconPath(value, true);
-  }
-
-  function notificationVisualSource(notification) {
-    const image = String(notification?.image || "").trim();
-    if (image.length > 0) {
-      // Quickshell converts a themed freedesktop image-path hint into an
-      // unchecked image://icon URL before exposing Notification.image. Resolve
-      // that original Theme name through the checked public API so a missing
-      // icon becomes our normal fallback instead of a missing-texture image.
-      let hintedImage = hintValue(notification, "image-path");
-      if (hintedImage === undefined || hintedImage === null || hintedImage === "")
-        hintedImage = hintValue(notification, "image_path");
-      hintedImage = String(hintedImage || "").trim();
-
-      if (hintedImage.length > 0 && image === Quickshell.iconPath(hintedImage))
-        return Quickshell.iconPath(hintedImage, true);
-
-      return image;
-    }
-    return iconSource(notification?.appIcon || "");
-  }
-
-  function notificationActionIconSource(notification, action) {
-    if (!notification?.hasActionIcons)
-      return "";
-    return iconSource(action?.identifier || "");
-  }
-
-  function notificationActionsWidth(actions, notification) {
-    let width = 0;
-    for (const action of actions) {
-      const iconWidth = notificationActionIconSource(notification, action).length > 0 ? 23 : 0;
-      const labelWidth = Math.ceil(notificationActionFont.advanceWidth(actionLabel(action)));
-      width += Math.max(notificationActionMinWidth, labelWidth + 20 + iconWidth) + notificationActionSpacing;
-    }
-    return Math.max(0, width - notificationActionSpacing);
-  }
-
-  function notificationPopupWidth(outputName) {
-    let width = notificationPopupDefaultWidth;
-    for (let i = 0; i < notificationPopupModel.count; i++) {
-      const popup = popupData(notificationPopupModel.get(i).popupId);
-      if (popup.outputName !== outputName)
-        continue;
-      const notification = itemNotification(popup);
-      const contentWidth = notificationActionsWidth(visibleNotificationActions(notification), notification) + 26;
-      width = Math.max(width, Math.min(notificationPopupMaxWidth, contentWidth));
-    }
-    return width;
-  }
-
-  function invokeNotificationAction(action) {
-    if (action?.invoke)
-      action.invoke();
-  }
-
-  function invokeDefaultNotificationAction(notification) {
-    invokeNotificationAction(defaultNotificationAction(notification));
   }
 
   function wifiSummaryText() {
@@ -659,226 +398,6 @@ Scope {
     }
   }
 
-  function bluetoothConnectedDevices() {
-    return bluetoothDevices.filter(function (device) {
-      return Boolean(device?.connected);
-    });
-  }
-
-  function bluetoothPairedDevices() {
-    return bluetoothDevices.filter(function (device) {
-      return Boolean(device?.paired);
-    });
-  }
-
-  function bluetoothNearbyDevices() {
-    return bluetoothDevices.filter(function (device) {
-      return !Boolean(device?.paired);
-    });
-  }
-
-  function bluetoothSummaryText() {
-    if (!bluetoothAvailable)
-      return "Unavailable";
-    if (bluetoothOperation === "enable")
-      return "Turning on";
-    if (bluetoothOperation === "disable")
-      return "Turning off";
-    if (!bluetoothEnabled)
-      return "Off";
-
-    const connected = bluetoothConnectedDevices();
-    if (connected.length === 1)
-      return connected[0].name;
-    if (connected.length > 1)
-      return connected.length + " connected";
-    return "On · private";
-  }
-
-  function bluetoothHeaderSubtitle() {
-    if (!bluetoothAvailable)
-      return "No Bluetooth adapter is available";
-    if (bluetoothOperation === "enable")
-      return "Turning Bluetooth on…";
-    if (bluetoothOperation === "disable")
-      return "Turning Bluetooth off…";
-    if (!bluetoothEnabled)
-      return "Radio is disabled";
-
-    const connected = bluetoothConnectedDevices().length;
-    if (bluetoothDiscoverable)
-      return connected > 0 ? connected + " connected · visible for pairing" : "Visible for pairing";
-    return connected > 0 ? connected + " connected · hidden" : "On · hidden from new devices";
-  }
-
-  function bluetoothDeviceIcon(device) {
-    const icon = String(device?.icon || "").toLowerCase();
-    if (icon.includes("audio") || icon.includes("headset") || icon.includes("headphones"))
-      return "";
-    if (icon.includes("keyboard"))
-      return "";
-    if (icon.includes("mouse") || icon.includes("pointing"))
-      return "󰍽";
-    if (icon.includes("game"))
-      return "";
-    if (icon.includes("phone"))
-      return "";
-    if (icon.includes("computer"))
-      return "";
-    return "󰂯";
-  }
-
-  function bluetoothDeviceDescription(device) {
-    const details = [];
-    if (device?.connected)
-      details.push("Connected");
-    else if (device?.paired)
-      details.push("Paired");
-    else
-      details.push("Nearby");
-
-    if (device?.batteryAvailable)
-      details.push(Math.round(device.battery * 100) + "% battery");
-    return details.join(" · ");
-  }
-
-  function bluetoothDeviceAction(device) {
-    if (bluetoothOperationAddress === device?.address) {
-      if (bluetoothOperation === "pair")
-        return "Pairing…";
-      if (bluetoothOperation === "connect")
-        return "Connecting…";
-      if (bluetoothOperation === "disconnect")
-        return "Disconnecting…";
-    }
-    if (device?.connected)
-      return "Disconnect";
-    if (device?.paired)
-      return "Connect";
-    return "Pair";
-  }
-
-  function cleanBluetoothError(message, fallback) {
-    const cleaned = String(message || "").replace(/\x1b\[[0-9;]*m/g, "").replace(/^\s*Failed to [^:]+:\s*/i, "").replace(/^\s*Error:\s*/i, "").replace(/org\.bluez\.Error\.[A-Za-z]+\s*/g, "").replace(/\s+/g, " ").trim();
-    return cleaned.length > 0 ? cleaned : fallback;
-  }
-
-  function hintValue(notification, name) {
-    const hints = notification?.hints || {};
-    return hints[name];
-  }
-
-  function hintBoolean(notification, name, fallback) {
-    const value = hintValue(notification, name);
-    if (value === undefined || value === null)
-      return fallback;
-    if (typeof value === "boolean")
-      return value;
-    if (typeof value === "number")
-      return value !== 0;
-
-    const normalized = String(value).trim().toLowerCase();
-    if (["1", "true", "yes", "on"].includes(normalized))
-      return true;
-    if (["0", "false", "no", "off"].includes(normalized))
-      return false;
-
-    return fallback;
-  }
-
-  function escapeNotificationText(value) {
-    return String(value || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\"/g, "&quot;").replace(/'/g, "&#39;");
-  }
-
-  function safeNotificationLink(value) {
-    const link = String(value || "").trim();
-    const match = link.match(/^([a-z][a-z0-9+.-]*):/i);
-    if (!match)
-      return "";
-
-    const scheme = match[1].toLowerCase();
-    return ["file", "http", "https", "mailto"].includes(scheme) ? link : "";
-  }
-
-  function sanitizeNotificationBody(body) {
-    return String(body || "").replace(/<[^>]*>/g, function (tag) {
-      const normalized = tag.trim().toLowerCase();
-      const simpleTag = normalized.match(/^<\s*(\/?)\s*(b|i|u)\s*>$/);
-      if (simpleTag)
-        return "<" + simpleTag[1] + simpleTag[2] + ">";
-      if (/^<\s*br\s*\/?\s*>$/.test(normalized))
-        return "<br>";
-      if (/^<\s*\/\s*a\s*>$/.test(normalized))
-        return "</a>";
-
-      const anchor = tag.match(/^<\s*a\b[^>]*\bhref\s*=\s*(["'])(.*?)\1[^>]*>$/i);
-      if (anchor) {
-        const link = safeNotificationLink(anchor[2]);
-        return link.length > 0 ? "<a href=\"" + escapeNotificationText(link) + "\">" : "";
-      }
-
-      const image = tag.match(/^<\s*img\b[^>]*\balt\s*=\s*(["'])(.*?)\1[^>]*>$/i);
-      if (image)
-        return escapeNotificationText(image[2]);
-      if (/^<\s*img\b/i.test(normalized))
-        return "";
-
-      return escapeNotificationText(tag);
-    }).replace(/\r\n?|\n/g, "<br>");
-  }
-
-  function openNotificationLink(value) {
-    const link = safeNotificationLink(value);
-    if (link.length > 0)
-      Qt.openUrlExternally(link);
-  }
-
-  function notificationProgress(notification) {
-    let rawValue = hintValue(notification, "value");
-    if (rawValue === undefined || rawValue === null || rawValue === "")
-      rawValue = hintValue(notification, "has-percentage");
-    if (rawValue === undefined || rawValue === null || rawValue === "")
-      return {
-        visible: false,
-        value: 0,
-        text: ""
-      };
-
-    const value = Number(rawValue);
-    let maximum = Number(hintValue(notification, "value-max"));
-    if (!isFinite(maximum) || maximum <= 0)
-      maximum = 100;
-    if (!isFinite(value) || value < 0)
-      return {
-        visible: false,
-        value: 0,
-        text: ""
-      };
-
-    const fraction = clamp(value / maximum, 0, 1);
-    return {
-      visible: true,
-      value: fraction,
-      text: Math.round(fraction * 100) + "%"
-    };
-  }
-
-  function notificationPolicy(notification) {
-    const popup = hintBoolean(notification, "x-desktop-shell-popup", true);
-    const bypassDnd = hintBoolean(notification, "x-desktop-shell-bypass-dnd", false);
-    const suppressSound = hintBoolean(notification, "suppress-sound", false);
-    // Blueman marks only its routine connect/disconnect notifications as
-    // transient. Keep those visible, but do not turn device state changes into
-    // audible alerts; authentication and error notifications remain audible.
-    const silentBluetoothConnection = String(notification?.appName || "").trim().toLowerCase() === "blueman" && Boolean(notification?.transient);
-    const allowedByDnd = !dnd || bypassDnd;
-
-    return {
-      popup: popup && allowedByDnd,
-      sound: !suppressSound && !silentBluetoothConnection && allowedByDnd
-    };
-  }
-
   function setNodeVolume(node, value) {
     AudioCommands.setVolume(node, clamp(value, 0, 1.5), true);
   }
@@ -886,159 +405,6 @@ Scope {
   function toggleNodeMute(node) {
     if (node?.ready && node?.audio)
       node.audio.muted = !node.audio.muted;
-  }
-
-  function removeNotification(id, dismissOriginal) {
-    setNotificationReplyDraft(id, "");
-    const popupItem = popupData(id);
-    const index = notifications.findIndex(function (n) {
-      return n.id === id;
-    });
-    if (index < 0) {
-      const clearedIndex = clearedNotifications.findIndex(function (n) {
-        return n.id === id;
-      });
-      if (clearedIndex >= 0) {
-        const nextCleared = clearedNotifications.slice();
-        nextCleared.splice(clearedIndex, 1);
-        clearedNotifications = nextCleared;
-        if (clearedNotifications.length === 0)
-          clearUndoTimer.stop();
-      }
-      if (popupIndex(id) >= 0)
-        hidePopup(id, false);
-      if (dismissOriginal && popupItem?.notification)
-        popupItem.notification.dismiss();
-      return;
-    }
-
-    const item = notifications[index];
-    const next = notifications.slice();
-    next.splice(index, 1);
-    notifications = next;
-    hidePopup(id, false);
-
-    if (dismissOriginal && item?.notification)
-      item.notification.dismiss();
-  }
-
-  function dismissNotification(id) {
-    removeNotification(id, true);
-  }
-
-  function clearNotifications() {
-    const current = notifications.slice();
-    if (current.length === 0)
-      return;
-
-    if (clearedNotifications.length > 0)
-      finalizeClearNotifications();
-
-    notifications = [];
-    clearedNotifications = current;
-    expandedNotificationGroups = ({});
-    while (notificationPopupModel.count > 0)
-      hidePopup(notificationPopupModel.get(0).popupId);
-    clearUndoTimer.restart();
-  }
-
-  function undoClearNotifications() {
-    if (clearedNotifications.length === 0)
-      return;
-
-    clearUndoTimer.stop();
-    const restored = clearedNotifications.slice();
-    clearedNotifications = [];
-    notifications = restored.concat(notifications).sort(function (a, b) {
-      return Number(b?.time || 0) - Number(a?.time || 0);
-    });
-  }
-
-  function finalizeClearNotifications() {
-    clearUndoTimer.stop();
-    const current = clearedNotifications.slice();
-    clearedNotifications = [];
-
-    for (const item of current) {
-      setNotificationReplyDraft(item.id, "");
-      if (item.notification)
-        item.notification.dismiss();
-    }
-  }
-
-  function popupIndex(id) {
-    for (let i = 0; i < notificationPopupModel.count; i++) {
-      if (notificationPopupModel.get(i).popupId === id)
-        return i;
-    }
-    return -1;
-  }
-
-  function setPopupData(item) {
-    const next = Object.assign({}, notificationPopupById);
-    next[String(item.id)] = item;
-    notificationPopupById = next;
-  }
-
-  function removePopupData(id) {
-    const next = Object.assign({}, notificationPopupById);
-    delete next[String(id)];
-    notificationPopupById = next;
-  }
-
-  function popupData(id) {
-    return notificationPopupById[String(id)] || {};
-  }
-
-  function addPopup(item) {
-    const popup = Object.assign({
-      popupTime: Date.now(),
-      outputName: String(placement.target()?.name || ""),
-      pausedMs: 0
-    }, item);
-    const existing = popupIndex(popup.id);
-    if (existing >= 0)
-      notificationPopupModel.remove(existing);
-
-    setPopupData(popup);
-    notificationPopupModel.insert(0, {
-      popupId: popup.id,
-      outputName: popup.outputName
-    });
-
-    while (notificationPopupModel.count > 4) {
-      let staleIndex = -1;
-      for (let i = notificationPopupModel.count - 1; i >= 0; i--) {
-        const candidate = popupData(notificationPopupModel.get(i).popupId);
-        if (!notificationPopupPersistent(itemNotification(candidate))) {
-          staleIndex = i;
-          break;
-        }
-      }
-
-      if (staleIndex < 0)
-        break;
-
-      const staleId = notificationPopupModel.get(staleIndex).popupId;
-      hidePopup(staleId);
-    }
-  }
-
-  function hidePopup(id, expireTransient) {
-    const popup = popupData(id);
-    const index = popupIndex(id);
-    if (index >= 0)
-      notificationPopupModel.remove(index);
-    removePopupData(id);
-
-    if (expireTransient !== false && popup?.notification?.transient)
-      popup.notification.expire();
-  }
-
-  function patchPopup(id, patch) {
-    const current = popupData(id);
-    if (current.id !== undefined)
-      setPopupData(Object.assign({}, current, patch));
   }
 
   function setFocusMode(enabled) {
@@ -1056,15 +422,6 @@ Scope {
       return;
     focusBarOpen = true;
     focusBarVisibilityRequested(true);
-  }
-
-  function setDnd(enabled) {
-    dnd = enabled;
-    dndFile.setText(dnd ? "1" : "0");
-  }
-
-  function toggleDnd() {
-    setDnd(!dnd);
   }
 
   // A page transition commits displayedPage after the exit animation. Choose
@@ -1110,390 +467,13 @@ Scope {
       scanWifi();
   }
 
-  function boundedBackendCommand(args, timeoutSeconds) {
-    const seconds = timeoutSeconds || backendQueryTimeout;
-    return ["timeout", "--kill-after=1s", String(seconds) + "s", backend].concat(args);
-  }
-
-  readonly property bool displayHasChanges: displayPrimary !== displayInitialPrimary || displays.some(function (output) {
-    const draft = displayDraft[output.name] || {};
-    return String(draft.mode) !== String(output.mode) || Number(draft.scale) !== Number(output.scale) || String(draft.position) !== String(output.position || "0x0");
-  })
-
-  function displayOutput(name) {
-    return displays.find(function (output) {
-      return String(output?.name || "") === String(name || "");
-    }) || null;
-  }
-
-  function selectedDisplayOutput() {
-    return displayOutput(displaySelected);
-  }
-
-  function displayName(output) {
-    const description = String(output?.description || "").trim();
-    return description.length > 0 ? description : String(output?.name || "Display");
-  }
-
-  function displayModeLabel(mode) {
-    return String(mode || "preferred").replace("@", " @ ") + (String(mode || "").includes("@") ? " Hz" : "");
-  }
-
-  function displaySummaryText() {
-    if (!displaysReady)
-      return "Detecting displays";
-    if (displays.length === 0)
-      return "No displays";
-    const active = displays.filter(function (output) {
-      return Boolean(output.enabled);
-    });
-    if (active.length === 1)
-      return displayName(active[0]);
-    const mirrored = active.some(function (output) {
-      return String(output.mirror || "").length > 0;
-    });
-    return active.length + " displays · " + (mirrored ? "Duplicate" : "Extend");
-  }
-
-  function displayDraftValue(name, field, fallback) {
-    const outputDraft = displayDraft[String(name || "")] || {};
-    return outputDraft[field] === undefined ? fallback : outputDraft[field];
-  }
-
-  function setDisplayDraftValue(name, field, value) {
-    const next = Object.assign({}, displayDraft);
-    const outputDraft = Object.assign({}, next[String(name)] || {});
-    outputDraft[field] = value;
-    next[String(name)] = outputDraft;
-    displayDraft = next;
-  }
-
-  function parseDisplayPosition(position) {
-    const match = /^(-?\d+)x(-?\d+)$/.exec(String(position || ""));
-    return match ? {
-      x: Number(match[1]),
-      y: Number(match[2])
-    } : {
-      x: 0,
-      y: 0
-    };
-  }
-
-  function displayDraftPosition(output) {
-    return parseDisplayPosition(displayDraftValue(output?.name, "position", output?.position || "0x0"));
-  }
-
-  function moveDisplayDraft(name, x, y) {
-    const next = Object.assign({}, displayDraft);
-    const moved = Object.assign({}, next[String(name)] || {});
-    moved.position = Math.round(x) + "x" + Math.round(y);
-    next[String(name)] = moved;
-
-    let minX = Number.POSITIVE_INFINITY;
-    let minY = Number.POSITIVE_INFINITY;
-    for (let i = 0; i < displays.length; i++) {
-      const output = displays[i];
-      if (!output.enabled)
-        continue;
-      const draft = next[String(output.name)] || {};
-      const position = parseDisplayPosition(draft.position === undefined ? output.position : draft.position);
-      minX = Math.min(minX, position.x);
-      minY = Math.min(minY, position.y);
-    }
-    if (!Number.isFinite(minX) || !Number.isFinite(minY))
-      return;
-
-    for (let i = 0; i < displays.length; i++) {
-      const output = displays[i];
-      if (!output.enabled)
-        continue;
-      const key = String(output.name);
-      const draft = Object.assign({}, next[key] || {});
-      const position = parseDisplayPosition(draft.position === undefined ? output.position : draft.position);
-      draft.position = Math.round(position.x - minX) + "x" + Math.round(position.y - minY);
-      next[key] = draft;
-    }
-    displayDraft = next;
-  }
-
-  function rebuildDisplayDraft() {
-    const next = {};
-    for (let i = 0; i < displays.length; i++) {
-      const output = displays[i];
-      next[String(output.name)] = {
-        mode: String(output.mode),
-        scale: Number(output.scale),
-        position: String(output.position || "0x0")
-      };
-    }
-    displayDraft = next;
-  }
-
-  function displayCurrentPreset() {
-    const active = displays.filter(function (output) {
-      return Boolean(output.enabled);
-    });
-    if (active.length === 0)
-      return "";
-    if (active.some(function (output) {
-      return String(output.mirror || "").length > 0;
-    }))
-      return "duplicate";
-    if (active.every(function (output) {
-      return Boolean(output.internal);
-    }))
-      return "internal";
-    if (active.every(function (output) {
-      return !output.internal;
-    }))
-      return "external";
-    return "extend";
-  }
-
-  function adoptDisplaySnapshot(snapshot) {
-    if (!snapshot || !Array.isArray(snapshot.outputs))
-      return;
-
-    displays = snapshot.outputs;
-    displayProfileAvailable = Boolean(snapshot.profileAvailable);
-    const selected = displayOutput(displayPrimary);
-    if (!selected || !selected.enabled) {
-      const focused = displays.find(function (output) {
-        return Boolean(output.focused && output.enabled);
-      });
-      const active = displays.find(function (output) {
-        return Boolean(output.enabled);
-      });
-      displayPrimary = String((focused || active || displays[0])?.name || "");
-    }
-    const selectedOutput = displayOutput(displaySelected);
-    if (!selectedOutput || !selectedOutput.enabled)
-      displaySelected = displayPrimary;
-    displayInitialPrimary = displayPrimary;
-    rebuildDisplayDraft();
-    displaysReady = true;
-
-    if (snapshot.pending && snapshot.pending.token) {
-      displayPendingToken = String(snapshot.pending.token);
-      displayConfirmSeconds = Math.max(0, Number(snapshot.pending.expiresIn || 0));
-      if (displayConfirmSeconds > 0)
-        displayConfirmTimer.restart();
-    } else if (displayPendingToken.length > 0) {
-      displayPendingToken = "";
-      displayConfirmSeconds = 0;
-      displayConfirmTimer.stop();
-    }
-  }
-
-  function refreshDisplays() {
-    if (displayStatusProc.running) {
-      displayRefreshPending = true;
-      return;
-    }
-    displayRefreshPending = false;
-    displayStatusProc.output = "";
-    displayStatusProc.errorOutput = "";
-    displayStatusProc.running = true;
-  }
-
-  function finishDisplayRefresh() {
-    if (displayRefreshPending) {
-      displayRefreshPending = false;
-      Qt.callLater(root.refreshDisplays);
-    }
-  }
-
-  function displayRequest(preset) {
-    return {
-      preset: preset,
-      primary: displayPrimary,
-      changes: displayDraft
-    };
-  }
-
-  function applyDisplayPreset(preset) {
-    if (displayOperation.length > 0 || displayPendingToken.length > 0)
-      return;
-    displayError = "";
-    displayOperation = "apply";
-    displayApplyProc.output = "";
-    displayApplyProc.errorOutput = "";
-    displayApplyProc.exec([backend, "display", "apply", JSON.stringify(displayRequest(preset))]);
-  }
-
-  function cleanDisplayError(text, fallback) {
-    const cleaned = String(text || "").replace(/^jq: error \(at [^)]*\):\s*/m, "").replace(/^desktop-shell:\s*/m, "").trim();
-    return cleaned.length > 0 ? cleaned : fallback;
-  }
-
-  function keepDisplayLayout() {
-    if (displayPendingToken.length === 0 || displayOperation.length > 0)
-      return;
-    displayOperation = "keep";
-    displayDecisionProc.output = "";
-    displayDecisionProc.errorOutput = "";
-    displayDecisionProc.exec([backend, "display", "keep", displayPendingToken]);
-  }
-
-  function revertDisplayLayout() {
-    if (displayPendingToken.length === 0 || displayOperation.length > 0)
-      return;
-    displayOperation = "rollback";
-    displayDecisionProc.output = "";
-    displayDecisionProc.errorOutput = "";
-    displayDecisionProc.exec([backend, "display", "rollback", displayPendingToken]);
-  }
-
-  function resetDisplayProfiles() {
-    if (displayOperation.length > 0 || displayPendingToken.length > 0)
-      return;
-    displayError = "";
-    displayOperation = "reset";
-    displayResetProc.output = "";
-    displayResetProc.errorOutput = "";
-    displayResetProc.running = true;
-  }
-
   function refreshSystemInfo() {
     if (systemStatusProc.running) {
       systemStatusProc.refreshPending = true;
       return;
     }
     systemStatusProc.refreshPending = false;
-    systemStatusProc.exec(root.boundedBackendCommand(["system", "status-json"]));
-  }
-
-  function beginBluetoothSession() {
-    if (!bluetoothPageActive || !bluetoothEnabled || bluetoothOperation === "disable" || bluetoothOperation === "enable")
-      return;
-    if (bluetoothSessionActive || bluetoothSessionProc.running)
-      return;
-
-    bluetoothSessionClosing = false;
-    bluetoothSessionProc.output = "";
-    bluetoothSessionProc.exec([backend, "bluetooth", "session"]);
-  }
-
-  function endBluetoothSession() {
-    bluetoothSessionActive = false;
-    bluetoothDiscoveryRestartTimer.stop();
-    stopBluetoothDiscovery();
-    if (bluetoothSessionProc.running) {
-      bluetoothSessionClosing = true;
-      bluetoothSessionProc.write("close\n");
-      bluetoothSessionStopTimer.restart();
-    } else {
-      bluetoothSessionClosing = false;
-    }
-  }
-
-  function stopBluetoothDiscovery() {
-    if (!bluetoothDiscoveryProc.running)
-      return;
-    if (bluetoothDiscoveryStopRequested)
-      return;
-
-    bluetoothDiscoveryStopRequested = true;
-    bluetoothDiscoveryStopTimer.restart();
-    if (bluetoothDiscoveryStarted)
-      bluetoothDiscoveryProc.write("scan off\n");
-  }
-
-  function startBluetoothDiscovery() {
-    if (bluetoothDiscoveryProc.running)
-      return;
-
-    bluetoothDiscoveryStarted = false;
-    bluetoothDiscoveryStopRequested = false;
-    bluetoothDiscoveryStopTimer.stop();
-    bluetoothDiscoveryProc.running = true;
-  }
-
-  function restartBluetoothDiscovery() {
-    if (!bluetoothSessionActive) {
-      beginBluetoothSession();
-      return;
-    }
-    if (bluetoothDiscoveryProc.running)
-      stopBluetoothDiscovery();
-    else
-      bluetoothDiscoveryRestartTimer.restart();
-  }
-
-  function refreshBrightnessCapabilities() {
-    if (brightnessBackendProc.running) {
-      brightnessBackendProc.refreshPending = true;
-      return;
-    }
-    brightnessBackendProc.output = "";
-    brightnessBackendProc.requested = true;
-    brightnessBackendProc.running = true;
-  }
-
-  function finishBrightnessCapabilities(capabilities) {
-    if (brightnessBackendProc.refreshPending) {
-      brightnessBackendProc.refreshPending = false;
-      Qt.callLater(root.refreshBrightnessCapabilities);
-      return;
-    }
-    const backend = String(capabilities?.backend || "");
-    const supported = Boolean(capabilities?.supported) && (backend === "backlight" || backend === "ddc");
-    if (!supported || backend !== brightnessBackend)
-      brightnessActionError = "";
-    brightnessSupported = supported;
-    brightnessWritable = supported && Boolean(capabilities.writable);
-    brightnessBackend = supported ? backend : "";
-    brightnessValuePath = supported && backend === "ddc" ? String(capabilities.valuePath || "") : "";
-    brightnessReady = false;
-    if (!supported) {
-      brightness = 0;
-      brightnessPending = false;
-      brightnessSetTimer.stop();
-      brightnessReadError = capabilities === null ? "Could not detect brightness controls" : "";
-    }
-    if (brightnessBackend !== "backlight") {
-      brightnessWatchRestartTimer.stop();
-      brightnessWatchProc.running = false;
-    }
-    if (supported) {
-      refreshBrightness();
-      if (backend === "backlight" && !brightnessWatchProc.running)
-        brightnessWatchProc.running = true;
-    }
-  }
-
-  function refreshBrightness() {
-    if (brightnessProc.running) {
-      brightnessProc.refreshPending = true;
-      return;
-    }
-    brightnessProc.output = "";
-    brightnessProc.requested = true;
-    brightnessProc.running = true;
-  }
-
-  function updateBrightness(value, readback = false) {
-    if (!brightnessSupported)
-      return;
-    if (!readback && brightnessBackend === "ddc" && brightnessBusy)
-      return;
-    const raw = String(value).trim();
-    if (raw.length === 0 || !isFinite(Number(raw)))
-      return;
-    const nextValue = clamp(Number(raw) / 100, 0, 1);
-    if (brightnessReady && Math.abs(nextValue - brightness) > 0.005)
-      showOsd("brightness", nextValue);
-    brightness = nextValue;
-    brightnessReady = true;
-  }
-
-  function setBrightness(value) {
-    if (!brightnessSupported || !brightnessWritable)
-      return;
-    pendingBrightnessPercent = Math.round(clamp(value, 0, 1) * 100);
-    brightnessActionError = "";
-    brightnessPending = true;
-    brightnessSetTimer.restart();
+    systemStatusProc.exec(Backend.command(backend, ["system", "status-json"]));
   }
 
   function connectWifi(network, password) {
@@ -1539,105 +519,12 @@ Scope {
     wifi.requestScan();
   }
 
-  function toggleBluetooth() {
-    if (bluetoothBusy || !bluetoothAvailable)
-      return;
-    bluetoothError = "";
-    bluetoothOperation = bluetoothEnabled ? "disable" : "enable";
-    bluetoothOperationAddress = "";
-    if (bluetoothEnabled)
-      endBluetoothSession();
-    startBluetoothToggle();
-  }
-
-  function startBluetoothToggle() {
-    if (bluetoothOperation !== "enable" && bluetoothOperation !== "disable")
-      return;
-    if (bluetoothToggleProc.running)
-      return;
-    // Session cleanup changes the same adapter properties as the off command.
-    if (bluetoothOperation === "disable" && (bluetoothSessionProc.running || bluetoothDiscoveryProc.running))
-      return;
-    bluetoothToggleProc.output = "";
-    bluetoothToggleProc.exec(boundedBackendCommand(["bluetooth", bluetoothOperation === "disable" ? "off" : "on"], 15));
-  }
-
-  function runBluetoothDeviceAction(device) {
-    if (bluetoothBusy || !bluetoothEnabled || !device?.address)
-      return;
-
-    bluetoothError = "";
-    bluetoothOperation = device.connected ? "disconnect" : (device.paired ? "connect" : "pair");
-    bluetoothOperationAddress = String(device.address);
-    bluetoothActionProc.output = "";
-    bluetoothActionProc.exec(boundedBackendCommand(["bluetooth", bluetoothOperation, bluetoothOperationAddress], 35));
-  }
-
-  function forgetBluetoothDevice(device) {
-    if (bluetoothBusy || !bluetoothEnabled || !device?.paired || !device?.address)
-      return;
-
-    bluetoothError = "";
-    bluetoothOperation = "remove";
-    bluetoothOperationAddress = String(device.address);
-    bluetoothActionProc.output = "";
-    bluetoothActionProc.exec(boundedBackendCommand(["bluetooth", "remove", bluetoothOperationAddress], 20));
-  }
-
-  function requestForgetBluetoothDevice(device) {
-    if (bluetoothBusy || !bluetoothEnabled || !device?.paired || !device?.address)
-      return;
-
-    const address = String(device.address);
-    if (pendingBluetoothForgetAddress === address) {
-      pendingBluetoothForgetAddress = "";
-      bluetoothForgetTimer.stop();
-      forgetBluetoothDevice(device);
-      return;
-    }
-
-    pendingBluetoothForgetAddress = address;
-    bluetoothForgetTimer.restart();
-  }
-
-  function finishBluetoothOperation(exitCode, output, fallbackError) {
-    const resumePairing = bluetoothOperation === "enable" || (bluetoothOperation === "disable" && exitCode !== 0);
-    if (exitCode !== 0)
-      bluetoothError = cleanBluetoothError(output, fallbackError);
-    bluetoothOperation = "";
-    bluetoothOperationAddress = "";
-    pendingBluetoothForgetAddress = "";
-    bluetoothForgetTimer.stop();
-    if (resumePairing)
-      beginBluetoothSession();
-  }
-
-  function parseJson(text, fallback) {
-    try {
-      return JSON.parse(text);
-    } catch (error) {
-      console.error("control-center: JSON parse failed: " + error);
-      return fallback;
-    }
-  }
-
-  Component.onCompleted: {
-    refreshBrightnessCapabilities();
-    displayRestoreProc.running = true;
-  }
-
   onPageChanged: {
     if (page !== "wifi") {
       pendingSsid = "";
       pendingPassword = "";
       connectionTargetSsid = "";
     }
-    if (page !== "bluetooth") {
-      pendingBluetoothForgetAddress = "";
-      bluetoothForgetTimer.stop();
-    }
-    if (page === "display" && open)
-      refreshDisplays();
 
     if (!open || !mainSurfaceTransition.presented) {
       pageTransition.stop();
@@ -1653,161 +540,21 @@ Scope {
   onOpenChanged: {
     if (open) {
       mainInputIntent.claimKeyboard();
-      notificationTimelineNow = Date.now();
-      refreshBrightnessCapabilities();
+      brightnessModel.refreshBrightnessCapabilities();
     } else {
       if (taskHost)
         taskHost.releaseTask(root);
-      pendingBluetoothForgetAddress = "";
-      bluetoothForgetTimer.stop();
       pendingSsid = "";
       pendingPassword = "";
       connectionTargetSsid = "";
     }
     if (open)
       revealFocusBar();
-    if (open && page === "display")
-      refreshDisplays();
   }
-
-  Connections {
-    target: Hyprland
-
-    function onRawEvent(event) {
-      const name = String(event?.name || "");
-      if (name === "monitoradded" || name === "monitoraddedv2" || name === "monitorremoved" || name === "monitorremovedv2")
-        displayHotplugTimer.restart();
-    }
-  }
-
-  Timer {
-    id: displayHotplugTimer
-    interval: 280
-    repeat: false
-    onTriggered: {
-      root.refreshBrightnessCapabilities();
-      if (root.displayPendingToken.length > 0 || root.displayOperation.length > 0)
-        root.refreshDisplays();
-      else
-        displayRestoreProc.running = true;
-    }
-  }
-
-  Timer {
-    id: displayRefreshTimer
-    interval: 420
-    repeat: false
-    onTriggered: root.refreshDisplays()
-  }
-
-  Timer {
-    id: displayConfirmTimer
-    interval: 1000
-    repeat: true
-    onTriggered: {
-      root.displayConfirmSeconds = Math.max(0, root.displayConfirmSeconds - 1);
-      if (root.displayConfirmSeconds === 0) {
-        displayConfirmTimer.stop();
-        root.revertDisplayLayout();
-      }
-    }
-  }
-
-  onBluetoothPageActiveChanged: {
-    lastBluetoothPageTick = Date.now();
-    if (bluetoothPageActive)
-      beginBluetoothSession();
-    else
-      endBluetoothSession();
-  }
-
-  onBluetoothEnabledChanged: {
-    if (bluetoothEnabled)
-      beginBluetoothSession();
-    else if (bluetoothPageActive)
-      endBluetoothSession();
-  }
-
-  Timer {
-    // A suspend can invalidate the discovery session while this page is open.
-    interval: 3000
-    running: root.bluetoothPageActive
-    repeat: true
-    onTriggered: {
-      const now = Date.now();
-      if (now - root.lastBluetoothPageTick > 10000) {
-        root.endBluetoothSession();
-        root.beginBluetoothSession();
-      }
-      root.lastBluetoothPageTick = now;
-    }
-  }
-
-  Timer {
-    id: bluetoothSessionStopTimer
-    interval: 1200
-    repeat: false
-    onTriggered: {
-      if (bluetoothSessionProc.running)
-        bluetoothSessionProc.running = false;
-    }
-  }
-
-  Timer {
-    id: bluetoothDiscoveryRestartTimer
-    interval: 350
-    repeat: false
-    onTriggered: {
-      if (root.bluetoothSessionActive && root.open && root.page === "bluetooth")
-        root.startBluetoothDiscovery();
-    }
-  }
-
-  Timer {
-    id: bluetoothDiscoveryStopTimer
-    interval: 1500
-    repeat: false
-    onTriggered: {
-      if (bluetoothDiscoveryProc.running)
-        bluetoothDiscoveryProc.running = false;
-    }
-  }
-
-  Timer {
-    id: bluetoothForgetTimer
-    interval: 4000
-    repeat: false
-    onTriggered: root.pendingBluetoothForgetAddress = ""
-  }
-
-  Timer {
-    interval: 1000
-    running: root.open && root.notifications.length > 0
-    repeat: true
-    onTriggered: root.notificationTimelineNow = Date.now()
-  }
-
-  Timer {
-    id: clearUndoTimer
-    interval: root.clearUndoTimeout
-    repeat: false
-    onTriggered: root.finalizeClearNotifications()
-  }
-
 
   Timer {
     id: osdSweepTimer
     onTriggered: root.sweepOsd()
-  }
-
-  ListModel {
-    id: notificationPopupModel
-  }
-
-  FontMetrics {
-    id: notificationActionFont
-    font.family: Theme.uiFontFamily
-    font.pixelSize: 12
   }
 
   Timer {
@@ -1842,35 +589,6 @@ Scope {
     }
   }
 
-  IpcHandler {
-    target: "notifications"
-    function status(): string {
-      return JSON.stringify({ dnd: root.dnd, count: root.notifications.length });
-    }
-    function setDnd(enabled: bool): string {
-      root.setDnd(enabled);
-      return status();
-    }
-    function list(): string {
-      return JSON.stringify(root.notifications.map(function(item) {
-        return { id: String(item.id), app: String(item.notification?.appName || ""),
-                 summary: String(item.notification?.summary || ""), body: String(item.notification?.body || ""),
-                 time: Number(item.time || 0) };
-      }));
-    }
-    function dismiss(id: string): string {
-      const item = root.notifications.find(item => String(item.id) === id);
-      if (!item)
-        return JSON.stringify({ error: { code: "not-found", message: "Notification is not available" } });
-      root.dismissNotification(item.id);
-      return status();
-    }
-    function clear(): string {
-      root.clearNotifications();
-      return status();
-    }
-  }
-
   Connections {
     target: sink?.audio ?? null
     function onVolumeChanged() {
@@ -1884,17 +602,6 @@ Scope {
   }
 
   FileView {
-    id: dndFile
-    path: preferencesDir + "/dnd"
-    preload: true
-    watchChanges: true
-    onFileChanged: reload()
-    printErrors: false
-    onLoaded: root.dnd = text().trim() === "1"
-    onLoadFailed: root.dnd = false
-  }
-
-  FileView {
     id: focusFile
     path: preferencesDir + "/focus"
     preload: true
@@ -1905,316 +612,6 @@ Scope {
     onLoadFailed: root.focusMode = false
   }
 
-  NotificationServer {
-    id: notificationServer
-    extraHints: ["sound"]
-    actionIconsSupported: true
-    actionsSupported: true
-    bodyHyperlinksSupported: true
-    bodyImagesSupported: false
-    bodyMarkupSupported: true
-    bodySupported: true
-    imageSupported: true
-    inlineReplySupported: true
-    keepOnReload: false
-    persistenceSupported: true
-
-    onNotification: function (notification) {
-      notification.tracked = true;
-      const notificationId = Number(notification.id);
-      const policy = root.notificationPolicy(notification);
-      const item = {
-        id: notificationId,
-        notification: notification,
-        time: Date.now()
-      };
-      // Replacements update the tracked object without another onNotification.
-      // Coalesce summary and body changes from the same Notify call.
-      let closed = false;
-      let summary = notification.summary;
-      let body = notification.body;
-      function refreshMessage() {
-        if (closed || (summary === notification.summary && body === notification.body))
-          return;
-        summary = notification.summary;
-        body = notification.body;
-        const index = notifications.findIndex(entry => entry.id === notificationId);
-        if (index < 0)
-          return;
-        const updated = { id: notificationId, notification: notification, time: Date.now() };
-        notifications = [updated].concat(notifications.filter(entry => entry.id !== notificationId));
-        const replacementPolicy = root.notificationPolicy(notification);
-        if (replacementPolicy.popup && root.popupIndex(notificationId) < 0)
-          root.addPopup(updated);
-      }
-      function scheduleRefresh() {
-        Qt.callLater(refreshMessage);
-      }
-      notification.summaryChanged.connect(scheduleRefresh);
-      notification.bodyChanged.connect(scheduleRefresh);
-      notification.closed.connect(function () {
-        closed = true;
-        root.removeNotification(notificationId, false);
-      });
-
-      // Transient notifications may be shown as popups, but must not become
-      // persistent notification-center history.
-      if (!notification.transient) {
-        notifications = [item].concat(notifications);
-      }
-
-      if (policy.sound)
-        Quickshell.execDetached([backend, "sound", "notification"]);
-      if (policy.popup) {
-        addPopup(item);
-      } else if (notification.transient) {
-        notification.expire();
-      }
-    }
-  }
-
-  Process {
-    id: bluetoothSessionProc
-    property string output: ""
-    stdinEnabled: true
-    stdout: SplitParser {
-      splitMarker: "\n"
-      onRead: function (data) {
-        const line = String(data).trim();
-        bluetoothSessionProc.output = (bluetoothSessionProc.output + "\n" + line).trim();
-        if (line === "ready" && !root.bluetoothSessionClosing && root.bluetoothOperation !== "disable" && root.open && root.page === "bluetooth" && root.bluetoothEnabled) {
-          root.bluetoothSessionActive = true;
-          root.startBluetoothDiscovery();
-        }
-      }
-    }
-    stderr: StdioCollector {
-      onStreamFinished: bluetoothSessionProc.output = (bluetoothSessionProc.output + "\n" + text).trim()
-    }
-    onExited: function (exitCode) {
-      const wasClosing = root.bluetoothSessionClosing;
-      bluetoothSessionStopTimer.stop();
-      root.bluetoothSessionClosing = false;
-      root.bluetoothSessionActive = false;
-      root.stopBluetoothDiscovery();
-      root.startBluetoothToggle();
-
-      if (!wasClosing && root.open && root.page === "bluetooth" && root.bluetoothEnabled)
-        root.bluetoothError = root.cleanBluetoothError(output, "Pairing mode ended unexpectedly");
-      else if (wasClosing && root.open && root.page === "bluetooth" && root.bluetoothEnabled)
-        Qt.callLater(function () {
-          root.beginBluetoothSession();
-        });
-    }
-  }
-
-  Process {
-    id: bluetoothDiscoveryProc
-    command: [backend, "bluetooth", "discover"]
-    stdinEnabled: true
-    onStarted: bluetoothDiscoveryProc.write("scan on\n")
-    stdout: SplitParser {
-      splitMarker: "\n"
-      onRead: function (data) {
-        const line = String(data).replace(/\x1b\[[0-9;]*m/g, "").trim();
-        if (line.includes("Discovery started")) {
-          root.bluetoothDiscoveryStarted = true;
-          if (root.bluetoothDiscoveryStopRequested)
-            bluetoothDiscoveryProc.write("scan off\n");
-        } else if (line.includes("Discovery stopped")) {
-          root.bluetoothDiscoveryStarted = false;
-          bluetoothDiscoveryProc.write("quit\n");
-        } else if (line.includes("Failed to start discovery") || line.includes("Failed to stop discovery")) {
-          root.bluetoothError = root.cleanBluetoothError(line, "Bluetooth discovery failed");
-          bluetoothDiscoveryProc.write("quit\n");
-        }
-      }
-    }
-    onExited: {
-      bluetoothDiscoveryStopTimer.stop();
-      root.bluetoothDiscoveryStarted = false;
-      root.bluetoothDiscoveryStopRequested = false;
-      root.startBluetoothToggle();
-      if (root.bluetoothSessionActive && root.open && root.page === "bluetooth")
-        bluetoothDiscoveryRestartTimer.restart();
-    }
-  }
-
-  Process {
-    id: bluetoothToggleProc
-    property string output: ""
-    stdout: StdioCollector {
-      onStreamFinished: bluetoothToggleProc.output = (bluetoothToggleProc.output + "\n" + text).trim()
-    }
-    stderr: StdioCollector {
-      onStreamFinished: bluetoothToggleProc.output = (bluetoothToggleProc.output + "\n" + text).trim()
-    }
-    onExited: function (exitCode) {
-      root.finishBluetoothOperation(exitCode, output, "Could not change Bluetooth state");
-    }
-  }
-
-  Process {
-    id: bluetoothActionProc
-    property string output: ""
-    stdout: StdioCollector {
-      onStreamFinished: bluetoothActionProc.output = (bluetoothActionProc.output + "\n" + text).trim()
-    }
-    stderr: StdioCollector {
-      onStreamFinished: bluetoothActionProc.output = (bluetoothActionProc.output + "\n" + text).trim()
-    }
-    onExited: function (exitCode) {
-      const action = root.bluetoothOperation;
-      const fallback = action === "pair" ? "Could not pair with this device" : (action === "connect" ? "Could not connect to this device" : (action === "disconnect" ? "Could not disconnect this device" : "Could not forget this device"));
-      root.finishBluetoothOperation(exitCode, output, fallback);
-    }
-  }
-
-  Process {
-    id: displayStatusProc
-    property string output: ""
-    property string errorOutput: ""
-    command: root.boundedBackendCommand(["display", "status-json"])
-    stdout: StdioCollector {
-      onStreamFinished: displayStatusProc.output = text
-    }
-    stderr: StdioCollector {
-      onStreamFinished: displayStatusProc.errorOutput = text
-    }
-    onExited: function (exitCode) {
-      if (exitCode === 0) {
-        const snapshot = root.parseJson(output, null);
-        if (snapshot)
-          root.adoptDisplaySnapshot(snapshot);
-      } else if (root.open && root.page === "display") {
-        root.displayError = root.cleanDisplayError(errorOutput, "Could not read display state");
-      }
-      root.finishDisplayRefresh();
-    }
-  }
-
-  Process {
-    id: displayApplyProc
-    property string output: ""
-    property string errorOutput: ""
-    stdout: StdioCollector {
-      onStreamFinished: displayApplyProc.output = text
-    }
-    stderr: StdioCollector {
-      onStreamFinished: displayApplyProc.errorOutput = text
-    }
-    onExited: function (exitCode) {
-      if (exitCode === 0) {
-        const pending = root.parseJson(output, null);
-        if (pending && pending.token) {
-          root.displayPendingToken = String(pending.token);
-          root.displayConfirmSeconds = Math.max(0, Number(pending.expiresIn || 0));
-          displayConfirmTimer.restart();
-        }
-      } else {
-        root.displayError = root.cleanDisplayError(errorOutput, "Could not apply display layout");
-      }
-      root.displayOperation = "";
-      displayRefreshTimer.restart();
-    }
-  }
-
-  Process {
-    id: displayDecisionProc
-    property string output: ""
-    property string errorOutput: ""
-    stdout: StdioCollector {
-      onStreamFinished: displayDecisionProc.output = text
-    }
-    stderr: StdioCollector {
-      onStreamFinished: displayDecisionProc.errorOutput = text
-    }
-    onExited: function (exitCode) {
-      if (exitCode !== 0)
-        root.displayError = root.cleanDisplayError(errorOutput, "Could not confirm display layout");
-      root.displayPendingToken = "";
-      root.displayConfirmSeconds = 0;
-      displayConfirmTimer.stop();
-      root.displayOperation = "";
-      displayRefreshTimer.restart();
-    }
-  }
-
-  Process {
-    id: displayRestoreProc
-    property string errorOutput: ""
-    command: [backend, "display", "restore"]
-    stderr: StdioCollector {
-      onStreamFinished: displayRestoreProc.errorOutput = text
-    }
-    onExited: function (exitCode) {
-      if (exitCode !== 0 && root.open && root.page === "display")
-        root.displayError = root.cleanDisplayError(errorOutput, "Could not restore display profile");
-      displayRefreshTimer.restart();
-    }
-  }
-
-  Process {
-    id: displayResetProc
-    property string output: ""
-    property string errorOutput: ""
-    command: [backend, "display", "reset"]
-    stdout: StdioCollector {
-      onStreamFinished: displayResetProc.output = text
-    }
-    stderr: StdioCollector {
-      onStreamFinished: displayResetProc.errorOutput = text
-    }
-    onExited: function (exitCode) {
-      if (exitCode !== 0)
-        root.displayError = root.cleanDisplayError(errorOutput, "Could not restore the startup layout");
-      root.displayOperation = "";
-      displayRefreshTimer.restart();
-    }
-  }
-
-  Process {
-    id: brightnessProc
-    property string output: ""
-    property bool requested: false
-    property bool refreshPending: false
-    command: [backend, "brightness", "get"]
-    stdout: StdioCollector {
-      onStreamFinished: brightnessProc.output = text
-    }
-    onRunningChanged: {
-      // FailedToStart has no exited signal.
-      if (!running && requested) {
-        requested = false;
-        refreshPending = false;
-        if (root.brightnessSupported)
-          root.brightnessReadError = "Could not start brightness command";
-        if (!setBrightnessProc.running && !brightnessSetTimer.running)
-          root.brightnessPending = false;
-      }
-    }
-    onExited: function (exitCode, exitStatus) {
-      requested = false;
-      const raw = output.trim();
-      const finished = !refreshPending && !setBrightnessProc.running && !brightnessSetTimer.running;
-      if (root.brightnessSupported) {
-        if (exitCode !== 0 || exitStatus !== 0 || raw.length === 0 || !isFinite(Number(raw))) {
-          root.brightnessReadError = "Could not read brightness";
-        } else {
-          root.brightnessReadError = "";
-          if (finished)
-            root.updateBrightness(raw, true);
-        }
-      }
-      if (finished)
-        root.brightnessPending = false;
-      if (refreshPending) {
-        refreshPending = false;
-        Qt.callLater(root.refreshBrightness);
-      }
-    }
-  }
-
   Process {
     id: systemStatusProc
     property bool refreshPending: false
@@ -2223,7 +620,7 @@ Scope {
       if (refreshPending)
         Qt.callLater(root.refreshSystemInfo);
       else
-        root.systemInfo = exitCode === 0 ? root.parseJson(systemStatusOutput.text, null) : null;
+        root.systemInfo = exitCode === 0 ? Backend.parseJson(systemStatusOutput.text, null) : null;
     }
   }
 
@@ -2244,111 +641,6 @@ Scope {
     onExited: Qt.callLater(root.refreshSystemInfo)
   }
 
-  FileView {
-    id: brightnessValueFile
-    path: root.brightnessBackend === "ddc" && root.brightnessReady ? root.brightnessValuePath : ""
-    preload: path.length > 0
-    watchChanges: path.length > 0
-    onFileChanged: reload()
-    onLoaded: {
-      if (root.brightnessSupported && root.brightnessBackend === "ddc")
-        root.updateBrightness(text());
-    }
-  }
-
-  Process {
-    id: brightnessBackendProc
-    property string output: ""
-    property bool requested: false
-    property bool refreshPending: false
-    command: [backend, "brightness", "capabilities-json"]
-    stdout: StdioCollector {
-      onStreamFinished: brightnessBackendProc.output = text
-    }
-    onRunningChanged: {
-      if (!running && requested) {
-        requested = false;
-        root.finishBrightnessCapabilities(null);
-      }
-    }
-    onExited: function (exitCode, exitStatus) {
-      requested = false;
-      root.finishBrightnessCapabilities(exitCode === 0 && exitStatus === 0 ? root.parseJson(output, null) : null);
-    }
-  }
-
-  Process {
-    id: brightnessWatchProc
-    command: [backend, "brightness", "watch"]
-    stdout: SplitParser {
-      splitMarker: "\n"
-      onRead: function (data) {
-        if (root.brightnessBackend === "backlight")
-          root.updateBrightness(data);
-      }
-    }
-    onExited: function (exitCode) {
-      if (root.brightnessSupported && root.brightnessBackend === "backlight" && exitCode !== 3)
-        brightnessWatchRestartTimer.restart();
-    }
-  }
-
-  Timer {
-    id: brightnessWatchRestartTimer
-    interval: 1000
-    onTriggered: {
-      if (root.brightnessSupported && root.brightnessBackend === "backlight")
-        brightnessWatchProc.running = true;
-    }
-  }
-
-  Process {
-    id: setBrightnessProc
-    property int requestedPercent: -1
-    onRunningChanged: {
-      if (!running && requestedPercent >= 0) {
-        requestedPercent = -1;
-        brightnessSetTimer.stop();
-        root.brightnessActionError = "Could not start brightness command";
-        root.brightnessPending = false;
-        root.refreshBrightness();
-      }
-    }
-    onExited: function (exitCode, exitStatus) {
-      const requested = requestedPercent;
-      requestedPercent = -1;
-      if (!root.brightnessSupported) {
-        root.brightnessPending = false;
-        return;
-      }
-      if (exitCode !== 0 || exitStatus !== 0)
-        root.brightnessActionError = "Could not change brightness";
-      if (root.pendingBrightnessPercent !== requested) {
-        if (!brightnessSetTimer.running)
-          brightnessSetTimer.restart();
-      } else {
-        brightnessSetTimer.stop();
-        root.refreshBrightness();
-      }
-    }
-  }
-
-  Timer {
-    id: brightnessSetTimer
-    interval: root.brightnessBackend === "ddc" ? 250 : 0
-    onTriggered: {
-      if (setBrightnessProc.running)
-        return;
-      if (!root.brightnessSupported || !root.brightnessWritable) {
-        root.brightnessPending = false;
-        return;
-      }
-      setBrightnessProc.requestedPercent = root.pendingBrightnessPercent;
-      root.brightnessActionError = "";
-      setBrightnessProc.exec([backend, "brightness", "set", String(root.pendingBrightnessPercent)]);
-    }
-  }
-
   Timer {
     id: focusHideTimer
     interval: 1800
@@ -2367,7 +659,7 @@ Scope {
     function open() {
       root.page = "main";
       if (root.open)
-        root.refreshBrightnessCapabilities();
+        brightnessModel.refreshBrightnessCapabilities();
       root.openPanel();
     }
     function wifiPage() {
@@ -2384,13 +676,13 @@ Scope {
     function displayPage() {
       root.page = "display";
       root.openPanel();
-      root.refreshDisplays();
+      displayModel.refreshDisplays();
     }
     function close() {
       root.open = false;
     }
     function dnd() {
-      root.toggleDnd();
+      notificationModel.toggleDnd();
     }
   }
 
@@ -2589,7 +881,7 @@ Scope {
       required property var modelData
       NotificationPopupModel {
         id: popupRows
-        model: notificationPopupModel
+        model: notificationModel.popups
         outputName: String(popupWindow.modelData.name)
       }
       MotionTransition {
@@ -2628,7 +920,7 @@ Scope {
       NotificationPopupStack {
         id: popupColumn
         toasts: popupRepeater
-        width: Math.min(root.notificationPopupWidth(String(popupWindow.modelData.name)), Math.max(1, Number(popupWindow.modelData?.width || 0) - 28))
+        width: Math.min(notificationModel.notificationPopupWidth(String(popupWindow.modelData.name)), Math.max(1, Number(popupWindow.modelData?.width || 0) - 28))
         anchors.top: parent.top
         anchors.right: parent.right
         anchors.margins: 14
@@ -2646,7 +938,7 @@ Scope {
           delegate: NotificationPopupStack.Card {
             id: popupCard
             stack: popupColumn
-            groupKey: root.notificationGroupKey(popupToast.notification)
+            groupKey: notificationModel.notificationGroupKey(popupToast.notification)
             closing: popupToast.closing
             height: popupToast.height + popupLayers.implicitHeight
             onActivateDefault: popupToast.activateDefault()
@@ -2665,11 +957,11 @@ Scope {
               id: popupToast
               width: parent.width
               height: implicitHeight
-              item: root.popupData(popupCard.popupId)
+              item: notificationModel.popupData(popupCard.popupId)
               groupSize: popupCard.front ? popupCard.count : 1
               paused: popupCard.expanded
-              onDismiss: root.dismissNotification(popupCard.popupId)
-              onHide: root.hidePopup(popupCard.popupId)
+              onDismiss: notificationModel.dismissNotification(popupCard.popupId)
+              onHide: notificationModel.hidePopup(popupCard.popupId)
             }
           }
         }
@@ -2745,6 +1037,10 @@ Scope {
       QuickControls {
         Layout.fillWidth: true
         controller: root
+        inbox: notificationModel
+        backlight: brightnessModel
+        display: displayModel
+        bluetooth: bluetoothModel
         colors: Theme
         compact: mainContent.height < 600
       }
@@ -2766,25 +1062,25 @@ Scope {
           Layout.fillWidth: true
         }
         Text {
-          visible: root.notifications.length > 0
-          text: root.notifications.length
+          visible: notificationModel.notifications.length > 0
+          text: notificationModel.notifications.length
           color: Theme.textMuted
           font.family: Theme.uiFontFamily
           font.pixelSize: 10
         }
         ActionButton {
-          visible: root.notifications.length > 0
+          visible: notificationModel.notifications.length > 0
           label: "Clear all"
           flatAction: true
-          onClicked: root.clearNotifications()
+          onClicked: notificationModel.clearNotifications()
         }
       }
       RowLayout {
-        visible: root.clearedNotifications.length > 0
+        visible: notificationModel.clearedNotifications.length > 0
         Layout.fillWidth: true
         Text {
           Layout.fillWidth: true
-          text: root.clearedNotifications.length + " cleared"
+          text: notificationModel.clearedNotifications.length + " cleared"
           color: Theme.textSecondary
           font.family: Theme.uiFontFamily
           font.pixelSize: 12
@@ -2792,7 +1088,7 @@ Scope {
         ActionButton {
           label: "Undo"
           flatAction: true
-          onClicked: root.undoClearNotifications()
+          onClicked: notificationModel.undoClearNotifications()
         }
       }
       Item {
@@ -2802,7 +1098,7 @@ Scope {
         ListView {
           id: historyList
           objectName: "notificationHistory"
-          readonly property var historyRows: History.entries(root.notificationGroups(true).concat(root.notificationGroups(false)), root.expandedNotificationGroups)
+          readonly property var historyRows: History.entries(notificationModel.notificationGroups(true).concat(notificationModel.notificationGroups(false)), notificationModel.expandedNotificationGroups)
           readonly property var rowsById: {
             const rows = Object.create(null);
             for (const row of historyRows)
@@ -2843,7 +1139,7 @@ Scope {
               group: historyRow.row?.group ?? {}
               firstInGroup: historyRow.row?.first ?? false
               lastInGroup: historyRow.row?.last ?? false
-              onDismiss: root.dismissNotification(item.id)
+              onDismiss: notificationModel.dismissNotification(item.id)
             }
           }
           ScrollBar.vertical: ThemedScrollBar {
@@ -2852,7 +1148,7 @@ Scope {
         }
         Text {
           anchors.centerIn: parent
-          visible: root.notifications.length === 0
+          visible: notificationModel.notifications.length === 0
           text: "No notifications"
           color: Theme.textSecondary
           font.family: Theme.uiFontFamily
@@ -2977,7 +1273,7 @@ Scope {
         Rectangle {
           Layout.fillWidth: true
           implicitHeight: 68
-          visible: root.displayPendingToken.length > 0
+          visible: displayModel.displayPendingToken.length > 0
           radius: 9
           color: Qt.alpha(Theme.warning, 0.12)
           border.color: Qt.alpha(Theme.warning, 0.56)
@@ -3009,7 +1305,7 @@ Scope {
               }
               Text {
                 Layout.fillWidth: true
-                text: "Reverting in " + root.displayConfirmSeconds + " seconds"
+                text: "Reverting in " + displayModel.displayConfirmSeconds + " seconds"
                 color: Theme.textSecondary
                 font.family: Theme.uiFontFamily
                 font.pixelSize: 11
@@ -3018,22 +1314,22 @@ Scope {
 
             ActionButton {
               label: "Revert"
-              enabled: root.displayOperation.length === 0
-              onClicked: root.revertDisplayLayout()
+              enabled: displayModel.displayOperation.length === 0
+              onClicked: displayModel.revertDisplayLayout()
             }
             ActionButton {
               label: "Keep"
               active: true
-              enabled: root.displayOperation.length === 0
-              onClicked: root.keepDisplayLayout()
+              enabled: displayModel.displayOperation.length === 0
+              onClicked: displayModel.keepDisplayLayout()
             }
           }
         }
 
         Text {
           Layout.fillWidth: true
-          visible: root.displayError.length > 0
-          text: root.displayError
+          visible: displayModel.displayError.length > 0
+          text: displayModel.displayError
           color: Theme.danger
           font.family: Theme.uiFontFamily
           font.pixelSize: 11
@@ -3048,8 +1344,8 @@ Scope {
             id: displayEditor
             width: parent.width
             spacing: 12
-            opacity: root.displayEditorLocked ? 0.34 : 1
-            enabled: !root.displayEditorLocked
+            opacity: displayModel.displayEditorLocked ? 0.34 : 1
+            enabled: !displayModel.displayEditorLocked
 
             RowLayout {
               Layout.fillWidth: true
@@ -3066,13 +1362,13 @@ Scope {
 
               IconButton {
                 glyph: ""
-                onClicked: root.refreshDisplays()
+                onClicked: displayModel.refreshDisplays()
               }
             }
 
             Text {
               Layout.fillWidth: true
-              visible: !root.displaysReady
+              visible: !displayModel.displaysReady
               text: "Detecting displays…"
               color: Theme.textSecondary
               font.family: Theme.uiFontFamily
@@ -3081,7 +1377,7 @@ Scope {
 
             Text {
               Layout.fillWidth: true
-              visible: root.displaysReady && root.displays.length === 0
+              visible: displayModel.displaysReady && displayModel.displays.length === 0
               text: "No connected displays"
               color: Theme.textSecondary
               font.family: Theme.uiFontFamily
@@ -3090,22 +1386,22 @@ Scope {
 
             DisplayArrangement {
               colors: Theme
-              draft: root.displayDraft
+              draft: displayModel.displayDraft
               Layout.fillWidth: true
-              visible: root.displays.length > 0
-              outputs: root.displays
-              selectedName: root.displaySelected
+              visible: displayModel.displays.length > 0
+              outputs: displayModel.displays
+              selectedName: displayModel.displaySelected
               onSelected: function (name) {
-                root.displaySelected = name;
+                displayModel.displaySelected = name;
               }
               onMoved: function (name, x, y) {
-                root.moveDisplayDraft(name, x, y);
+                displayModel.moveDisplayDraft(name, x, y);
               }
             }
 
             Section {
               title: "Layout"
-              visible: root.displays.length > 1
+              visible: displayModel.displays.length > 1
 
               Rectangle {
                 Layout.fillWidth: true
@@ -3130,19 +1426,19 @@ Scope {
                       {
                         id: "duplicate",
                         label: "Duplicate",
-                        available: root.displays.length > 1
+                        available: displayModel.displays.length > 1
                       },
                       {
                         id: "internal",
                         label: "Internal",
-                        available: root.displays.some(function (output) {
+                        available: displayModel.displays.some(function (output) {
                           return Boolean(output.internal);
                         })
                       },
                       {
                         id: "external",
                         label: "External",
-                        available: root.displays.some(function (output) {
+                        available: displayModel.displays.some(function (output) {
                           return !output.internal;
                         })
                       }
@@ -3154,11 +1450,11 @@ Scope {
                       Layout.fillHeight: true
                       enabled: Boolean(modelData.available)
                       label: modelData.label
-                      active: root.displayCurrentPreset() === modelData.id
+                      active: displayModel.displayCurrentPreset() === modelData.id
                       checkable: true
                       checked: active
                       Accessible.role: Accessible.RadioButton
-                      onClicked: root.applyDisplayPreset(modelData.id)
+                      onClicked: displayModel.applyDisplayPreset(modelData.id)
                     }
                   }
                 }
@@ -3167,8 +1463,8 @@ Scope {
 
             DisplayOutputInspector {
               Layout.fillWidth: true
-              visible: root.selectedDisplayOutput() !== null
-              output: root.selectedDisplayOutput()
+              visible: displayModel.selectedDisplayOutput() !== null
+              output: displayModel.selectedDisplayOutput()
             }
 
             RowLayout {
@@ -3176,9 +1472,9 @@ Scope {
               spacing: 8
 
               ActionButton {
-                visible: root.displayProfileAvailable
+                visible: displayModel.displayProfileAvailable
                 label: "Reset layout"
-                onClicked: root.resetDisplayProfiles()
+                onClicked: displayModel.resetDisplayProfiles()
               }
               Item {
                 Layout.fillWidth: true
@@ -3187,15 +1483,15 @@ Scope {
               ActionButton {
                 label: "Test changes"
                 active: true
-                enabled: root.displays.length > 0 && root.displayHasChanges
-                onClicked: root.applyDisplayPreset("custom")
+                enabled: displayModel.displays.length > 0 && displayModel.displayHasChanges
+                onClicked: displayModel.applyDisplayPreset("custom")
               }
             }
           }
 
           Rectangle {
             anchors.fill: parent
-            visible: root.displayEditorLocked
+            visible: displayModel.displayEditorLocked
             z: 3
             color: "transparent"
 
@@ -3344,7 +1640,7 @@ Scope {
         spacing: 12
         ShellSymbol {
           symbol: "bluetooth"
-          tint: root.bluetoothEnabled ? Theme.special : Theme.textMuted
+          tint: bluetoothModel.bluetoothEnabled ? Theme.special : Theme.textMuted
           size: 24
           Layout.preferredWidth: 24
           Layout.preferredHeight: 24
@@ -3354,7 +1650,7 @@ Scope {
           Layout.fillWidth: true
           spacing: 3
           Text {
-            text: !root.bluetoothAvailable ? "Unavailable" : root.bluetoothEnabled ? "On" : "Off"
+            text: !bluetoothModel.bluetoothAvailable ? "Unavailable" : bluetoothModel.bluetoothEnabled ? "On" : "Off"
             color: Theme.textPrimary
             font.family: Theme.uiFontFamily
             font.pixelSize: 14
@@ -3362,7 +1658,7 @@ Scope {
           }
           Text {
             Layout.fillWidth: true
-            text: root.bluetoothHeaderSubtitle()
+            text: bluetoothModel.bluetoothHeaderSubtitle()
             color: Theme.textSecondary
             font.family: Theme.uiFontFamily
             font.pixelSize: 11
@@ -3371,11 +1667,11 @@ Scope {
         }
         RadioSwitch {
           Accessible.name: "Bluetooth radio"
-          checked: root.bluetoothEnabled
-          busy: root.bluetoothOperation === "enable" || root.bluetoothOperation === "disable"
+          checked: bluetoothModel.bluetoothEnabled
+          busy: bluetoothModel.bluetoothOperation === "enable" || bluetoothModel.bluetoothOperation === "disable"
           accent: Theme.special
-          enabled: root.bluetoothAvailable && !root.bluetoothBusy
-          onClicked: root.toggleBluetooth()
+          enabled: bluetoothModel.bluetoothAvailable && !bluetoothModel.bluetoothBusy
+          onClicked: bluetoothModel.toggleBluetooth()
         }
       }
       Rectangle {
@@ -3385,22 +1681,22 @@ Scope {
       }
       ConnectivityError {
         Layout.fillWidth: true
-        visible: root.bluetoothError.length > 0
-        message: root.bluetoothError
-        onDismiss: root.bluetoothError = ""
+        visible: bluetoothModel.bluetoothError.length > 0
+        message: bluetoothModel.bluetoothError
+        onDismiss: bluetoothModel.bluetoothError = ""
       }
       RowLayout {
         Layout.fillWidth: true
-        visible: root.bluetoothEnabled && root.bluetoothAvailable
+        visible: bluetoothModel.bluetoothEnabled && bluetoothModel.bluetoothAvailable
         spacing: 8
         ShellSymbol {
-          symbol: root.bluetoothDiscoverable ? "eye" : "eye-off"
+          symbol: bluetoothModel.bluetoothDiscoverable ? "eye" : "eye-off"
           tint: Theme.special
           size: 16
         }
         Text {
           Layout.fillWidth: true
-          text: root.bluetoothDiscoverable ? "Visible to nearby devices while this page is open" : "Paired devices can still reconnect"
+          text: bluetoothModel.bluetoothDiscoverable ? "Visible to nearby devices while this page is open" : "Paired devices can still reconnect"
           color: Theme.textSecondary
           font.family: Theme.uiFontFamily
           font.pixelSize: 11
@@ -3411,8 +1707,8 @@ Scope {
           tooltip: "Restart Bluetooth discovery"
           flatAction: true
           accent: Theme.special
-          enabled: root.bluetoothSessionActive && !root.bluetoothBusy
-          onClicked: root.restartBluetoothDiscovery()
+          enabled: bluetoothModel.bluetoothSessionActive && !bluetoothModel.bluetoothBusy
+          onClicked: bluetoothModel.restartBluetoothDiscovery()
         }
       }
       Item {
@@ -3421,7 +1717,7 @@ Scope {
         Flickable {
           id: bluetoothScroll
           anchors.fill: parent
-          visible: root.bluetoothEnabled && root.bluetoothAvailable && root.bluetoothDevices.length > 0
+          visible: bluetoothModel.bluetoothEnabled && bluetoothModel.bluetoothAvailable && bluetoothModel.bluetoothDevices.length > 0
           clip: true
           contentWidth: width
           contentHeight: bluetoothContent.implicitHeight
@@ -3435,7 +1731,7 @@ Scope {
               Layout.fillWidth: true
               Layout.topMargin: 4
               Layout.bottomMargin: 6
-              visible: root.bluetoothPairedDevices().length > 0
+              visible: bluetoothModel.bluetoothPairedDevices().length > 0
               text: "My devices"
               color: Theme.textPrimary
               font.family: Theme.uiFontFamily
@@ -3443,7 +1739,7 @@ Scope {
               font.bold: true
             }
             Repeater {
-              model: root.bluetoothPairedDevices()
+              model: bluetoothModel.bluetoothPairedDevices()
               delegate: BluetoothDeviceRow {
                 required property var modelData
                 device: modelData
@@ -3451,9 +1747,9 @@ Scope {
             }
             Text {
               Layout.fillWidth: true
-              Layout.topMargin: root.bluetoothPairedDevices().length > 0 ? 20 : 4
+              Layout.topMargin: bluetoothModel.bluetoothPairedDevices().length > 0 ? 20 : 4
               Layout.bottomMargin: 6
-              visible: root.bluetoothNearbyDevices().length > 0
+              visible: bluetoothModel.bluetoothNearbyDevices().length > 0
               text: "Nearby devices"
               color: Theme.textPrimary
               font.family: Theme.uiFontFamily
@@ -3461,7 +1757,7 @@ Scope {
               font.bold: true
             }
             Repeater {
-              model: root.bluetoothNearbyDevices()
+              model: bluetoothModel.bluetoothNearbyDevices()
               delegate: BluetoothDeviceRow {
                 required property var modelData
                 device: modelData
@@ -3475,13 +1771,13 @@ Scope {
           visible: !bluetoothScroll.visible
           glyph: "bluetooth"
           accent: Theme.special
-          title: !root.bluetoothAvailable ? "Bluetooth is unavailable" : !root.bluetoothEnabled ? "Bluetooth is off" : "No devices found"
-          message: !root.bluetoothAvailable ? "No controller is ready on this system." : !root.bluetoothEnabled ? "Turn it on to reconnect paired devices or add a new one." : "Put the accessory in pairing mode. It will appear here automatically."
-          showAction: root.bluetoothAvailable
-          actionLabel: root.bluetoothEnabled ? "Scan again" : "Turn on Bluetooth"
-          actionGlyph: root.bluetoothEnabled ? "refresh" : "bluetooth"
-          actionEnabled: !root.bluetoothBusy
-          onTriggered: root.bluetoothEnabled ? root.restartBluetoothDiscovery() : root.toggleBluetooth()
+          title: !bluetoothModel.bluetoothAvailable ? "Bluetooth is unavailable" : !bluetoothModel.bluetoothEnabled ? "Bluetooth is off" : "No devices found"
+          message: !bluetoothModel.bluetoothAvailable ? "No controller is ready on this system." : !bluetoothModel.bluetoothEnabled ? "Turn it on to reconnect paired devices or add a new one." : "Put the accessory in pairing mode. It will appear here automatically."
+          showAction: bluetoothModel.bluetoothAvailable
+          actionLabel: bluetoothModel.bluetoothEnabled ? "Scan again" : "Turn on Bluetooth"
+          actionGlyph: bluetoothModel.bluetoothEnabled ? "refresh" : "bluetooth"
+          actionEnabled: !bluetoothModel.bluetoothBusy
+          onTriggered: bluetoothModel.bluetoothEnabled ? bluetoothModel.restartBluetoothDiscovery() : bluetoothModel.toggleBluetooth()
         }
       }
     }
@@ -3745,8 +2041,8 @@ Scope {
     id: displayInspector
     required property var output
     readonly property var modes: output?.availableModes && output.availableModes.length > 0 ? output.availableModes : ["preferred"]
-    readonly property string selectedMode: String(root.displayDraftValue(output?.name, "mode", output?.mode || "preferred"))
-    readonly property real selectedScale: Number(root.displayDraftValue(output?.name, "scale", output?.scale || 1))
+    readonly property string selectedMode: String(displayModel.displayDraftValue(output?.name, "mode", output?.mode || "preferred"))
+    readonly property real selectedScale: Number(displayModel.displayDraftValue(output?.name, "scale", output?.scale || 1))
 
     implicitHeight: displayInspectorContent.implicitHeight
 
@@ -3773,7 +2069,7 @@ Scope {
 
           Text {
             Layout.fillWidth: true
-            text: root.displayName(displayInspector.output)
+            text: displayModel.displayName(displayInspector.output)
             color: Theme.textPrimary
             font.family: Theme.uiFontFamily
             font.pixelSize: 12
@@ -3791,7 +2087,7 @@ Scope {
         }
 
         Text {
-          visible: root.displays.length > 1 && root.displayPrimary === String(displayInspector.output?.name || "")
+          visible: displayModel.displays.length > 1 && displayModel.displayPrimary === String(displayInspector.output?.name || "")
           text: "Primary"
           color: Theme.info
           font.family: Theme.uiFontFamily
@@ -3800,12 +2096,12 @@ Scope {
         }
 
         IconButton {
-          visible: root.displays.length > 1
-          glyph: root.displayPrimary === String(displayInspector.output?.name || "") ? "" : ""
-          tooltip: root.displayPrimary === String(displayInspector.output?.name || "") ? "" : "Set as primary display"
-          active: root.displayPrimary === String(displayInspector.output?.name || "")
+          visible: displayModel.displays.length > 1
+          glyph: displayModel.displayPrimary === String(displayInspector.output?.name || "") ? "" : ""
+          tooltip: displayModel.displayPrimary === String(displayInspector.output?.name || "") ? "" : "Set as primary display"
+          active: displayModel.displayPrimary === String(displayInspector.output?.name || "")
           accent: Theme.info
-          onClicked: root.displayPrimary = String(displayInspector.output?.name || "")
+          onClicked: displayModel.displayPrimary = String(displayInspector.output?.name || "")
         }
       }
 
@@ -3842,7 +2138,7 @@ Scope {
             return 0;
           }
           onActivated: function (index) {
-            root.setDisplayDraftValue(String(displayInspector.output?.name || ""), "mode", String(displayInspector.modes[index]));
+            displayModel.setDisplayDraftValue(String(displayInspector.output?.name || ""), "mode", String(displayInspector.modes[index]));
           }
           Keys.onPressed: event => {
             if (event.key === Qt.Key_Up || event.key === Qt.Key_Down || event.key === Qt.Key_PageUp || event.key === Qt.Key_PageDown || event.key === Qt.Key_Home || event.key === Qt.Key_End)
@@ -3852,7 +2148,7 @@ Scope {
           contentItem: Text {
             leftPadding: 10
             rightPadding: 28
-            text: root.displayModeLabel(displayModeBox.displayText)
+            text: displayModel.displayModeLabel(displayModeBox.displayText)
             color: Theme.textSecondary
             font.family: Theme.uiFontFamily
             font.pixelSize: 10
@@ -3879,7 +2175,7 @@ Scope {
             // Keep Qt's delegate hover from rewriting keyboard highlightedIndex.
             hoverEnabled: false
             contentItem: Text {
-              text: root.displayModeLabel(modelData)
+              text: displayModel.displayModeLabel(modelData)
               color: Theme.textSecondary
               font.family: Theme.uiFontFamily
               font.pixelSize: 10
@@ -3947,7 +2243,7 @@ Scope {
           stepSize: 0.25
           value: displayInspector.selectedScale
           accent: Theme.info
-          onMoved: root.setDisplayDraftValue(String(displayInspector.output?.name || ""), "scale", value)
+          onMoved: displayModel.setDisplayDraftValue(String(displayInspector.output?.name || ""), "scale", value)
         }
 
         Text {
@@ -4243,8 +2539,8 @@ Scope {
     id: notificationVisual
     property var notification
     property real visualSize: 28
-    property string fallbackIcon: root.notificationIsCritical(notification) ? "" : ""
-    property color accent: root.notificationIsCritical(notification) ? Theme.danger : Theme.info
+    property string fallbackIcon: notificationModel.notificationIsCritical(notification) ? "" : ""
+    property color accent: notificationModel.notificationIsCritical(notification) ? Theme.danger : Theme.info
 
     implicitWidth: visualSize
     implicitHeight: visualSize
@@ -4256,7 +2552,7 @@ Scope {
       id: notificationImage
       anchors.fill: parent
       anchors.margins: 3
-      source: root.notificationVisualSource(notificationVisual.notification)
+      source: notificationModel.notificationVisualSource(notificationVisual.notification)
       sourceSize.width: Math.max(1, notificationVisual.visualSize - 6)
       sourceSize.height: Math.max(1, notificationVisual.visualSize - 6)
       fillMode: Image.PreserveAspectFit
@@ -4320,9 +2616,9 @@ Scope {
       if (!available || message.length === 0)
         return;
 
-      root.setNotificationReplyDraft(notification.id, "");
+      notificationModel.setNotificationReplyDraft(notification.id, "");
       notification.sendInlineReply(message);
-      if (!root.notificationIsResident(notification))
+      if (!notificationModel.notificationIsResident(notification))
         notification.dismiss();
     }
 
@@ -4334,7 +2630,7 @@ Scope {
       id: replyField
       Layout.fillWidth: true
       implicitHeight: 34
-      text: root.notificationReplyDrafts[inlineReply.notification?.id] ?? ""
+      text: notificationModel.notificationReplyDrafts[inlineReply.notification?.id] ?? ""
       placeholderText: String(inlineReply.notification?.inlineReplyPlaceholder || "Reply")
       color: Theme.textSecondary
       selectionColor: Theme.accent
@@ -4343,7 +2639,7 @@ Scope {
       font.family: Theme.uiFontFamily
       font.pixelSize: 11
       selectByMouse: true
-      onTextEdited: root.setNotificationReplyDraft(inlineReply.notification?.id, text)
+      onTextEdited: notificationModel.setNotificationReplyDraft(inlineReply.notification?.id, text)
       onAccepted: inlineReply.submit()
 
       background: Rectangle {
@@ -4413,7 +2709,7 @@ Scope {
 
     Layout.fillWidth: true
     visible: actions.length > 0
-    spacing: root.notificationActionSpacing
+    spacing: notificationModel.notificationActionSpacing
 
     Repeater {
       model: actionsFlow.actions
@@ -4421,12 +2717,12 @@ Scope {
         id: notificationAction
         required property var modelData
         flatAction: true
-        implicitWidth: Math.min(actionsFlow.width, Math.max(root.notificationActionMinWidth, naturalWidth))
+        implicitWidth: Math.min(actionsFlow.width, Math.max(notificationModel.notificationActionMinWidth, naturalWidth))
         implicitHeight: 40
-        label: root.actionLabel(modelData)
-        imageSource: root.notificationActionIconSource(actionsFlow.notification, modelData)
+        label: notificationModel.actionLabel(modelData)
+        imageSource: notificationModel.notificationActionIconSource(actionsFlow.notification, modelData)
         tooltip: width < naturalWidth ? label : ""
-        onClicked: root.invokeNotificationAction(modelData)
+        onClicked: notificationModel.invokeNotificationAction(modelData)
 
         background: Rectangle {
           color: notificationAction.visualFocus ? Theme.selectedBg
@@ -4447,27 +2743,27 @@ Scope {
     property var group: ({})
     property bool firstInGroup: true
     property bool lastInGroup: true
-    readonly property bool expanded: root.notificationGroupExpanded(group?.key || "")
+    readonly property bool expanded: notificationModel.notificationGroupExpanded(group?.key || "")
     readonly property string title: String(notification?.summary || "Notification")
-    readonly property var notification: root.itemNotification(item)
-    readonly property var actions: root.visibleNotificationActions(notification)
-    readonly property string bodyText: root.sanitizeNotificationBody(notification?.body || "")
+    readonly property var notification: notificationModel.itemNotification(item)
+    readonly property var actions: notificationModel.visibleNotificationActions(notification)
+    readonly property string bodyText: notificationModel.sanitizeNotificationBody(notification?.body || "")
     readonly property bool hasBody: bodyText.length > 0 && bodyText !== "."
-    readonly property var progressData: root.notificationProgress(notification)
-    readonly property bool hasDefaultAction: root.defaultNotificationAction(notification) !== null
+    readonly property var progressData: notificationModel.notificationProgress(notification)
+    readonly property bool hasDefaultAction: notificationModel.defaultNotificationAction(notification) !== null
     activeFocusOnTab: hasDefaultAction
     Accessible.role: hasDefaultAction ? Accessible.Button : Accessible.StaticText
-    Accessible.name: root.notificationAppName(notification) + ": " + (notification?.summary || "Notification")
-    Accessible.onPressAction: root.invokeDefaultNotificationAction(notification)
+    Accessible.name: notificationModel.notificationAppName(notification) + ": " + (notification?.summary || "Notification")
+    Accessible.onPressAction: notificationModel.invokeDefaultNotificationAction(notification)
     Keys.onSpacePressed: event => {
       event.accepted = hasDefaultAction;
       if (hasDefaultAction)
-        root.invokeDefaultNotificationAction(notification);
+        notificationModel.invokeDefaultNotificationAction(notification);
     }
     Keys.onReturnPressed: event => {
       event.accepted = hasDefaultAction;
       if (hasDefaultAction)
-        root.invokeDefaultNotificationAction(notification);
+        notificationModel.invokeDefaultNotificationAction(notification);
     }
     signal dismiss
     implicitHeight: notifColumn.implicitHeight + (firstInGroup ? 22 : 16)
@@ -4485,7 +2781,7 @@ Scope {
       enabled: notifRow.hasDefaultAction
       hoverEnabled: enabled
       cursorShape: enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
-      onClicked: root.invokeDefaultNotificationAction(notifRow.notification)
+      onClicked: notificationModel.invokeDefaultNotificationAction(notifRow.notification)
     }
 
     ColumnLayout {
@@ -4507,7 +2803,7 @@ Scope {
         Text {
           Layout.fillWidth: true
           Layout.minimumWidth: 0
-          text: notifRow.firstInGroup ? root.notificationAppName(notifRow.notification) : notifRow.title
+          text: notifRow.firstInGroup ? notificationModel.notificationAppName(notifRow.notification) : notifRow.title
           textFormat: Text.PlainText
           color: notifRow.firstInGroup ? Theme.textMuted : Theme.textPrimary
           font.family: Theme.uiFontFamily
@@ -4517,7 +2813,7 @@ Scope {
           elide: Text.ElideRight
         }
         Text {
-          text: root.relativeNotificationTime(notifRow.item?.time || 0)
+          text: notificationModel.relativeNotificationTime(notifRow.item?.time || 0)
           color: Theme.textMuted
           font.family: Theme.uiFontFamily
           font.pixelSize: 10
@@ -4528,7 +2824,7 @@ Scope {
           padding: 0
           focusPolicy: Qt.StrongFocus
           hoverEnabled: true
-          Accessible.name: (notifRow.expanded ? "Collapse " : "Expand ") + (notifRow.group?.items?.length || 0) + " notifications from " + root.notificationAppName(notifRow.notification)
+          Accessible.name: (notifRow.expanded ? "Collapse " : "Expand ") + (notifRow.group?.items?.length || 0) + " notifications from " + notificationModel.notificationAppName(notifRow.notification)
           background: null
           contentItem: NotificationGroupBadge {
             count: notifRow.group?.items?.length || 0
@@ -4537,7 +2833,7 @@ Scope {
             focused: groupButton.visualFocus
           }
           HoverHandler { cursorShape: Qt.PointingHandCursor }
-          onClicked: root.toggleNotificationGroup(notifRow.group.key)
+          onClicked: notificationModel.toggleNotificationGroup(notifRow.group.key)
         }
         IconButton {
           glyph: "close"
@@ -4570,7 +2866,7 @@ Scope {
         font.pixelSize: 12
         wrapMode: Text.WrapAtWordBoundaryOrAnywhere
         onLinkActivated: function (link) {
-          root.openNotificationLink(link);
+          notificationModel.openNotificationLink(link);
         }
       }
       NotificationProgress {
@@ -4591,13 +2887,13 @@ Scope {
     property var item
     property int groupSize: 1
     property bool paused: false
-    readonly property var notification: root.itemNotification(item)
-    readonly property var actions: root.visibleNotificationActions(notification)
-    readonly property string bodyText: root.sanitizeNotificationBody(notification?.body || "")
+    readonly property var notification: notificationModel.itemNotification(item)
+    readonly property var actions: notificationModel.visibleNotificationActions(notification)
+    readonly property string bodyText: notificationModel.sanitizeNotificationBody(notification?.body || "")
     readonly property bool hasBody: bodyText.length > 0 && bodyText !== "."
-    readonly property var progressData: root.notificationProgress(notification)
-    readonly property bool persistent: root.notificationPopupPersistent(notification)
-    readonly property bool hasDefaultAction: root.defaultNotificationAction(notification) !== null
+    readonly property var progressData: notificationModel.notificationProgress(notification)
+    readonly property bool persistent: notificationModel.notificationPopupPersistent(notification)
+    readonly property bool hasDefaultAction: notificationModel.defaultNotificationAction(notification) !== null
     property bool closing: false
     property bool dismissOnClose: false
     signal dismiss
@@ -4613,12 +2909,12 @@ Scope {
     transformOrigin: Item.TopRight
 
     function activateDefault() {
-      const action = root.defaultNotificationAction(notification);
+      const action = notificationModel.defaultNotificationAction(notification);
       if (closing || !action)
         return;
       // Mark it first: action invocation may synchronously remove the toast.
       close(true);
-      root.invokeNotificationAction(action);
+      notificationModel.invokeNotificationAction(action);
     }
 
     function close(removeNotification) {
@@ -4638,7 +2934,7 @@ Scope {
       } else if (lifetime.hovered) {
         lifetime.resume();
         if (item?.id !== undefined)
-          root.patchPopup(item.id, {pausedMs: lifetime.pausedMs});
+          notificationModel.patchPopup(item.id, {pausedMs: lifetime.pausedMs});
       }
     }
 
@@ -4772,7 +3068,7 @@ Scope {
           spacing: 2
           Text {
             Layout.fillWidth: true
-            text: root.notificationAppName(toast.notification)
+            text: notificationModel.notificationAppName(toast.notification)
             color: Theme.textMuted
             font.family: Theme.uiFontFamily
             font.pixelSize: 11
@@ -4818,7 +3114,7 @@ Scope {
         maximumLineCount: 3
         elide: Text.ElideRight
         onLinkActivated: function (link) {
-          root.openNotificationLink(link);
+          notificationModel.openNotificationLink(link);
         }
       }
 
@@ -4844,7 +3140,7 @@ Scope {
       anchors.leftMargin: 12
       anchors.rightMargin: 12
       anchors.bottomMargin: 7
-      duration: root.notificationPopupDuration(toast.notification)
+      duration: notificationModel.notificationPopupDuration(toast.notification)
       persistent: toast.persistent
       trackColor: Theme.surfaceMuted
       accentColor: Theme.info
@@ -4860,7 +3156,7 @@ Scope {
   component BluetoothDeviceRow: Rectangle {
     id: bluetoothRow
     property var device
-    property bool operationTarget: root.bluetoothOperationAddress === device.address
+    property bool operationTarget: bluetoothModel.bluetoothOperationAddress === device.address
     Layout.fillWidth: true
     implicitHeight: 64
     radius: 0
@@ -4880,7 +3176,7 @@ Scope {
       spacing: 10
 
       ShellSymbol {
-        symbol: root.bluetoothDeviceIcon(bluetoothRow.device)
+        symbol: bluetoothModel.bluetoothDeviceIcon(bluetoothRow.device)
         tint: bluetoothRow.device.connected ? Theme.special : Theme.textMuted
         size: 24
         Layout.preferredWidth: 24
@@ -4904,7 +3200,7 @@ Scope {
 
         Text {
           Layout.fillWidth: true
-          text: root.bluetoothDeviceDescription(bluetoothRow.device)
+          text: bluetoothModel.bluetoothDeviceDescription(bluetoothRow.device)
           color: Theme.textSecondary
           font.family: Theme.uiFontFamily
           font.pixelSize: 11
@@ -4914,20 +3210,20 @@ Scope {
 
       IconButton {
         visible: bluetoothRow.device.paired
-        glyph: root.pendingBluetoothForgetAddress === bluetoothRow.device.address ? "" : "󰆴"
-        tooltip: root.pendingBluetoothForgetAddress === bluetoothRow.device.address ? "Confirm forgetting " + bluetoothRow.device.name : "Forget " + bluetoothRow.device.name
-        enabled: !root.bluetoothBusy
-        onClicked: root.requestForgetBluetoothDevice(bluetoothRow.device)
+        glyph: bluetoothModel.pendingBluetoothForgetAddress === bluetoothRow.device.address ? "" : "󰆴"
+        tooltip: bluetoothModel.pendingBluetoothForgetAddress === bluetoothRow.device.address ? "Confirm forgetting " + bluetoothRow.device.name : "Forget " + bluetoothRow.device.name
+        enabled: !bluetoothModel.bluetoothBusy
+        onClicked: bluetoothModel.requestForgetBluetoothDevice(bluetoothRow.device)
       }
 
       ActionButton {
-        label: root.bluetoothDeviceAction(bluetoothRow.device)
+        label: bluetoothModel.bluetoothDeviceAction(bluetoothRow.device)
         maximumWidth: 126
         flatAction: true
         active: false
         accent: Theme.special
-        enabled: !root.bluetoothBusy
-        onClicked: root.runBluetoothDeviceAction(bluetoothRow.device)
+        enabled: !bluetoothModel.bluetoothBusy
+        onClicked: bluetoothModel.runBluetoothDeviceAction(bluetoothRow.device)
       }
     }
 
