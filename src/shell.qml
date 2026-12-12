@@ -87,7 +87,7 @@ ShellRoot {
     vramVisible: bars.instances.some(bar => bar.vramVisible)
     onPowerRequested: action => {
       const screen = commandPlacement.capture();
-      root.barFor(screen)?.power(action, true);
+      root.barFor(screen)?.powerMenu.request(action, true);
     }
   }
   Variants {

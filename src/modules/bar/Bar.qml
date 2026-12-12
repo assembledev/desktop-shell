@@ -2,8 +2,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell
-import Quickshell.Hyprland
-import Quickshell.Io
 import Quickshell.Services.Pipewire
 import Quickshell.Services.SystemTray
 import Quickshell.Wayland
@@ -16,14 +14,11 @@ import "../config"
 Scope {
   id: root
   property var taskHost: null
-  Component.onDestruction: { if (taskHost) taskHost.releaseTask(root); }
+  readonly property alias powerMenu: powerPopup
   readonly property var activeTask: taskHost ? taskHost.activeTaskFor(screen) : null
-  function cancelTask() { power("close"); }
   required property var screen
   required property var sharedState
-  readonly property var monitor: screen ? Hyprland.monitorFor(screen) : null
   readonly property var outputWorkspaces: screen ? ShellConfig.workspaceItems(screen.name) : []
-  readonly property bool outputFocused: ShellConfig.focusedOutputName === String(screen?.name || "")
   readonly property var clock: sharedState.clockState
   readonly property var batteryState: sharedState.batteryState
   readonly property var keyboardState: sharedState.keyboardState
@@ -42,11 +37,6 @@ Scope {
     portrait: root.portraitMode
   }
 
-  HyprlandAdapter {
-    id: hyprland
-  }
-
-  property string backend: Quickshell.env("DESKTOP_SHELL_BACKEND")
   readonly property var popupInputWindows: trayShelfTransition.presented ? [barWindow, trayShelfWindow] : [barWindow]
   readonly property var surface: barWindow
   property bool compact: Quickshell.env("DESKTOP_SHELL_BAR_COMPACT") === "1"
@@ -74,8 +64,6 @@ Scope {
   readonly property bool hovered: barHover.hovered
   readonly property bool notificationUnread: sharedState.notificationUnread
   readonly property bool dnd: sharedState.dnd
-  property bool powerMenuOpen: false
-  property bool canHibernate: false
   property string detailPopupKind: ""
   property string detailPopupPendingKind: ""
   property bool detailPopupOpen: false
@@ -89,8 +77,6 @@ Scope {
   property bool trayShelfPinned: false
   property bool trayShelfOpen: false
   property int trayOpenMenus: 0
-  readonly property string activeTitle: currentWorkspaceTitle()
-  property int workspaceIconRevision: 0
   property var sink: Pipewire.defaultAudioSink
   // Inspect every source, including non-default and virtual microphones. Sink
   // monitor capture is output recording and must not light the microphone badge.
@@ -156,97 +142,6 @@ Scope {
     requested: root.barOpen && root.trayShelfOpen && root.trayOverflowCount > 0 && (!root.activeTask || root.activeTask === trayMenuPopup)
   }
 
-  MotionTransition {
-    id: powerMenuTransition
-    requested: root.powerMenuOpen
-  }
-
-
-  function workspaceLabel(id) {
-    return ShellConfig.workspaceLabel(id);
-  }
-
-  function workspaceToplevels(id) {
-    return sharedState.windowsByWorkspace?.[id] || [];
-  }
-
-  function workspaceOccupied(id) {
-    return workspaceToplevels(id).length > 0;
-  }
-
-  function workspaceActive(id) {
-    return Number(root.monitor?.activeWorkspace?.id || 0) === id;
-  }
-
-  function workspacePrimaryToplevel(id) {
-    const windows = workspaceToplevels(id);
-    return windows.find(function (toplevel) {
-      return toplevel.activated;
-    }) || windows[0] || null;
-  }
-
-  function toplevelFocusHistoryId(toplevel) {
-    const value = Number(toplevel?.lastIpcObject?.focusHistoryID);
-    return Number.isFinite(value) ? value : 999999;
-  }
-
-  function toplevelWindowData(toplevel) {
-    const ipc = toplevel?.lastIpcObject || {};
-    return {
-      hidden: Boolean(ipc.hidden),
-      class: String(toplevel?.wayland?.appId || ipc.class || ""),
-      initialClass: String(ipc.initialClass || ""),
-      title: String(toplevel?.title || ipc.title || ""),
-      initialTitle: String(ipc.initialTitle || "")
-    };
-  }
-
-  function applicationForToplevel(toplevel) {
-    const win = toplevelWindowData(toplevel);
-    const best = ApplicationIndex.forWindow(win);
-
-    if (best)
-      return {
-        key: String(best.id || best.name || win.class),
-        icon: String(best.icon || "")
-      };
-
-    return {
-      key: "window:" + String(win.class || win.title),
-      icon: ""
-    };
-  }
-
-  function workspaceApplications(id) {
-    const windows = workspaceToplevels(id).slice().sort(function (a, b) {
-      if (Boolean(a?.activated) !== Boolean(b?.activated))
-        return a?.activated ? -1 : 1;
-      return toplevelFocusHistoryId(a) - toplevelFocusHistoryId(b);
-    });
-    const seen = {};
-    const applications = [];
-
-    for (const toplevel of windows) {
-      const app = applicationForToplevel(toplevel);
-      if (seen[app.key])
-        continue;
-      seen[app.key] = true;
-      applications.push(app);
-      if (applications.length >= 3)
-        break;
-    }
-
-    return applications.reverse();
-  }
-
-  function currentWorkspaceTitle() {
-    return normalizeWindowTitle(workspacePrimaryToplevel(root.monitor?.activeWorkspace?.id || 0)?.title || "");
-  }
-
-  function focusWorkspace(id) {
-    hyprland.focusWorkspace(id, screen?.name);
-  }
-
   function prioritizedTrayItems() {
     const attention = [];
     const regular = [];
@@ -261,7 +156,6 @@ Scope {
 
     return attention.concat(regular);
   }
-
 
   function inlineTrayCountForBudget() {
     return BarLayout.inlineTrayCount(trayItemCount, trayWidthBudget, trayIconSize, trayExpandedSpacing, trayCompactSpacing, trayOverflowButtonWidth);
@@ -290,10 +184,6 @@ Scope {
     trayTriggerHovered = false;
     trayShelfHovered = false;
     trayShelfOpen = false;
-  }
-
-  function normalizeWindowTitle(title) {
-    return String(title || "");
   }
 
   function batteryColor() {
@@ -347,7 +237,7 @@ Scope {
 
   onBarOpenChanged: {
     if (!barOpen) {
-      power("close");
+      powerPopup.cancelTask();
       trayMenuPopup.closeImmediately();
       trayShelfPinned = false;
       trayShelfOpen = false;
@@ -364,46 +254,6 @@ Scope {
     root.trayShelfOpen = false;
     root.batteryAnalysisPinned = false;
     root.closeDetailPopup();
-  }
-
-  onPowerMenuOpenChanged: {
-    if (powerMenuOpen) {
-      canHibernate = false;
-      if (batteryState.available)
-        powerCapabilities.running = true;
-    }
-    if (!powerMenuOpen && taskHost)
-      taskHost.releaseTask(root);
-  }
-
-
-  Process {
-    id: powerCapabilities
-    command: [root.backend, "bar", "session", "capabilities"]
-    stdout: StdioCollector {
-      onStreamFinished: {
-        try { root.canHibernate = JSON.parse(text).hibernate === true; }
-        catch (error) { root.canHibernate = false; }
-      }
-    }
-  }
-
-  function movePowerFocus(direction) {
-    const actions = powerMenuColumn.children.filter(item => item.visible && item.enabled && item.activeFocusOnTab);
-    if (actions.length === 0) return;
-    const current = actions.findIndex(item => item.activeFocus);
-    const next = current < 0 ? (direction > 0 ? 0 : actions.length - 1) : (current + direction + actions.length) % actions.length;
-    actions[next].forceActiveFocus(Qt.TabFocusReason);
-  }
-
-  function power(action, keyboard = false) {
-    const opening = action === "open" || (action === "toggle" && !powerMenuOpen);
-    if (opening && taskHost)
-      taskHost.requestTask(root, screen);
-    powerMenuWindow.keyboardRequested = opening && keyboard;
-    powerMenuOpen = opening;
-    if (opening && keyboard)
-      Qt.callLater(() => { if (root.powerMenuOpen && powerMenuWindow.keyboardRequested) lockAction.forceActiveFocus(Qt.TabFocusReason); });
   }
 
   Connections {
@@ -434,17 +284,6 @@ Scope {
 
   onTrayOverflowCountChanged: updateTrayShelfOpen()
 
-  Connections {
-    target: Hyprland
-    function onRawEvent(event) {
-      if (root.workspaceIcons && event.name === "openwindow")
-        Qt.callLater(function () {
-          root.workspaceIconRevision++;
-        });
-
-    }
-  }
-
   TrayMenu {
     id: trayMenuPopup
     taskHost: root.taskHost
@@ -472,48 +311,6 @@ Scope {
     }
   }
 
-  Menu {
-    id: workspaceMenu
-    parent: barSurface
-    popupType: Popup.Window
-    property int workspaceId: 0
-    readonly property var slot: root.outputWorkspaces.find(item => item.id === workspaceId && item.output)
-    readonly property var destinations: slot ? Hyprland.monitors.values.filter(monitor =>
-      monitor.name !== slot.output && monitor.activeWorkspace && (monitor.lastIpcObject.mirrorOf ?? "none") === "none") : []
-    readonly property bool available: root.barOpen && destinations.length > 0
-    onAvailableChanged: if (!available) close()
-    onClosed: workspaceId = 0
-    font.family: Theme.uiFontFamily
-    palette.window: Theme.bgRaised
-    palette.windowText: Theme.textPrimary
-    palette.text: Theme.textPrimary
-    palette.highlight: Theme.bgHover
-    palette.highlightedText: Theme.textPrimary
-
-    function openFor(button) {
-      workspaceId = button.workspaceId;
-      if (available) {
-        const anchor = button.mapToItem(barSurface, 0, button.height);
-        popup(anchor.x, anchor.y);
-      } else {
-        workspaceId = 0;
-      }
-    }
-
-    Instantiator {
-      model: workspaceMenu.destinations
-      delegate: MenuItem {
-        required property var modelData
-        readonly property string displayModel: String(modelData.lastIpcObject.model || "").trim()
-        text: "Move " + (workspaceMenu.slot?.label || "") + " to "
-          + (displayModel ? displayModel + " (" + modelData.name + ")" : modelData.name)
-        onTriggered: hyprland.moveWorkspaceToMonitor(workspaceMenu.workspaceId, modelData.name)
-      }
-      onObjectAdded: (index, item) => workspaceMenu.insertItem(index, item)
-      onObjectRemoved: (index, item) => workspaceMenu.removeItem(item)
-    }
-  }
-
   PanelWindow {
     id: barWindow
     readonly property var popupPeers: root.taskHost?.popupInputWindows || root.popupInputWindows
@@ -525,7 +322,7 @@ Scope {
       return root.barOpen && item?.visible ? item : null;
     }
     screen: root.screen
-    visible: true
+    visible: barTransition.presented
     color: "transparent"
     exclusiveZone: root.barOpen ? root.barHeight : 0
     implicitHeight: root.barHeight
@@ -611,52 +408,16 @@ Scope {
               anchors.verticalCenter: parent.verticalCenter
               spacing: barSpacing.groupGap
 
-              RowLayout {
-                spacing: root.workspaceIcons ? barSpacing.workspaceGap : barSpacing.workspaceTextGap
-
-                Repeater {
-                  model: root.workspaceIcons ? root.outputWorkspaces : []
-                  delegate: WorkspaceIconButton {
-                    required property var modelData
-                    workspaceId: modelData.id
-                    label: modelData.label
-                    active: root.workspaceActive(workspaceId)
-                    occupied: root.workspaceOccupied(workspaceId)
-                    applications: {
-                      root.workspaceIconRevision;
-                      return root.workspaceApplications(workspaceId);
-                    }
-                    activeTitle: active ? root.activeTitle : ""
-                    activeColor: root.outputFocused ? Theme.info : Theme.textMuted
-                    textColor: Theme.textPrimary
-                    mutedColor: Theme.textMuted
-                    hoverColor: Theme.surfaceAccent
-                    compactWidth: root.desktopWorkspaceCompactWidth
-                    expandedWidth: root.desktopWorkspaceExpandedWidth
-                    expandActive: root.desktopExpandActiveWorkspace
-                    targetHeight: root.desktopBarHeight
-                    onClicked: root.focusWorkspace(workspaceId)
-                    onMoveMenuRequested: button => workspaceMenu.openFor(button)
-                  }
-                }
-
-                Repeater {
-                  model: root.workspaceIcons ? [] : root.outputWorkspaces
-                  delegate: WorkspaceButton {
-                    required property var modelData
-                    workspaceId: modelData.id
-                    label: modelData.label
-                    active: root.workspaceActive(workspaceId)
-                    occupied: root.workspaceOccupied(workspaceId)
-                    onClicked: root.focusWorkspace(workspaceId)
-                  }
-                }
+              OutputWorkspaces {
+                id: desktopWorkspaces
+                targetHeight: root.desktopBarHeight
+                expandActive: root.desktopExpandActiveWorkspace
               }
 
               Text {
                 visible: !root.workspaceIcons
                 Layout.fillWidth: true
-                text: root.activeTitle
+                text: desktopWorkspaces.activeTitle
                 color: text.length > 0 ? Theme.textPrimary : "transparent"
                 font.family: Theme.uiFontFamily
                 font.pixelSize: 16
@@ -839,7 +600,7 @@ Scope {
                     Layout.preferredHeight: root.barHeight
                     symbol: "power"
                     size: 20
-                    tint: powerMouse.containsMouse || root.powerMenuOpen ? Theme.dangerStrong : Theme.danger
+                    tint: powerMouse.containsMouse || powerPopup.open ? Theme.dangerStrong : Theme.danger
                     scale: powerMouse.pressed ? 0.86 : (powerMouse.containsMouse ? 1.08 : 1)
 
                     Behavior on tint {
@@ -858,7 +619,7 @@ Scope {
                       anchors.fill: parent
                       hoverEnabled: true
                       cursorShape: Qt.PointingHandCursor
-                      onClicked: root.power("toggle")
+                      onClicked: powerPopup.request("toggle")
                     }
                   }
                 }
@@ -890,51 +651,13 @@ Scope {
               color: Theme.borderSubtle
             }
 
-            RowLayout {
+            OutputWorkspaces {
               id: portraitWorkspaceRow
               anchors.left: parent.left
               anchors.leftMargin: barSpacing.portraitEdgeInset
               anchors.top: parent.top
               height: root.portraitPrimaryHeight
-              spacing: root.workspaceIcons ? barSpacing.workspaceGap : barSpacing.workspaceTextGap
-
-              Repeater {
-                model: root.workspaceIcons ? root.outputWorkspaces : []
-                delegate: WorkspaceIconButton {
-                  required property var modelData
-                  workspaceId: modelData.id
-                  label: modelData.label
-                  active: root.workspaceActive(workspaceId)
-                  occupied: root.workspaceOccupied(workspaceId)
-                  applications: {
-                    root.workspaceIconRevision;
-                    return root.workspaceApplications(workspaceId);
-                  }
-                  activeTitle: ""
-                  activeColor: root.outputFocused ? Theme.info : Theme.textMuted
-                  textColor: Theme.textPrimary
-                  mutedColor: Theme.textMuted
-                  hoverColor: Theme.surfaceAccent
-                  compactWidth: root.desktopWorkspaceCompactWidth
-                  expandActive: false
-                  targetHeight: root.portraitPrimaryHeight
-                  onClicked: root.focusWorkspace(workspaceId)
-                  onMoveMenuRequested: button => workspaceMenu.openFor(button)
-                }
-              }
-
-              Repeater {
-                model: root.workspaceIcons ? [] : root.outputWorkspaces
-                delegate: WorkspaceButton {
-                  required property var modelData
-                  workspaceId: modelData.id
-                  label: modelData.label
-                  active: root.workspaceActive(workspaceId)
-                  occupied: root.workspaceOccupied(workspaceId)
-                  targetHeight: root.portraitPrimaryHeight
-                  onClicked: root.focusWorkspace(workspaceId)
-                }
-              }
+              targetHeight: root.portraitPrimaryHeight
             }
 
             Item {
@@ -1003,7 +726,7 @@ Scope {
                 Layout.preferredHeight: root.portraitPrimaryHeight
                 symbol: "power"
                 size: 20
-                tint: portraitPowerMouse.containsMouse || root.powerMenuOpen ? Theme.dangerStrong : Theme.danger
+                tint: portraitPowerMouse.containsMouse || powerPopup.open ? Theme.dangerStrong : Theme.danger
                 scale: portraitPowerMouse.pressed ? 0.86 : (portraitPowerMouse.containsMouse ? 1.08 : 1)
 
                 Behavior on tint {
@@ -1022,7 +745,7 @@ Scope {
                   anchors.fill: parent
                   hoverEnabled: true
                   cursorShape: Qt.PointingHandCursor
-                  onClicked: root.power("toggle")
+                  onClicked: powerPopup.request("toggle")
                 }
               }
             }
@@ -1040,7 +763,7 @@ Scope {
               Text {
                 Layout.fillWidth: true
                 Layout.minimumWidth: root.portraitTitleReserve
-                text: root.activeTitle
+                text: portraitWorkspaceRow.activeTitle
                 color: text.length > 0 ? Theme.textPrimary : Theme.textMuted
                 font.family: Theme.uiFontFamily
                 font.pixelSize: 14
@@ -1360,213 +1083,24 @@ Scope {
     }
   }
 
-  BarPopupPlacement {
-    id: powerPlacement
+  PowerMenu {
+    id: powerPopup
+    taskHost: root.taskHost
+    surface: barWindow
     trigger: layoutLoader.item?.powerTrigger || null
-    screenWidth: root.screen?.width || 0
-    screenHeight: root.screen?.height || 0
-    barHeight: root.barHeight
-    preferredWidth: 226
-    gap: Theme.barPopoverGap
-    active: root.powerMenuOpen
-    onAnchorLost: { root.power("close"); }
+    hasBattery: root.batteryState.available
   }
 
-  BarOverlayWindow {
-    id: powerMenuWindow
-    barSurface: barWindow
-    requested: root.powerMenuOpen
-    presented: powerMenuTransition.presented
-    surfaceNamespace: "quickshell:powerMenu"
-    popupContent: powerMenuBox
-    onDismissRequested: root.power("close")
-
-    FocusScope {
-      id: powerLayer
-      focus: root.powerMenuOpen
-      Keys.onDownPressed: root.movePowerFocus(1)
-      Keys.onUpPressed: root.movePowerFocus(-1)
-      anchors.fill: parent
-
-      MouseArea {
-        anchors.fill: parent
-        enabled: root.powerMenuOpen
-        onClicked: root.powerMenuOpen = false
-      }
-
-      Rectangle {
-        id: powerMenuBox
-        clip: true
-        width: powerPlacement.width
-        height: Math.min(powerMenuColumn.implicitHeight + 26, powerPlacement.maximumHeight)
-        x: powerPlacement.x
-        y: powerPlacement.y
-        radius: 12
-        color: Theme.surface
-        border.color: Theme.borderSubtle
-        border.width: 1
-        opacity: powerMenuTransition.progress
-        scale: 0.9 + powerMenuTransition.progress * 0.1
-        transformOrigin: Item.Top
-        transform: Translate {
-          y: (1 - powerMenuTransition.progress) * -10
-        }
-
-        MouseArea {
-          anchors.fill: parent
-          onClicked: function (mouse) {
-            mouse.accepted = true;
-          }
-        }
-
-        Flickable {
-          id: powerFlickable
-          anchors.fill: parent
-          contentWidth: width
-          contentHeight: powerMenuColumn.implicitHeight + 26
-          boundsBehavior: Flickable.StopAtBounds
-          ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
-          ColumnLayout {
-            id: powerMenuColumn
-            x: 10
-            y: 13
-            width: parent.width - 20
-            spacing: 5
-
-            PowerMenuAction {
-              id: lockAction
-              iconText: ""
-              label: "Lock"
-              accent: Theme.special
-              onClicked: {
-                root.powerMenuOpen = false;
-                Quickshell.execDetached([root.backend, "lock"]);
-              }
-            }
-
-            PowerMenuAction {
-              iconText: "󰤄"
-              label: "Sleep"
-              accent: Theme.info
-              onClicked: {
-                root.powerMenuOpen = false;
-                Quickshell.execDetached([root.backend, "bar", "session", "sleep"]);
-              }
-            }
-
-            PowerMenuAction {
-              visible: root.batteryState.available && root.canHibernate
-              iconText: "󰒲"
-              label: "Hibernate"
-              accent: Theme.info
-              onClicked: {
-                root.powerMenuOpen = false;
-                Quickshell.execDetached([root.backend, "bar", "session", "hibernate"]);
-              }
-            }
-
-            PowerMenuAction {
-              iconText: ""
-              label: "Restart"
-              accent: Theme.warning
-              onClicked: {
-                root.powerMenuOpen = false;
-                Quickshell.execDetached([root.backend, "bar", "session", "restart"]);
-              }
-            }
-
-            PowerMenuAction {
-              iconText: ""
-              label: "Shutdown"
-              accent: Theme.danger
-              danger: true
-              onClicked: {
-                root.powerMenuOpen = false;
-                Quickshell.execDetached([root.backend, "bar", "session", "shutdown"]);
-              }
-            }
-          }
-        }
-      }
-    }
-
-    Shortcut {
-      sequence: "Esc"
-      onActivated: root.powerMenuOpen = false
-    }
-  }
-
-  component WorkspaceButton: Rectangle {
-    id: wsButton
-    property int workspaceId
-    property string label
-    property bool active
-    property bool occupied
-    property int targetHeight: root.barHeight
-    readonly property real inactiveOpacity: occupied ? 0.86 : 0.42
-    signal clicked
-
-    Layout.preferredWidth: Math.max(30, wsText.implicitWidth + 12)
-    Layout.preferredHeight: targetHeight
-    color: "transparent"
-    radius: 0
-    scale: wsPointer.pressed ? 0.94 : (wsPointer.containsMouse ? 1.04 : 1)
-
-    Behavior on scale {
-      MotionNumberAnimation {
-        role: MotionNumberAnimation.Feedback
-      }
-    }
-
-    Text {
-      id: wsText
-      anchors.centerIn: parent
-      anchors.verticalCenterOffset: root.textOpticalYOffset
-      text: wsButton.label
-      color: wsButton.active ? Theme.info : Theme.textPrimary
-      opacity: wsButton.active ? 1 : wsButton.inactiveOpacity
-      font.family: Theme.uiFontFamily
-      font.pixelSize: 16
-      font.bold: true
-
-      Behavior on color {
-        MotionColorAnimation {
-          role: MotionNumberAnimation.FocusTravel
-        }
-      }
-      Behavior on opacity {
-        MotionNumberAnimation {
-          role: MotionNumberAnimation.Feedback
-        }
-      }
-    }
-
-    Rectangle {
-      anchors.horizontalCenter: parent.horizontalCenter
-      anchors.top: parent.top
-      anchors.topMargin: 2
-      width: wsButton.active ? parent.width - 8 : (wsButton.occupied ? 14 : 0)
-      height: wsButton.active ? 3 : 2
-      radius: 2
-      color: wsText.color
-      opacity: wsButton.active ? 1 : wsButton.inactiveOpacity
-
-      Behavior on width {
-        MotionNumberAnimation {
-          role: MotionNumberAnimation.FocusTravel
-          speedMultiplier: 5
-        }
-      }
-    }
-
-    MouseArea {
-      id: wsPointer
-      anchors.fill: parent
-      hoverEnabled: true
-      cursorShape: Qt.PointingHandCursor
-      acceptedButtons: Qt.LeftButton | Qt.RightButton
-      onClicked: mouse => mouse.button === Qt.RightButton ? workspaceMenu.openFor(wsButton) : wsButton.clicked()
-    }
+  component OutputWorkspaces: WorkspaceRow {
+    screen: root.screen
+    outputWorkspaces: root.outputWorkspaces
+    windowsByWorkspace: root.sharedState.windowsByWorkspace
+    workspaceIcons: root.workspaceIcons
+    barOpen: root.barOpen
+    compactWidth: root.desktopWorkspaceCompactWidth
+    expandedWidth: root.desktopWorkspaceExpandedWidth
+    textOpticalYOffset: root.textOpticalYOffset
+    spacing: root.workspaceIcons ? barSpacing.workspaceGap : barSpacing.workspaceTextGap
   }
 
   component ConnectionSegment: BarSegment {
@@ -2025,15 +1559,6 @@ Scope {
       hoverEnabled: true
       cursorShape: Qt.PointingHandCursor
       onClicked: overflow.clicked()
-    }
-  }
-
-
-  component PowerMenuAction: PowerAction {
-    colors: Theme
-    onActiveFocusChanged: if (activeFocus) {
-      const top = y + powerMenuColumn.y;
-      powerFlickable.contentY = Math.max(0, Math.min(top, Math.max(powerFlickable.contentY, top + height - powerFlickable.height)));
     }
   }
 

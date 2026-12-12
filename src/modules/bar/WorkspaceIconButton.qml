@@ -28,10 +28,6 @@ Item {
   readonly property int shownApplicationCount: Math.min(3, applications?.length || 0)
   readonly property real inactiveOpacity: occupied ? 0.86 : 0.55
   readonly property int labelWidth: Math.ceil(workspaceText.implicitWidth)
-  readonly property int compactIconClusterWidth: shownApplicationCount === 1 ? 21
-    : shownApplicationCount === 2 ? 34
-    : shownApplicationCount >= 3 ? 33
-    : (occupied ? 18 : 16)
   readonly property int compactContentGap: shownApplicationCount >= 2 ? 3 : 7
   readonly property real compactContentX: 0
   readonly property real compactIconOriginX: compactContentX + labelWidth + compactContentGap

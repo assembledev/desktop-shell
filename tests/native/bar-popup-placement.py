@@ -1,4 +1,4 @@
-"""Run with quickshell and sway on PATH; uses a private headless compositor."""
+"""Run in the development shell with sway on PATH; uses a private headless compositor."""
 
 import os
 import shutil
@@ -16,6 +16,9 @@ with tempfile.TemporaryDirectory(prefix="popup-headless-") as tmp:
     r = Path(tmp)
     for d in ("home", "runtime", "config", "cache", "state", "data"):
         (r / d).mkdir(mode=0o700)
+    (r / "focus").write_text("1")
+    (r / "dnd").write_text("1")
+    (r / "current").write_text("first\n")
     env = {
         "PATH": os.environ["PATH"],
         "LANG": "C.UTF-8",
@@ -26,6 +29,10 @@ with tempfile.TemporaryDirectory(prefix="popup-headless-") as tmp:
         "DBUS_SESSION_BUS_ADDRESS": "unix:path=" + str(r / "no-bus"),
         "DBUS_SYSTEM_BUS_ADDRESS": "unix:path=" + str(r / "no-bus"),
         "DESKTOP_SHELL_BACKEND": shutil.which("true"),
+        "DESKTOP_SHELL_PREFERENCES_DIR": tmp,
+        "DESKTOP_SHELL_WALLPAPER_FILE": str(r / "current"),
+        "DESKTOP_SHELL_THEME_JSON": os.environ["DESKTOP_SHELL_THEME_JSON"],
+        "DESKTOP_SHELL_WORKSPACES_JSON": os.environ["DESKTOP_SHELL_WORKSPACES_JSON"],
         "WLR_BACKENDS": "headless",
         "WLR_HEADLESS_OUTPUTS": "2",
         "WLR_RENDERER": "pixman",
@@ -77,19 +84,32 @@ with tempfile.TemporaryDirectory(prefix="popup-headless-") as tmp:
             )
             shell = (src / "src/shell.qml").read_text()
             insertion = """
-  property int checkStep: 0
+  property int checkStep: -1
+  FileView { id: selectionWriter; path: Quickshell.env("DESKTOP_SHELL_WALLPAPER_FILE") }
   function check(condition, message) {
     if (!condition) { console.error("FAIL placement smoke:", message); Qt.exit(1); }
   }
   Timer {
-    running: true; repeat: true; interval: 120
+    running: true; repeat: true; interval: root.checkStep < 0 ? 800 : 200
     onTriggered: {
+      if (root.checkStep < 0) {
+        root.check(barState.dnd && !barState.barOpen, "saved preferences not applied");
+        root.check(bars.instances.every(bar => !bar.surface.visible), "hidden bar still reserves space");
+        root.check(WallpaperSelection.savedPath === "first", "missing saved wallpaper");
+        selectionWriter.setText(" second ");
+        controlCenter.inbox.setDnd(false);
+        controlCenter.setFocusMode(false);
+        root.checkStep++;
+        return;
+      }
+      root.check(!barState.dnd, "bar did not follow DND");
+      root.check(WallpaperSelection.savedPath === " second ", "saved wallpaper did not reload exactly");
       const screenIndex = Math.floor(root.checkStep / 5);
       const step = root.checkStep % 5;
-      const screen = shellConfig.screens[screenIndex];
+      const screen = ShellConfig.screens[screenIndex];
       const bar = root.barFor(screen);
       root.check(bar !== null, "missing bar");
-      root.check(shellConfig.screens.some(s => s.name === "HEADLESS-2" && s.width === 600 && s.height > s.width), "portrait fractional scaling missing");
+      root.check(ShellConfig.screens.some(s => s.name === "HEADLESS-2" && s.width === 600 && s.height > s.width), "portrait fractional scaling missing");
       if (step === 0) {
         root.check(barState.metricsVisible, "visible landscape consumer did not enable shared RAM");
         root.check(bar.metricsVisible === !bar.portraitMode, "portrait bar enabled hidden resource metrics");
@@ -100,18 +120,18 @@ with tempfile.TemporaryDirectory(prefix="popup-headless-") as tmp:
         calendar.openCalendar(screen, bar.surface.popupTrigger("calendar"));
       } else if (step === 2) {
         root.check(calendar.open && !networkDetails.open, "task switch failed");
-        bar.power("open", true);
+        bar.powerMenu.request("open", true);
       } else if (step === 3) {
-        root.check(bar.powerMenuOpen && !calendar.open, "power task failed");
-        bar.power("close");
+        root.check(bar.powerMenu.open && !calendar.open, "power task failed");
+        bar.powerMenu.request("close");
         calendar.openCalendar(screen);
       } else if (step === 4) {
         root.check(calendar.open && calendar.popupAnchor !== null, "fallback control anchor missing");
         barState.barOpen = false;
         root.check(!calendar.open, "concealed bar kept calendar open");
         root.check(!barState.metricsVisible && !barState.vramVisible, "hidden bars kept resource collectors enabled");
-        if (screenIndex + 1 === shellConfig.screens.length) {
-          root.check(shellConfig.screens.length === 2, "missing mixed-scale output");
+        if (screenIndex + 1 === ShellConfig.screens.length) {
+          root.check(ShellConfig.screens.length === 2, "missing mixed-scale output");
           console.log("PASS full shell placement smoke"); Qt.quit();
         } else barState.barOpen = true;
       }
