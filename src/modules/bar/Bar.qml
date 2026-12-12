@@ -134,11 +134,13 @@ Scope {
 
   MotionTransition {
     id: barTransition
+    enterRole: MotionNumberAnimation.PopoverEnter
     requested: root.barOpen
   }
 
   MotionTransition {
     id: trayShelfTransition
+    enterRole: MotionNumberAnimation.PopoverEnter
     requested: root.barOpen && root.trayShelfOpen && root.trayOverflowCount > 0 && (!root.activeTask || root.activeTask === trayMenuPopup)
   }
 
@@ -421,7 +423,7 @@ Scope {
                 color: text.length > 0 ? Theme.textPrimary : "transparent"
                 font.family: Theme.uiFontFamily
                 font.pixelSize: 16
-                font.bold: true
+                font.weight: Font.DemiBold
                 elide: Text.ElideRight
                 verticalAlignment: Text.AlignVCenter
                 topPadding: root.textOpticalYOffset
@@ -443,7 +445,7 @@ Scope {
                 color: Theme.textPrimary
                 font.family: Theme.uiFontFamily
                 font.pixelSize: 16
-                font.bold: true
+                font.weight: Font.DemiBold
               }
 
               Text {
@@ -452,7 +454,7 @@ Scope {
                 text: root.clockText
                 font.family: Theme.uiFontFamily
                 font.pixelSize: 16
-                font.bold: true
+                font.weight: Font.DemiBold
               }
 
               RecordingIndicator {
@@ -926,10 +928,8 @@ Scope {
       border.color: Theme.borderSubtle
       border.width: 1
       opacity: trayShelfTransition.progress
-      scale: 0.9 + trayShelfTransition.progress * 0.1
-      transformOrigin: Item.Top
       transform: Translate {
-        y: (1 - trayShelfTransition.progress) * -10
+        y: (1 - trayShelfTransition.progress) * -6
       }
 
       HoverHandler {
@@ -979,6 +979,7 @@ Scope {
 
   MotionTransition {
     id: detailPopupTransition
+    enterRole: MotionNumberAnimation.PopoverEnter
     requested: root.detailPopupOpen && root.barOpen && !root.activeTask
     exitSpeedMultiplier: root.detailPopupPendingKind ? 2.5 : 1
 
@@ -1011,10 +1012,8 @@ Scope {
       border.color: Theme.borderSubtle
       border.width: 1
       opacity: detailPopupTransition.progress
-      scale: 0.9 + detailPopupTransition.progress * 0.1
-      transformOrigin: Item.Top
       transform: Translate {
-        y: (1 - detailPopupTransition.progress) * -10
+        y: (1 - detailPopupTransition.progress) * -6
       }
 
       HoverHandler {
@@ -1088,7 +1087,7 @@ Scope {
     taskHost: root.taskHost
     surface: barWindow
     trigger: layoutLoader.item?.powerTrigger || null
-    hasBattery: root.batteryState.available
+    hibernateAvailable: root.batteryState.available && root.sharedState.canHibernate
   }
 
   component OutputWorkspaces: WorkspaceRow {
@@ -1170,7 +1169,7 @@ Scope {
         color: segment.textColor
         font.family: Theme.uiFontFamily
         font.pixelSize: 16
-        font.bold: true
+        font.weight: Font.Medium
         verticalAlignment: Text.AlignVCenter
         y: root.textOpticalYOffset
       }

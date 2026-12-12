@@ -4,7 +4,6 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell
-import Quickshell.Io
 import "../common"
 import "../config"
 
@@ -14,7 +13,7 @@ Scope {
   required property var taskHost
   required property var surface
   required property Item trigger
-  required property bool hasBattery
+  required property bool hibernateAvailable
   readonly property var screen: surface.screen
   readonly property string backend: Quickshell.env("DESKTOP_SHELL_BACKEND")
   property bool open: false
@@ -25,28 +24,16 @@ Scope {
 
   MotionTransition {
     id: powerMenuTransition
+    enterRole: MotionNumberAnimation.PopoverEnter
     requested: root.open
   }
 
+  // Keep the action under the pointer stable for the whole interaction.
   onOpenChanged: {
-    if (open) {
-      canHibernate = false;
-      if (hasBattery)
-        powerCapabilities.running = true;
-    }
-    if (!open && taskHost)
+    if (open)
+      canHibernate = hibernateAvailable;
+    else if (taskHost)
       taskHost.releaseTask(root);
-  }
-
-  Process {
-    id: powerCapabilities
-    command: [root.backend, "bar", "session", "capabilities"]
-    stdout: StdioCollector {
-      onStreamFinished: {
-        try { root.canHibernate = JSON.parse(text).hibernate === true; }
-        catch (error) { root.canHibernate = false; }
-      }
-    }
   }
 
   function runAction(action) {
@@ -118,10 +105,8 @@ Scope {
         border.color: Theme.borderSubtle
         border.width: 1
         opacity: powerMenuTransition.progress
-        scale: 0.9 + powerMenuTransition.progress * 0.1
-        transformOrigin: Item.Top
         transform: Translate {
-          y: (1 - powerMenuTransition.progress) * -10
+          y: (1 - powerMenuTransition.progress) * -6
         }
 
         MouseArea {
@@ -161,7 +146,7 @@ Scope {
             }
 
             PowerMenuAction {
-              visible: root.hasBattery && root.canHibernate
+              visible: root.canHibernate
               iconText: "󰒲"
               label: "Hibernate"
               accent: Theme.info

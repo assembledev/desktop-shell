@@ -233,36 +233,18 @@ RowLayout {
       opacity: wsButton.active ? 1 : wsButton.inactiveOpacity
       font.family: Theme.uiFontFamily
       font.pixelSize: 16
-      font.bold: true
-
-      Behavior on color {
-        MotionColorAnimation {
-          role: MotionNumberAnimation.FocusTravel
-        }
-      }
-      Behavior on opacity {
-        MotionNumberAnimation {
-          role: MotionNumberAnimation.Feedback
-        }
-      }
+      font.weight: Font.DemiBold
     }
 
     Rectangle {
       anchors.horizontalCenter: parent.horizontalCenter
       anchors.top: parent.top
       anchors.topMargin: 2
-      width: wsButton.active ? parent.width - 8 : (wsButton.occupied ? 14 : 0)
-      height: wsButton.active ? 3 : 2
+      visible: wsButton.active
+      width: parent.width - 8
+      height: 3
       radius: 2
       color: wsText.color
-      opacity: wsButton.active ? 1 : wsButton.inactiveOpacity
-
-      Behavior on width {
-        MotionNumberAnimation {
-          role: MotionNumberAnimation.FocusTravel
-          speedMultiplier: 5
-        }
-      }
     }
 
     MouseArea {

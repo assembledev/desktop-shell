@@ -34,7 +34,7 @@ Item {
   readonly property int expandedIconClusterWidth: shownApplicationCount === 1 ? 22
     : shownApplicationCount === 2 ? 46
     : shownApplicationCount >= 3 ? 70
-    : (occupied ? 18 : 16)
+    : (occupied ? 18 : 0)
   readonly property real expandedIconOriginX: labelWidth + 7
   readonly property int portraitWidth: expanded
     ? Math.ceil(expandedIconOriginX + expandedIconClusterWidth + 2)
@@ -95,18 +95,11 @@ Item {
     anchors.top: parent.top
     anchors.topMargin: 2
     anchors.left: parent.left
-    width: root.active ? parent.width : (root.occupied ? root.compactWidth : 0)
-    height: root.active ? 3 : 2
+    visible: root.active
+    width: parent.width
+    height: 3
     radius: 2
-    color: root.active ? root.activeColor : root.textColor
-    opacity: root.active ? 1 : root.inactiveOpacity
-
-    Behavior on color {
-      MotionColorAnimation { role: MotionNumberAnimation.Feedback }
-    }
-    Behavior on opacity {
-      MotionNumberAnimation { role: MotionNumberAnimation.Feedback }
-    }
+    color: root.activeColor
   }
 
   Item {
@@ -187,27 +180,6 @@ Item {
       font.pixelSize: 18
     }
 
-    Row {
-      visible: !root.occupied
-      x: root.expanded ? root.expandedIconOriginX : root.compactIconOriginX
-      anchors.verticalCenter: parent.verticalCenter
-      spacing: 3
-
-      Repeater {
-        model: 3
-
-        Rectangle {
-          required property int index
-          width: index === 1 ? 4 : 3
-          height: width
-          radius: width / 2
-          anchors.verticalCenter: parent.verticalCenter
-          color: root.mutedColor
-          opacity: index === 1 ? 0.62 : 0.34
-        }
-      }
-    }
-
     Item {
       id: workspaceLabel
       x: root.expanded ? 0 : root.compactContentX
@@ -224,7 +196,7 @@ Item {
         opacity: root.active ? 1 : root.inactiveOpacity
         font.family: Theme.uiFontFamily
         font.pixelSize: 17
-        font.bold: true
+        font.weight: Font.DemiBold
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
       }
@@ -243,7 +215,7 @@ Item {
     opacity: root.expanded ? (root.occupied ? 1 : 0.74) : 0
     font.family: Theme.uiFontFamily
     font.pixelSize: root.occupied ? 16 : 14
-    font.bold: true
+    font.weight: Font.Medium
     elide: Text.ElideRight
     verticalAlignment: Text.AlignVCenter
 

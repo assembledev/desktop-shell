@@ -128,7 +128,7 @@ Item {
               color: statusItem.failed ? Theme.danger : Theme.textPrimary
               font.family: Theme.uiFontFamily
               font.pixelSize: 16
-              font.bold: true
+              font.weight: Font.Medium
             }
 
             Rectangle {

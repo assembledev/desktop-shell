@@ -98,6 +98,17 @@ Scope {
   }
 
   BatteryState { id: batterySampler; statistics: batteryHistory.data }
+  property bool canHibernate: false
+  Process {
+    running: batterySampler.available
+    command: [root.backend, "bar", "session", "capabilities"]
+    stdout: StdioCollector {
+      onStreamFinished: {
+        try { root.canHibernate = JSON.parse(text).hibernate === true; }
+        catch (error) { root.canHibernate = false; }
+      }
+    }
+  }
   BatteryHistory { id: batteryHistory; sample: batterySampler.telemetry }
 
   KeyboardState { id: keyboardSampler }
