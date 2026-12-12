@@ -92,23 +92,13 @@ Scope {
   readonly property string browserTabsPath: browserTabsEnabled
     ? Quickshell.env("XDG_RUNTIME_DIR") + "/desktop-shell/browser-tabs.json"
     : ""
-  readonly property color bg: Theme.surfaceToast
-  readonly property color bgRaised: Theme.surfaceRaised
-  readonly property color bgHover: Theme.surfaceHover
-  readonly property color textPrimary: Theme.textPrimary
-  readonly property color textMuted: Theme.textMuted
-  readonly property color accent: Theme.accent
-  readonly property color infoAccent: Theme.info
-  readonly property color launchAccent: Theme.utility
-  readonly property color focusAccent: Theme.special
-  readonly property color resourceAccent: Theme.resource
-  readonly property color modeAccent: mode === "focus" ? focusAccent : launchAccent
 
   function openLauncher(screen, requestedMode) {
     if (!open && pendingProfileApplyId.length > 0)
       return;
     if (!placement.capture(screen))
       return;
+    inputIntent.claimKeyboard();
     if (taskHost)
       taskHost.requestTask(root, placement.screen);
     if (open) {
@@ -369,7 +359,7 @@ Scope {
     if (address.length === 0)
       return false;
     pendingFocusTarget = { kind: "window", address: address };
-    surfaceTransition.exitSpeedMultiplier = 5;
+    surfaceTransition.exitSpeedMultiplier = 3;
     closeLauncher();
     return true;
   }
@@ -387,7 +377,7 @@ Scope {
       tabId: tabId,
       windowId: windowId
     };
-    surfaceTransition.exitSpeedMultiplier = 5;
+    surfaceTransition.exitSpeedMultiplier = 3;
     closeLauncher();
     return true;
   }
@@ -445,7 +435,7 @@ Scope {
       // active window is moved while an exclusive layer owns the keyboard.
       // Release and dismiss the layer before mutating the compositor graph.
       pendingProfileApplyId = profileId;
-      surfaceTransition.exitSpeedMultiplier = 5;
+      surfaceTransition.exitSpeedMultiplier = 3;
       closeLauncher();
       return;
     }
@@ -579,6 +569,8 @@ Scope {
       right: true
     }
 
+    InputIntent { id: inputIntent }
+
     Rectangle {
       anchors.fill: parent
       color: Theme.surfaceScrim
@@ -594,26 +586,27 @@ Scope {
     Rectangle {
       id: panel
 
-      width: Math.min(840, window.width - 40)
-      height: Math.min(610, window.height - 40, Math.max(270, content.implicitHeight + 30))
+      // Center the full list once. Filtering only moves the bottom edge.
+      readonly property int fixedHeight: 2 * content.anchors.margins + searchBox.implicitHeight
+        + footer.implicitHeight + 2 * content.spacing
+      readonly property int rowHeight: 52
+      readonly property int rowStep: rowHeight + list.spacing
+      readonly property int capacity: Math.max(1, Math.min(8,
+        Math.floor((window.height - 40 - fixedHeight + list.spacing) / rowStep)))
+      readonly property int fullHeight: fixedHeight + capacity * rowStep - list.spacing
+
+      width: Math.min(740, window.width - 40)
+      height: Math.min(window.height - 40, content.implicitHeight + 2 * content.anchors.margins)
       anchors.horizontalCenter: parent.horizontalCenter
-      anchors.verticalCenter: parent.verticalCenter
-      anchors.verticalCenterOffset: 24
-      radius: 14
+      anchors.top: parent.top
+      anchors.topMargin: Math.max(20, Math.min(window.height - fullHeight - 20,
+        Math.round((window.height - fullHeight) / 2) + 24))
+      radius: Theme.groupRadius
       color: Theme.surface
       border.color: Theme.borderSubtle
       border.width: 1
       clip: true
-
-      scale: 0.955 + surfaceTransition.progress * 0.045
       opacity: surfaceTransition.progress
-      transform: Translate {
-        y: (1 - surfaceTransition.progress) * 20
-      }
-
-      Behavior on height {
-        MotionNumberAnimation { role: MotionNumberAnimation.Content }
-      }
 
       MouseArea {
         anchors.fill: parent
@@ -623,16 +616,16 @@ Scope {
       ColumnLayout {
         id: content
         anchors.fill: parent
-        anchors.margins: 16
-        spacing: 10
-        opacity: Math.max(0, Math.min(1, (surfaceTransition.progress - 0.16) / 0.84))
+        anchors.margins: 14
+        spacing: 9
 
         Rectangle {
+          id: searchBox
           Layout.fillWidth: true
-          Layout.preferredHeight: 56
+          implicitHeight: 48
           radius: 10
           color: Theme.surfaceMuted
-          border.color: search.activeFocus ? root.accent : Theme.borderSubtle
+          border.color: search.activeFocus ? Qt.alpha(Theme.accent, 0.6) : Theme.borderSubtle
           border.width: 1
 
           Text {
@@ -640,7 +633,7 @@ Scope {
             anchors.leftMargin: 18
             anchors.verticalCenter: parent.verticalCenter
             text: ""
-            color: root.accent
+            color: Theme.accent
             font.family: Theme.fontFamily
             font.pixelSize: 18
           }
@@ -655,7 +648,6 @@ Scope {
             ModeText {
               label: "Launch"
               active: root.mode === "launch"
-              accent: root.launchAccent
               onClicked: {
                 root.setMode("launch");
                 search.forceActiveFocus();
@@ -665,7 +657,6 @@ Scope {
             ModeText {
               label: "Focus"
               active: root.mode === "focus"
-              accent: root.focusAccent
               onClicked: {
                 root.setMode("focus");
                 search.forceActiveFocus();
@@ -683,16 +674,15 @@ Scope {
             anchors.verticalCenter: parent.verticalCenter
             height: parent.height - 12
             background: null
-            color: root.textPrimary
+            color: Theme.textPrimary
             selectedTextColor: Theme.textOnAccent
-            selectionColor: root.accent
+            selectionColor: Theme.accent
             placeholderText: root.mode === "focus"
               ? "Search open windows and tabs"
               : "Search applications or @profile"
-            placeholderTextColor: root.textMuted
+            placeholderTextColor: Theme.textMuted
             font.family: Theme.uiFontFamily
             font.pixelSize: 16
-            font.bold: true
 
             onTextChanged: {
               root.selectedIndex = 0;
@@ -701,6 +691,7 @@ Scope {
             onAccepted: root.commit(false)
 
             Keys.onPressed: event => {
+              inputIntent.claimKeyboard();
               if (event.key === Qt.Key_Escape) {
                 root.closeLauncher();
                 event.accepted = true;
@@ -724,93 +715,24 @@ Scope {
         ListView {
           id: list
           Layout.fillWidth: true
-          Layout.preferredHeight: Math.min(420, Math.max(86, contentHeight))
+          visible: root.filtered.length > 0
+          Layout.preferredHeight: visible ? Math.min(panel.capacity, root.filtered.length) * panel.rowStep - spacing : 0
           clip: true
-          spacing: 4
+          spacing: 2
           model: root.filtered
           currentIndex: root.selectedIndex
           interactive: contentHeight > height
-          highlightFollowsCurrentItem: false
 
           onCurrentIndexChanged: {
             if (currentIndex >= 0)
               Qt.callLater(function() { list.positionViewAtIndex(list.currentIndex, ListView.Contain); });
           }
 
-          highlight: Rectangle {
-            width: list.width
-            height: list.currentItem?.height || 0
-            y: list.currentItem?.y || 0
-            radius: 10
-            color: Qt.alpha(root.modeAccent, root.mode === "focus" ? 0.12 : 0.08)
-            border.color: Qt.alpha(root.modeAccent, 0.46)
-            border.width: 1
-            z: 1
-
-            Behavior on y {
-              MotionNumberAnimation { role: MotionNumberAnimation.FocusTravel }
-            }
-            Behavior on height {
-              MotionNumberAnimation { role: MotionNumberAnimation.FocusTravel }
-            }
-            Behavior on color {
-              MotionColorAnimation { role: MotionNumberAnimation.Content }
-            }
-            Behavior on border.color {
-              MotionColorAnimation { role: MotionNumberAnimation.Content }
-            }
-
-            Rectangle {
-              anchors.left: parent.left
-              anchors.top: parent.top
-              anchors.bottom: parent.bottom
-              width: 3
-              radius: 2
-              color: root.modeAccent
-            }
-          }
-
-          add: Transition {
-            ParallelAnimation {
-              MotionNumberAnimation {
-                property: "opacity"
-                from: 0
-                to: 1
-                role: MotionNumberAnimation.Content
-              }
-              MotionNumberAnimation {
-                property: "x"
-                from: 12
-                to: 0
-                role: MotionNumberAnimation.Content
-              }
-            }
-          }
-          remove: Transition {
-            ParallelAnimation {
-              MotionNumberAnimation {
-                property: "opacity"
-                to: 0
-                role: MotionNumberAnimation.SurfaceExit
-              }
-              MotionNumberAnimation {
-                property: "x"
-                to: -8
-                role: MotionNumberAnimation.SurfaceExit
-              }
-            }
-          }
-          displaced: Transition {
-            MotionNumberAnimation {
-              properties: "x,y"
-              role: MotionNumberAnimation.FocusTravel
-            }
-          }
-
           delegate: ResultRow {
             required property int index
             required property var modelData
             width: list.width
+            height: panel.rowHeight
             item: modelData
             selected: index === root.selectedIndex
             mode: root.mode
@@ -821,13 +743,10 @@ Scope {
           }
         }
 
-        Rectangle {
+        Item {
           visible: root.filtered.length === 0
           Layout.fillWidth: true
-          Layout.preferredHeight: 112
-          radius: 18
-          color: Theme.surfaceAccent
-          border.color: Theme.borderMuted
+          implicitHeight: 86
 
           Column {
             anchors.centerIn: parent
@@ -836,7 +755,7 @@ Scope {
             Text {
               anchors.horizontalCenter: parent.horizontalCenter
               text: root.mode === "focus" ? "󰖯" : (root.launchProfileQuery() !== null ? "󰐕" : "")
-              color: root.mode === "focus" ? root.focusAccent : root.accent
+              color: Theme.accent
               font.family: Theme.fontFamily
               font.pixelSize: 22
             }
@@ -844,7 +763,7 @@ Scope {
             Text {
               anchors.horizontalCenter: parent.horizontalCenter
               text: root.emptyResultTitle()
-              color: root.textPrimary
+              color: Theme.textPrimary
               font.family: Theme.uiFontFamily
               font.pixelSize: 18
               font.bold: true
@@ -853,17 +772,18 @@ Scope {
             Text {
               anchors.horizontalCenter: parent.horizontalCenter
               text: root.emptyResultDetail()
-              color: root.textMuted
+              color: Theme.textMuted
               font.family: Theme.uiFontFamily
-              font.pixelSize: 11
+              font.pixelSize: 12
             }
           }
         }
 
         Item {
+          id: footer
           visible: root.filtered.length > 0
           Layout.fillWidth: true
-          Layout.preferredHeight: visible ? 28 : 0
+          implicitHeight: 27
 
           Rectangle {
             anchors.left: parent.left
@@ -884,9 +804,9 @@ Scope {
               text: root.mode === "focus"
                 ? "↑↓ select   ·   Tab switch mode   ·   ! tabs only"
                 : "↑↓ select   ·   @ profile   ·   Tab switch mode"
-              color: root.textMuted
+              color: Theme.textMuted
               font.family: Theme.uiFontFamily
-              font.pixelSize: 10
+              font.pixelSize: 12
             }
 
             Text {
@@ -899,9 +819,9 @@ Scope {
                   return "Enter focus tab";
                 return "Enter focus   ·   Ctrl+Enter launch new";
               }
-              color: root.modeAccent
+              color: Theme.accent
               font.family: Theme.uiFontFamily
-              font.pixelSize: 10
+              font.pixelSize: 12
               font.bold: true
             }
           }
@@ -914,7 +834,6 @@ Scope {
     id: switchText
     property string label: ""
     property bool active: false
-    property color accent: root.accent
     signal clicked()
 
     width: labelItem.implicitWidth
@@ -931,7 +850,7 @@ Scope {
       id: labelItem
       anchors.centerIn: parent
       text: switchText.label
-      color: switchText.active ? switchText.accent : root.textMuted
+      color: switchText.active ? Theme.accent : Theme.textMuted
       font.family: Theme.uiFontFamily
       font.pixelSize: 12
       font.bold: true
@@ -943,7 +862,7 @@ Scope {
       width: switchText.active ? parent.width : 0
       height: 2
       radius: 1
-      color: switchText.accent
+      color: Theme.accent
 
       Behavior on width {
         MotionNumberAnimation { role: MotionNumberAnimation.FocusTravel }
@@ -969,7 +888,6 @@ Scope {
     readonly property bool targetActive: tabMode
       ? Boolean(targetTab?.current)
       : focusMode && LauncherSearch.isActiveWindow(targetWindow, root.activeWindow)
-    readonly property color accent: root.modeAccent
     readonly property string primaryText: focusMode
       ? (tabMode
           ? String(targetTab?.title || "Untitled tab")
@@ -981,8 +899,10 @@ Scope {
         const summary = String(item?.summary || "");
         return description.length > 0 ? description + " · " + summary : summary;
       }
-      if (!focusMode)
-        return String(entry?.genericName || entry?.comment || entry?.id || "");
+      if (!focusMode) {
+        const description = String(entry?.genericName || entry?.comment || "").trim();
+        return LauncherSearch.normalize(description) === LauncherSearch.normalize(primaryText) ? "" : description;
+      }
       if (tabMode) {
         const group = String(targetTab?.group || "");
         const host = String(targetTab?.host || "");
@@ -994,22 +914,9 @@ Scope {
       return LauncherSearch.normalize(primaryText) === LauncherSearch.normalize(appName) ? "" : appName;
     }
 
-    height: focusMode ? 64 : 70
-    radius: 10
-    color: !selected && rowHover.containsMouse
-      ? Theme.surfaceAccent
-      : (targetActive ? Qt.alpha(root.infoAccent, 0.055) : "transparent")
-    border.color: "transparent"
-    border.width: 1
-    scale: rowHover.pressed ? 0.985 : 1
-    z: 2
-
-    Behavior on color {
-      MotionColorAnimation { role: MotionNumberAnimation.Feedback }
-    }
-    Behavior on scale {
-      MotionNumberAnimation { role: MotionNumberAnimation.Feedback }
-    }
+    radius: Theme.controlRadius
+    color: selected ? Qt.alpha(Theme.accent, 0.15)
+      : inputIntent.pointerActive && rowHover.containsMouse ? Theme.surfaceHover : "transparent"
 
     MouseArea {
       id: rowHover
@@ -1020,27 +927,20 @@ Scope {
     }
 
     RowLayout {
-      id: rowContent
       anchors.fill: parent
       anchors.leftMargin: 14
       anchors.rightMargin: 14
       spacing: 12
 
-      Rectangle {
-        Layout.preferredWidth: row.focusMode ? 40 : 44
-        Layout.preferredHeight: row.focusMode ? 40 : 44
+      Item {
+        Layout.preferredWidth: 32
+        Layout.preferredHeight: 32
         Layout.alignment: Qt.AlignVCenter
-        radius: row.focusMode ? 10 : 11
-        color: row.selected
-          ? Qt.alpha(row.accent, 0.18)
-          : Qt.alpha(row.targetActive ? root.infoAccent : row.accent, 0.09)
-        border.color: row.selected ? Qt.alpha(row.accent, 0.28) : "transparent"
-        border.width: 1
 
         IconImage {
           visible: row.entryIconSource.length > 0
           anchors.centerIn: parent
-          width: row.focusMode ? 27 : 30
+          width: 26
           height: width
           asynchronous: true
           source: row.entryIconSource
@@ -1050,9 +950,9 @@ Scope {
           visible: row.entryIconSource.length === 0
           anchors.centerIn: parent
           text: "◇"
-          color: row.selected ? row.accent : root.textMuted
+          color: Theme.textMuted
           font.family: Theme.uiFontFamily
-          font.pixelSize: row.focusMode ? 22 : 24
+          font.pixelSize: 22
           font.bold: true
         }
       }
@@ -1060,15 +960,16 @@ Scope {
       ColumnLayout {
         Layout.fillWidth: true
         Layout.alignment: Qt.AlignVCenter
-        spacing: row.focusMode ? 3 : 4
+        spacing: 2
 
         Text {
           Layout.fillWidth: true
           text: row.primaryText
-          color: root.textPrimary
+          textFormat: Text.PlainText
+          color: Theme.textPrimary
           elide: Text.ElideRight
           font.family: Theme.uiFontFamily
-          font.pixelSize: row.focusMode ? 14 : 16
+          font.pixelSize: 15
           font.bold: true
         }
 
@@ -1076,89 +977,37 @@ Scope {
           visible: row.secondaryText.length > 0
           Layout.fillWidth: true
           text: row.secondaryText
-          color: row.focusMode && row.selected ? Qt.alpha(root.textPrimary, 0.72) : root.textMuted
+          textFormat: Text.PlainText
+          color: Theme.textMuted
           elide: Text.ElideRight
           font.family: Theme.uiFontFamily
-          font.pixelSize: 10
+          font.pixelSize: 12
         }
       }
 
-      RowLayout {
-        visible: row.focusMode
-        Layout.alignment: Qt.AlignVCenter
-        spacing: 9
-
-        Text {
-          visible: row.targetActive
-          text: "CURRENT"
-          color: root.infoAccent
-          font.family: Theme.uiFontFamily
-          font.pixelSize: 9
-          font.bold: true
-        }
-
-        Rectangle {
-          Layout.preferredHeight: 24
-          implicitWidth: Math.max(36, workspaceText.implicitWidth + 16)
-          radius: 8
-          color: row.selected ? Qt.alpha(root.focusAccent, 0.10) : "transparent"
-          border.color: row.selected ? Qt.alpha(root.focusAccent, 0.36) : Theme.borderMuted
-          border.width: 1
-
-          Text {
-            id: workspaceText
-            anchors.fill: parent
-            text: row.tabMode ? "TAB" : root.workspaceLabel(row.targetWindow)
-            color: row.selected ? root.focusAccent : (row.targetActive ? root.infoAccent : root.textMuted)
-            font.family: Theme.uiFontFamily
-            font.pixelSize: 10
-            font.bold: true
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-          }
-        }
+      Text {
+        visible: row.targetActive
+        text: "Current"
+        color: Theme.info
+        font.family: Theme.uiFontFamily
+        font.pixelSize: 12
       }
 
-      Rectangle {
-        visible: !row.focusMode && !row.profileMode && row.wins.length > 0
-        Layout.alignment: Qt.AlignVCenter
-        Layout.preferredHeight: 20
-        implicitWidth: openLabel.implicitWidth + 14
-        radius: 10
-        color: Qt.alpha(root.resourceAccent, 0.08)
-        border.color: Qt.alpha(root.resourceAccent, 0.24)
-
-        Text {
-          id: openLabel
-          anchors.centerIn: parent
-          text: row.wins.length + " OPEN"
-          color: root.resourceAccent
-          font.family: Theme.uiFontFamily
-          font.pixelSize: 9
-          font.bold: true
+      Text {
+        text: {
+          if (row.focusMode)
+            return row.tabMode ? "Tab" : root.workspaceLabel(row.targetWindow);
+          if (row.profileMode)
+            return "Profile";
+          if (row.wins.length === 0)
+            return "";
+          return row.wins.length === 1 ? "1 window" : row.wins.length + " windows";
         }
-      }
-
-      Rectangle {
-        visible: row.profileMode
-        Layout.alignment: Qt.AlignVCenter
-        Layout.preferredHeight: 22
-        implicitWidth: profileLabel.implicitWidth + 14
-        radius: 10
-        color: Qt.alpha(root.launchAccent, 0.08)
-        border.color: Qt.alpha(root.launchAccent, 0.24)
-
-        Text {
-          id: profileLabel
-          anchors.centerIn: parent
-          text: "PROFILE"
-          color: root.launchAccent
-          font.family: Theme.uiFontFamily
-          font.pixelSize: 9
-          font.bold: true
-        }
+        visible: text.length > 0
+        color: Theme.textMuted
+        font.family: Theme.uiFontFamily
+        font.pixelSize: 12
       }
     }
-
   }
 }

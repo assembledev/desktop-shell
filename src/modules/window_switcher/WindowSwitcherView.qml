@@ -777,8 +777,6 @@ Scope {
           color: Theme.surface
           border.color: Theme.border
           border.width: 1
-          scale: 0.98 + surfaceTransition.progress * 0.02
-          transform: Translate { y: (1 - surfaceTransition.progress) * 12 }
 
           MouseArea { anchors.fill: parent }
 

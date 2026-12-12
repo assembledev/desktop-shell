@@ -38,10 +38,11 @@ the workspace arrangement in
 coordinates, and wraps rows to fit narrow displays. It includes numbered
 workspaces on every display.
 
-Each workspace preview follows its current layout. Tile shows the split
-geometry. Scroll keeps the columns at a readable scale, follows the selection
-along the tape, and outlines the monitor viewport in the track below. Focus
-shows individual app cards. Left and Right step between them.
+An unlabeled workspace uses **Tile** and shows the split geometry. Other
+layouts show their name next to the workspace number. **Scroll** keeps the
+columns at a readable scale, follows the selection along the tape, and
+outlines the monitor viewport in the track below. **Focus** shows individual
+app cards. Left and Right step between them.
 
 Each bar shows the workspaces Hyprland has assigned to its display. Configured
 numbers that have no workspace yet appear on every bar. Click one to open it on
@@ -107,6 +108,10 @@ Playing popups. Use Control Center's back button to return to its overview.
 Press **Super+V** to search clipboard history. Use the arrow keys to select an
 entry and **Enter** to copy it, then paste normally in your application. Clicking
 an entry also copies it. Links stay text; selecting one does not open a browser.
+A search shows the number of matches out of the full history. Use the × in
+the search field to reset the filter. The trash button clears the entire
+history, including entries hidden by the filter, after a second click.
+
 Text and image history are stored locally by cliphist. To clear that history:
 
 ```console

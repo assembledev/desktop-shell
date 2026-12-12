@@ -27,8 +27,8 @@ Rectangle {
 
   radius: 12
   color: selected ? Theme.surfaceRaised : Theme.surfaceMuted
-  border.color: dropTarget ? Theme.special : selected ? Qt.alpha(Theme.accent, 0.62) : Theme.borderSubtle
-  border.width: 1
+  border.color: Theme.special
+  border.width: dropTarget ? 2 : 0
   z: dragSource ? 50 : 0
 
   function revealSelection(animate) {
@@ -75,23 +75,21 @@ Rectangle {
     }
 
     Text {
-      text: workspaceCard.monocle ? "Focus" : workspaceCard.scrolling ? "Scroll" : "Tile"
+      visible: workspaceCard.mode !== "dwindle"
+      text: workspaceCard.monocle ? "Focus" : workspaceCard.scrolling ? "Scroll" : workspaceCard.mode
       color: Theme.textMuted
       font.family: Theme.uiFontFamily
       font.pixelSize: 11
     }
   }
 
-  Rectangle {
+  Item {
     id: frame
     anchors.fill: parent
     anchors.leftMargin: 8
     anchors.rightMargin: 8
     anchors.topMargin: 34
     anchors.bottomMargin: workspaceCard.windows.length > 0 && (workspaceCard.scrolling || workspaceCard.monocle) ? 22 : 8
-    radius: 8
-    color: workspaceCard.windows.length > 0 ? Theme.bgSolid : "transparent"
-    border.color: workspaceCard.windows.length > 0 ? Theme.borderSubtle : "transparent"
 
     DropArea {
       anchors.fill: parent
@@ -154,7 +152,7 @@ Rectangle {
     Rectangle {
       anchors.fill: parent
       visible: workspaceCard.dropTarget && !workspaceCard.dragSource
-      radius: frame.radius
+      radius: 8
       color: Qt.alpha(Theme.special, 0.22)
       border.color: Theme.special
       border.width: 2

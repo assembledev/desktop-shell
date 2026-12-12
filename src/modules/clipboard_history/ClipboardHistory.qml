@@ -371,10 +371,6 @@ Scope {
       border.width: 1
       clip: true
       opacity: surfaceTransition.progress
-      scale: 0.95 + surfaceTransition.progress * 0.05
-      transform: Translate {
-        y: (1 - surfaceTransition.progress) * 20
-      }
 
       MouseArea {
         anchors.fill: parent
@@ -385,7 +381,6 @@ Scope {
         anchors.fill: parent
         anchors.margins: 16
         spacing: 12
-        opacity: Math.max(0, Math.min(1, (surfaceTransition.progress - 0.14) / 0.86))
 
         RowLayout {
           Layout.fillWidth: true
@@ -402,7 +397,8 @@ Scope {
           }
 
           Text {
-            text: String(list.count)
+            text: filteredRows.query && root.entries.length > 0
+              ? list.count + " of " + root.entries.length : String(list.count)
             color: Theme.textMuted
             font.family: Theme.uiFontFamily
             font.pixelSize: 12
@@ -416,10 +412,12 @@ Scope {
           }
 
           IconButton {
-            glyph: root.wipeArmed ? "warning" : "trash"
+            glyph: "trash"
+            label: !root.wipeArmed ? "" : root.entries.length === 1
+              ? "Clear 1 entry" : "Clear all " + root.entries.length + " entries"
             tooltip: root.wipeArmed ? "Click again to wipe" : "Wipe clipboard history"
             danger: true
-            enabled: !root.actionRunning
+            enabled: root.entries.length > 0 && !root.actionRunning
             onClicked: root.wipe()
           }
         }
@@ -441,12 +439,26 @@ Scope {
             size: 18
           }
 
+          IconButton {
+            id: clearSearch
+            visible: search.text.length > 0
+            anchors.right: parent.right
+            anchors.rightMargin: 6
+            anchors.verticalCenter: parent.verticalCenter
+            glyph: "close"
+            tooltip: "Clear search"
+            onClicked: {
+              search.clear();
+              search.forceActiveFocus();
+            }
+          }
+
           TextInput {
             id: search
             anchors.left: parent.left
             anchors.leftMargin: 42
             anchors.right: parent.right
-            anchors.rightMargin: 14
+            anchors.rightMargin: clearSearch.visible ? clearSearch.width + 12 : 14
             anchors.verticalCenter: parent.verticalCenter
             color: Theme.textPrimary
             selectionColor: Theme.selectedBg
@@ -455,7 +467,10 @@ Scope {
             font.pixelSize: 13
             clip: true
             focus: true
-            onTextChanged: root.applyFilter()
+            onTextChanged: {
+              root.wipeArmed = false;
+              root.applyFilter();
+            }
 
             Keys.onDownPressed: {
               if (list.count === 0)
@@ -478,68 +493,10 @@ Scope {
           clip: true
           spacing: 4
           model: filteredRows
-          highlightFollowsCurrentItem: false
 
           onCurrentIndexChanged: {
             if (currentIndex >= 0)
               Qt.callLater(function() { list.positionViewAtIndex(list.currentIndex, ListView.Contain); });
-          }
-
-          highlight: Rectangle {
-            width: list.width - (scrollBar.visible ? scrollBar.width + 6 : 0)
-            height: list.currentItem?.height || 0
-            y: list.currentItem?.y || 0
-            radius: 10
-            color: Theme.surfaceRaised
-            border.width: 1
-            border.color: Theme.accent
-            z: 1
-
-            Behavior on y {
-              MotionNumberAnimation { role: MotionNumberAnimation.FocusTravel }
-            }
-            Behavior on height {
-              MotionNumberAnimation { role: MotionNumberAnimation.FocusTravel }
-            }
-
-
-          }
-
-          add: Transition {
-            ParallelAnimation {
-              MotionNumberAnimation {
-                property: "opacity"
-                from: 0
-                to: 1
-                role: MotionNumberAnimation.Content
-              }
-              MotionNumberAnimation {
-                property: "x"
-                from: 12
-                to: 0
-                role: MotionNumberAnimation.Content
-              }
-            }
-          }
-          remove: Transition {
-            ParallelAnimation {
-              MotionNumberAnimation {
-                property: "opacity"
-                to: 0
-                role: MotionNumberAnimation.SurfaceExit
-              }
-              MotionNumberAnimation {
-                property: "x"
-                to: -8
-                role: MotionNumberAnimation.SurfaceExit
-              }
-            }
-          }
-          displaced: Transition {
-            MotionNumberAnimation {
-              properties: "x,y"
-              role: MotionNumberAnimation.FocusTravel
-            }
           }
 
           Keys.onEscapePressed: root.closePicker()
@@ -603,18 +560,12 @@ Scope {
             width: list.width - (scrollBar.visible ? scrollBar.width + 6 : 0)
             height: image ? 112 : 64
             radius: 10
-            color: !selected && inputIntent.pointerActive && rowMouse.containsMouse
-              ? Theme.surfaceHover
-              : "transparent"
-            border.width: 1
-            border.color: "transparent"
+            color: selected ? Qt.alpha(Theme.accent, 0.15)
+              : inputIntent.pointerActive && rowMouse.containsMouse ? Theme.surfaceHover : "transparent"
             clip: true
             scale: rowMouse.pressed ? 0.99 : 1
             z: 2
 
-            Behavior on color {
-              MotionColorAnimation { role: MotionNumberAnimation.Feedback }
-            }
             Behavior on scale {
               MotionNumberAnimation { role: MotionNumberAnimation.Feedback }
             }
@@ -731,7 +682,8 @@ Scope {
           Layout.fillWidth: true
           Layout.fillHeight: list.count === 0
           visible: root.loading || list.count === 0 || root.message.length > 0
-          text: root.message.length > 0 ? root.message : root.loading ? "Loading..." : "Clipboard is empty"
+          text: root.message || (root.loading ? "Loading..."
+            : root.entries.length > 0 ? "No matches" : "Clipboard is empty")
           color: Theme.textSecondary
           font.family: Theme.uiFontFamily
           font.pixelSize: 13
