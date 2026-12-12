@@ -116,7 +116,9 @@ choosers suspend the grab and hide the content without unmapping the layer,
 then restore the original input intent on return. Without the native grab,
 the layer retains its output-local dismissal area and keyboard-focus policy.
 Per-output views present their assigned notifications and OSD items without
-duplicating models or polling.
+duplicating models or polling. The notification model reads the per-output
+task map to decide which popups to present or retire. This leaves sound and
+history independent of panel visibility.
 
 `BarPopupPlacement.qml` places contextual cards below the complete bar, centered
 on the invoking control's layout rectangle and clamped to a 12-pixel output

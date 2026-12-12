@@ -96,10 +96,10 @@ TestCase {
       width: 340
       height: 66
       title: "Wi-Fi"
-      subtitle: "Connected network"
+      status: "Connected network"
       glyph: "wifi"
-      active: true
-      navigationOnly: true
+      active: suite.radioState
+      toggleEnabled: true
       onDetailRequested: suite.clicks++
       onToggleRequested: suite.radioState = !suite.radioState
     }
@@ -231,6 +231,8 @@ TestCase {
     clicks = 0;
     mock.page = "main";
     mock.dnd = false;
+    mock.focusMode = false;
+    mock.brightnessSupported = true;
     mock.brightness = .75;
     mock.brightnessBusy = false;
     mock.brightnessError = "";
@@ -277,10 +279,21 @@ TestCase {
     mouseClick(header, 28, header.height / 2);
     compare(clicks, 1);
     compare(radioState, false);
-    header.forceActiveFocus(Qt.TabFocusReason);
+    header.details.forceActiveFocus(Qt.TabFocusReason);
     keyClick(Qt.Key_Space);
     compare(clicks, 2);
     compare(radioState, false);
+    const radio = find(header, x => x.Accessible?.name === "Wi-Fi radio");
+    verify(radio);
+    mouseClick(radio, radio.width / 2, radio.height / 2);
+    verify(radioState);
+    radio.forceActiveFocus(Qt.TabFocusReason);
+    keyClick(Qt.Key_Return);
+    verify(!radioState);
+    compare(clicks, 2);
+    header.toggleEnabled = false;
+    mouseClick(header, 28, header.height / 2);
+    compare(clicks, 3);
   }
   function test_iconAndHeaderCenters() {
     const icon = createTemporaryObject(iconComponent, suite);
@@ -413,16 +426,40 @@ TestCase {
     verify(quick.height < (row.compact ? 280 : 370), "Quick controls grew beyond their bounded region: " + quick.height);
     const wifi = find(quick, x => x.title === "Wi-Fi" && x.visible && x.navigation === true);
     verify(wifi);
-    compare(wifi.accent, colors.info);
-    verify(wifi.width > 150 && wifi.width < 215, "Connectivity column lost its half-width: " + wifi.width);
-    wifi.forceActiveFocus(Qt.TabFocusReason);
+    verify(wifi.width > 300 && wifi.width < quick.width, "Details and switch must have separate targets");
+    quick.focusDetails("");
+    verify(wifi.activeFocus);
+    keyClick(Qt.Key_Tab);
+    verify(find(quick, x => x.Accessible?.name === "Wi-Fi radio").activeFocus);
+    quick.focusDetails("wifi");
     keyClick(Qt.Key_Space);
     compare(mock.page, "wifi");
-    const dnd = find(quick, x => x.title === "Do Not Disturb");
+    quick.focusDetails("bluetooth");
+    const bluetooth = find(quick, x => x.title === "Bluetooth" && x.navigation === true);
+    verify(bluetooth.activeFocus);
+    keyClick(Qt.Key_Return);
+    compare(mock.page, "bluetooth");
+    quick.focusDetails("audio");
+    keyClick(Qt.Key_Return);
+    compare(mock.page, "audio");
+    verify(find(quick, x => x.Accessible?.name === "Mute Input" && x.visible));
+    const dnd = find(quick, x => x.Accessible?.name === "Do Not Disturb");
     verify(dnd);
     dnd.forceActiveFocus(Qt.TabFocusReason);
     keyClick(Qt.Key_Space);
     compare(mock.dnd, true);
+    const focus = find(quick, x => x.Accessible?.name === "Focus");
+    verify(focus);
+    mouseClick(focus, 14, focus.height / 2);
+    compare(mock.focusMode, true);
+  }
+  function test_displayNavigationWithoutBacklight() {
+    mock.brightnessSupported = false;
+    const quick = createTemporaryObject(quickComponent, suite);
+    verify(quick);
+    quick.focusDetails("display");
+    keyClick(Qt.Key_Return);
+    compare(mock.page, "display");
   }
   function test_displayKeyboardSelection() {
     const arrangement = createTemporaryObject(arrangementComponent, suite);

@@ -6,7 +6,6 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
 import "../common"
-import "../control_center"
 import "NetworkStatus.js" as Status
 import "../config"
 
@@ -32,7 +31,11 @@ Scope {
     configuration: ShellConfig
     onRemoved: root.closeDetails()
   }
-  MotionTransition { id: transition; requested: root.open }
+  MotionTransition {
+    id: transition
+    enterRole: MotionNumberAnimation.PopoverEnter
+    requested: root.open
+  }
   Binding { target: root.model; property: "detailsActive"; value: root.open }
 
   function openDetails(screen, trigger) {
@@ -157,9 +160,7 @@ Scope {
         border.width: 1
         clip: true
         opacity: transition.progress
-        scale: 0.94 + transition.progress * 0.06
-        transformOrigin: Item.Top
-        transform: Translate { y: (1 - transition.progress) * -10 }
+        transform: Translate { y: (1 - transition.progress) * -6 }
         MouseArea { anchors.fill: parent; onClicked: mouse => mouse.accepted = true }
         Flickable {
           anchors.fill: parent
@@ -189,16 +190,16 @@ Scope {
               Layout.fillWidth: true
               implicitHeight: 66
               colors: Theme
-              ConnectivityRow {
+              ShellTaskButton {
                 anchors.fill: parent
                 colors: Theme
-                navigationOnly: true
+                navigation: true
                 active: root.wifi
                 glyph: root.wifi ? root.model.icon : "wifi"
                 title: root.wifi ? root.model.ssid || "Wi-Fi" : root.model.connected ? "Wi-Fi networks" : "Choose Wi-Fi"
                 subtitle: root.connectionSubtitle()
                 Accessible.name: "Change Wi-Fi, " + title + ", " + subtitle
-                onDetailRequested: root.chooseWifi()
+                onClicked: root.chooseWifi()
               }
             }
             ColumnLayout {

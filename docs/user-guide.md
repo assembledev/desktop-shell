@@ -62,8 +62,11 @@ icon** for lock, suspend, restart, and shutdown. **Super+N** also opens the
 control center. Opening it from the bar or **Super+N** starts at the overview.
 The network details shortcut opens its Wi-Fi page directly.
 
-The control center groups quick controls above notification history. Wi-Fi,
-Bluetooth, Display, and Sound open their detailed pages:
+Press **Enter** on the overview's initial keyboard selection to open Wi-Fi.
+Click the icon, name or status in a Wi-Fi or Bluetooth row to open details.
+Use the switch at the right to turn the radio on or off. The arrows beside
+the sliders open display or sound settings. Going back restores keyboard
+focus to the corresponding settings row.
 
 - **Wi-Fi:** choose a network and enter its password when requested.
 - **Bluetooth:** pair or connect devices. Nearby discovery runs while the page
@@ -85,6 +88,11 @@ Notification popups from the same app and priority group stack on each display.
 Hover a stack to see its other cards and pause their countdowns. The countdowns
 resume when you move away. In Control Center, select the count badge to expand
 or collapse a group. History shows the complete messages and scrolls as needed.
+
+Opening a panel or picker clears ordinary popups on that display. New
+messages still go to history unless marked transient. Closing the panel
+doesn't replay them. Critical alerts can still appear over other tools.
+Control Center shows them in its own history.
 
 **Do Not Disturb** silences notification popups and sounds while retaining
 history. **Focus** hides the bar. These settings survive shell restarts. To

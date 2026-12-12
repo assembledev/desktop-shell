@@ -12,6 +12,21 @@ Scope {
   required property string outputName
   required property string preferencesDir
   readonly property alias popups: notificationPopupModel
+  property var activeTasks: ({})
+
+  function popupBlocked(output, notification) {
+    return Boolean(activeTasks[output]) && !notificationIsCritical(notification);
+  }
+
+  // Retire ordinary toasts when a task takes the output. Closing the task
+  // must not replay old messages or remove anything from history.
+  onActiveTasksChanged: {
+    for (let i = notificationPopupModel.count - 1; i >= 0; i--) {
+      const popup = popupData(notificationPopupModel.get(i).popupId);
+      if (popupBlocked(popup.outputName, popup.notification))
+        hidePopup(popup.id);
+    }
+  }
 
   onActiveChanged: if (active) notificationTimelineNow = Date.now()
   function pruneOutputs(names) {
@@ -357,7 +372,7 @@ Scope {
     const allowedByDnd = !dnd || bypassDnd;
 
     return {
-      popup: popup && allowedByDnd,
+      popup: popup && allowedByDnd && !popupBlocked(outputName, notification),
       sound: !suppressSound && !silentBluetoothConnection && allowedByDnd
     };
   }

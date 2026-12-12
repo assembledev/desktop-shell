@@ -70,6 +70,7 @@ Scope {
     backend: root.backend
     preferencesDir: root.preferencesDir
     active: root.open
+    activeTasks: root.taskHost?.activeTasks || ({})
     outputName: String(placement.target()?.name || "")
   }
   readonly property alias inbox: notificationModel
@@ -79,8 +80,7 @@ Scope {
   property var systemInfo: null
   property bool open: false
   property string page: "main"
-  property string displayedPage: "main"
-  property int pageDirection: 1
+  property string lastDetail: ""
   readonly property int osdTimeout: 1100
   readonly property int osdRowHeight: 38
   readonly property int osdRowSpacing: 10
@@ -106,43 +106,13 @@ Scope {
   readonly property bool canHideFocusBar: focusMode && focusBarOpen && !open && !barHovered
     && !focusEdges.instances.some(edge => edge.hovered)
 
-  SequentialAnimation {
+  MotionNumberAnimation {
     id: pageTransition
-
-    ParallelAnimation {
-      MotionNumberAnimation {
-        target: pageLoader
-        property: "opacity"
-        to: 0
-        role: MotionNumberAnimation.SurfaceExit
-      }
-      MotionNumberAnimation {
-        target: pageTranslation
-        property: "x"
-        to: -root.pageDirection * 18
-        role: MotionNumberAnimation.SurfaceExit
-      }
-    }
-    ScriptAction {
-      script: {
-        root.displayedPage = root.page;
-        pageTranslation.x = root.pageDirection * 18;
-      }
-    }
-    ParallelAnimation {
-      MotionNumberAnimation {
-        target: pageLoader
-        property: "opacity"
-        to: 1
-        role: MotionNumberAnimation.Content
-      }
-      MotionNumberAnimation {
-        target: pageTranslation
-        property: "x"
-        to: 0
-        role: MotionNumberAnimation.Content
-      }
-    }
+    target: pageLoader
+    property: "opacity"
+    from: 0.72
+    to: 1
+    role: MotionNumberAnimation.Content
   }
 
   function clamp(value, minValue, maxValue) {
@@ -236,16 +206,14 @@ Scope {
     focusBarVisibilityRequested(true);
   }
 
-  // A page transition commits displayedPage after the exit animation. Choose
-  // keyboard focus from that committed header, rather than the previous page.
-  function focusKeyboardHeader() {
-    Qt.callLater(function () {
-      if (root.open && mainWindow.keyboardRequested && !mainInputIntent.pointerActive && root.displayedPage === root.page)
-        mainHeader.focusDefault();
-    });
+  function focusKeyboardPage() {
+    if (!open || !mainWindow.keyboardRequested || mainInputIntent.pointerActive)
+      return;
+    if (page === "main")
+      pageLoader.item?.focusDetails(lastDetail);
+    else
+      mainHeader.focusBack();
   }
-
-  onDisplayedPageChanged: focusKeyboardHeader()
 
   function openPanel(keyboard = true, screen) {
     if (!placement.capture(screen))
@@ -256,7 +224,7 @@ Scope {
     open = true;
     if (keyboard) {
       mainInputIntent.claimKeyboard();
-      focusKeyboardHeader();
+      Qt.callLater(root.focusKeyboardPage);
     } else {
       mainInputIntent.claimPointer();
     }
@@ -289,20 +257,18 @@ Scope {
   }
 
   onPageChanged: {
-    if (!open || !mainSurfaceTransition.presented) {
-      pageTransition.stop();
-      displayedPage = page;
-      pageLoader.opacity = 1;
-      pageTranslation.x = 0;
-    } else {
-      pageDirection = page === "main" ? -1 : 1;
+    if (page !== "main")
+      lastDetail = page;
+    if (open) {
       pageTransition.restart();
+      Qt.callLater(root.focusKeyboardPage);
     }
   }
 
   onOpenChanged: {
     if (open) {
-      mainInputIntent.claimKeyboard();
+      if (page === "main")
+        lastDetail = "";
       brightnessModel.refreshBrightnessCapabilities();
       revealFocusBar();
     } else if (taskHost) {
@@ -454,8 +420,6 @@ Scope {
         radius: 0
         clip: true
 
-        opacity: 0.42 + mainSurfaceTransition.progress * 0.58
-
         Rectangle {
           anchors.left: parent.left
           anchors.top: parent.top
@@ -478,31 +442,20 @@ Scope {
           anchors.topMargin: 20
           anchors.bottomMargin: 16
           spacing: 12
-          opacity: Math.max(0, Math.min(1, (mainSurfaceTransition.progress - 0.12) / 0.88))
-          transform: Translate {
-            // Translate moves pixels without changing layout geometry.
-            // qmllint disable Quick.layout-positioning
-            x: (1 - mainSurfaceTransition.progress) * 10
-            // qmllint enable Quick.layout-positioning
-          }
 
           ControlHeader {
             id: mainHeader
             Layout.fillWidth: true
-            pageTitle: root.displayedPage === "audio" ? "Sound" : root.displayedPage === "wifi" ? "Wi-Fi" : (root.displayedPage === "bluetooth" ? "Bluetooth" : (root.displayedPage === "display" ? "Displays" : "Control Center"))
-            backVisible: root.displayedPage !== "main"
+            pageTitle: root.page === "audio" ? "Sound" : root.page === "wifi" ? "Wi-Fi" : (root.page === "bluetooth" ? "Bluetooth" : (root.page === "display" ? "Displays" : "Control Center"))
+            backVisible: root.page !== "main"
             onBack: root.page = "main"
           }
 
           Loader {
             id: pageLoader
-            // ColumnLayout owns geometry; page motion only transforms pixels.
-            transform: Translate {
-              id: pageTranslation
-            }
             Layout.fillWidth: true
             Layout.fillHeight: true
-            sourceComponent: root.displayedPage === "audio" ? audioPage : root.displayedPage === "wifi" ? wifiPage : (root.displayedPage === "bluetooth" ? bluetoothPage : (root.displayedPage === "display" ? displayPage : mainPage))
+            sourceComponent: root.page === "audio" ? audioPage : root.page === "wifi" ? wifiPage : (root.page === "bluetooth" ? bluetoothPage : (root.page === "display" ? displayPage : mainPage))
           }
         }
       }
@@ -526,6 +479,7 @@ Scope {
       }
       MotionTransition {
         id: osdSurfaceTransition
+        enterRole: MotionNumberAnimation.PopoverEnter
         requested: osdRows.count > 0
       }
       screen: modelData
@@ -556,10 +510,6 @@ Scope {
         border.color: Theme.borderSubtle
         border.width: 1
         opacity: osdSurfaceTransition.progress
-        scale: 0.96 + osdSurfaceTransition.progress * 0.04
-        transform: Translate {
-          y: (1 - osdSurfaceTransition.progress) * 18
-        }
         Behavior on height {
           MotionNumberAnimation {
             role: MotionNumberAnimation.Content
@@ -598,12 +548,8 @@ Scope {
         model: notificationModel.popups
         outputName: String(popupWindow.modelData.name)
       }
-      MotionTransition {
-        id: popupSurfaceTransition
-        requested: popupRepeater.count > 0
-      }
       screen: modelData
-      visible: popupSurfaceTransition.presented && !(root.open && root.screen === modelData)
+      visible: popupRepeater.count > 0 && !(root.open && root.screen === modelData)
       color: "transparent"
       exclusiveZone: 0
       WlrLayershell.namespace: "quickshell:notificationPopups"
@@ -638,14 +584,6 @@ Scope {
         anchors.top: parent.top
         anchors.right: parent.right
         anchors.margins: 14
-        opacity: popupSurfaceTransition.progress
-        transform: Translate {
-          // Translate moves pixels without changing layout geometry.
-          // qmllint disable Quick.layout-positioning
-          x: (1 - popupSurfaceTransition.progress) * 32
-          // qmllint enable Quick.layout-positioning
-        }
-
         Repeater {
           id: popupRepeater
           model: popupRows
@@ -748,7 +686,10 @@ Scope {
     ColumnLayout {
       id: mainContent
       spacing: 10
+      function focusDetails(page) { controls.focusDetails(page); }
+
       QuickControls {
+        id: controls
         Layout.fillWidth: true
         controller: root
         audio: audioModel
@@ -762,13 +703,12 @@ Scope {
       }
       RowLayout {
         Layout.fillWidth: true
-        Layout.topMargin: 8
         Layout.preferredHeight: 32
         Layout.minimumHeight: 32
         Layout.maximumHeight: 32
         spacing: 8
         Text {
-          text: "Notifications"
+          text: notificationModel.notifications.length ? "Notifications" : "No notifications"
           color: Theme.textPrimary
           font.family: Theme.uiFontFamily
           font.pixelSize: 15
@@ -782,7 +722,7 @@ Scope {
           text: notificationModel.notifications.length
           color: Theme.textMuted
           font.family: Theme.uiFontFamily
-          font.pixelSize: 10
+          font.pixelSize: 12
         }
         ShellButton {
           colors: Theme
@@ -834,43 +774,19 @@ Scope {
           model: ScriptModel {
             values: historyList.historyRows.map(row => row.item.id)
           }
-          delegate: Item {
-            id: historyRow
+          delegate: NotificationItem {
             required property var modelData
             readonly property var row: historyList.rowsById[modelData]
             width: historyList.width
-            height: historyCard.implicitHeight + historyLayers.implicitHeight + (row?.last ? 10 : -1)
-
-            NotificationStackLayers {
-              id: historyLayers
-              anchors.top: historyCard.bottom
-              width: parent.width
-              count: historyRow.row?.first && historyRow.row?.last ? historyRow.row.group.items.length : 1
-              colors: Theme
-            }
-
-            NotificationItem {
-              id: historyCard
-              width: parent.width
-              height: implicitHeight
-              item: historyRow.row?.item ?? null
-              group: historyRow.row?.group ?? {}
-              firstInGroup: historyRow.row?.first ?? false
-              lastInGroup: historyRow.row?.last ?? false
-              onDismiss: notificationModel.dismissNotification(item.id)
-            }
+            item: row?.item ?? null
+            group: row?.group ?? {}
+            firstInGroup: row?.first ?? false
+            lastInGroup: row?.last ?? false
+            onDismiss: notificationModel.dismissNotification(item.id)
           }
           ScrollBar.vertical: ThemedScrollBar {
             visible: historyList.count > 0 && historyList.contentHeight > historyList.height
           }
-        }
-        Text {
-          anchors.centerIn: parent
-          visible: notificationModel.notifications.length === 0
-          text: "No notifications"
-          color: Theme.textSecondary
-          font.family: Theme.uiFontFamily
-          font.pixelSize: 13
         }
       }
       SystemFooter {
@@ -908,8 +824,8 @@ Scope {
     property string pageTitle
     property bool backVisible: false
     signal back
-    function focusDefault() {
-      (backVisible ? backButton : closeButton).forceActiveFocus(Qt.TabFocusReason);
+    function focusBack() {
+      backButton.forceActiveFocus(Qt.TabFocusReason);
     }
     implicitHeight: 36
     RowLayout {
@@ -933,7 +849,6 @@ Scope {
         elide: Text.ElideRight
       }
       IconButton {
-        id: closeButton
         glyph: "close"
         tooltip: "Close Control Center"
         onClicked: root.open = false
@@ -1010,6 +925,7 @@ Scope {
     id: notificationVisual
     property var notification
     property real visualSize: 28
+    readonly property bool hasImage: notificationImage.status === Image.Ready
     property string fallbackIcon: notificationModel.notificationIsCritical(notification) ? "" : ""
     property color accent: notificationModel.notificationIsCritical(notification) ? Theme.danger : Theme.info
 
@@ -1239,17 +1155,22 @@ Scope {
         notificationModel.invokeDefaultNotificationAction(notification);
     }
     signal dismiss
-    implicitHeight: notifColumn.implicitHeight + (firstInGroup ? 22 : 16)
-    radius: Theme.groupRadius
-    topLeftRadius: firstInGroup ? radius : 0
-    topRightRadius: topLeftRadius
-    bottomLeftRadius: lastInGroup ? radius : 0
-    bottomRightRadius: bottomLeftRadius
-    color: firstInGroup ? Theme.surfaceRaised : Theme.surfaceSoft
-    border.color: activeFocus ? Theme.accent : Theme.borderMuted
-    border.width: activeFocus ? 2 : 1
+    implicitHeight: notifColumn.implicitHeight + (firstInGroup ? 24 : 16)
+    radius: Theme.controlRadius
+    color: hasDefaultAction && historyMouse.containsMouse ? Theme.surfaceHover : "transparent"
+    border.color: Theme.accent
+    border.width: activeFocus ? 2 : 0
+
+    Rectangle {
+      visible: notifRow.lastInGroup && !notifRow.activeFocus
+      anchors.bottom: parent.bottom
+      width: parent.width
+      height: 1
+      color: Theme.borderMuted
+    }
 
     MouseArea {
+      id: historyMouse
       anchors.fill: parent
       enabled: notifRow.hasDefaultAction
       hoverEnabled: enabled
@@ -1262,14 +1183,14 @@ Scope {
       anchors.left: parent.left
       anchors.right: parent.right
       anchors.top: parent.top
-      anchors.margins: 12
-      anchors.topMargin: notifRow.firstInGroup ? 10 : 7
-      spacing: notifRow.firstInGroup ? 6 : 3
+      anchors.margins: 4
+      anchors.topMargin: notifRow.firstInGroup ? 10 : 6
+      spacing: 4
       RowLayout {
         Layout.fillWidth: true
         spacing: 8
         NotificationVisual {
-          visible: notifRow.firstInGroup
+          visible: notifRow.firstInGroup && (hasImage || notificationModel.notificationIsCritical(notification))
           notification: notifRow.notification
           visualSize: 24
         }
@@ -1280,7 +1201,7 @@ Scope {
           textFormat: Text.PlainText
           color: notifRow.firstInGroup ? Theme.textMuted : Theme.textPrimary
           font.family: Theme.uiFontFamily
-          font.pixelSize: notifRow.firstInGroup ? 11 : 13
+          font.pixelSize: notifRow.firstInGroup ? 12 : 13
           font.bold: true
           wrapMode: notifRow.firstInGroup ? Text.NoWrap : Text.WrapAtWordBoundaryOrAnywhere
           elide: Text.ElideRight
@@ -1289,7 +1210,7 @@ Scope {
           text: notificationModel.relativeNotificationTime(notifRow.item?.time || 0)
           color: Theme.textMuted
           font.family: Theme.uiFontFamily
-          font.pixelSize: 10
+          font.pixelSize: 12
         }
         ShellButtonBase {
           id: groupButton
@@ -1377,9 +1298,7 @@ Scope {
     border.color: Theme.borderSubtle
     border.width: 1
     opacity: 0
-    x: 24
-    scale: 0.96
-    transformOrigin: Item.TopRight
+    x: 12
 
     function activateDefault() {
       const action = notificationModel.defaultNotificationAction(notification);
@@ -1470,15 +1389,8 @@ Scope {
       MotionNumberAnimation {
         target: toast
         property: "x"
-        from: 32
+        from: 12
         to: 0
-        role: MotionNumberAnimation.Content
-      }
-      MotionNumberAnimation {
-        target: toast
-        property: "scale"
-        from: 0.96
-        to: 1
         role: MotionNumberAnimation.Content
       }
     }
@@ -1494,13 +1406,7 @@ Scope {
       MotionNumberAnimation {
         target: toast
         property: "x"
-        to: 40
-        role: MotionNumberAnimation.SurfaceExit
-      }
-      MotionNumberAnimation {
-        target: toast
-        property: "scale"
-        to: 0.97
+        to: 12
         role: MotionNumberAnimation.SurfaceExit
       }
       onFinished: {

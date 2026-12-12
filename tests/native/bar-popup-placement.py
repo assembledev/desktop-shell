@@ -117,18 +117,30 @@ with tempfile.TemporaryDirectory(prefix="popup-headless-") as tmp:
         networkDetails.openDetails(screen, bar.surface.popupTrigger("network"));
       } else if (step === 1) {
         root.check(networkDetails.open, "network closed unexpectedly");
+        const inbox = controlCenter.inbox;
+        const other = ShellConfig.screens.find(s => s !== screen);
+        root.check(inbox.popupBlocked(screen.name, {urgency: 1}), "active output allowed a competing toast");
+        root.check(!inbox.popupBlocked(other.name, {urgency: 1}), "task suppressed another output");
+        root.check(!inbox.popupBlocked(screen.name, {urgency: 2}), "task suppressed a critical alert");
         calendar.openCalendar(screen, bar.surface.popupTrigger("calendar"));
       } else if (step === 2) {
         root.check(calendar.open && !networkDetails.open, "task switch failed");
+        bar.powerMenu.hibernateAvailable = false;
         bar.powerMenu.request("open", true);
+        bar.powerMenu.hibernateAvailable = true;
       } else if (step === 3) {
         root.check(bar.powerMenu.open && !calendar.open, "power task failed");
+        root.check(!bar.powerMenu.canHibernate, "power actions moved during the interaction");
+        bar.powerMenu.request("close");
+        bar.powerMenu.request("open", true);
+        root.check(bar.powerMenu.canHibernate, "updated power capabilities missing on reopen");
         bar.powerMenu.request("close");
         calendar.openCalendar(screen);
       } else if (step === 4) {
         root.check(calendar.open && calendar.popupAnchor !== null, "fallback control anchor missing");
         barState.barOpen = false;
         root.check(!calendar.open, "concealed bar kept calendar open");
+        root.check(!controlCenter.inbox.popupBlocked(screen.name, {urgency: 1}), "closed task still suppresses toasts");
         root.check(!barState.metricsVisible && !barState.vramVisible, "hidden bars kept resource collectors enabled");
         if (screenIndex + 1 === ShellConfig.screens.length) {
           root.check(ShellConfig.screens.length === 2, "missing mixed-scale output");

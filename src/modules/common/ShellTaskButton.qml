@@ -7,83 +7,80 @@ ShellButtonBase {
   required property var colors
   property string title: ""
   property string subtitle: ""
+  property string status: ""
   property string glyph: ""
-  property bool showGlyph: true
   property bool active: false
   property bool navigation: false
-  property bool surface: false
-  property real cornerRadius: colors.controlRadius
-  property bool roundedTop: true
-  property bool roundedBottom: true
-  property color accent: colors.accent
-  implicitHeight: subtitle.length > 0 ? 50 : 34
-  horizontalPadding: 12
+
+  implicitHeight: subtitle.length > 0 ? 50 : 40
+  horizontalPadding: subtitle.length > 0 ? 12 : 6
   verticalPadding: 6
   focusPolicy: Qt.StrongFocus
   hoverEnabled: true
   Accessible.role: checkable ? Accessible.CheckBox : Accessible.Button
   Accessible.checked: checked
-  Accessible.name: title + (subtitle ? ", " + subtitle : "")
+  Accessible.name: title + (subtitle ? ", " + subtitle : "") + (status ? ", " + status : "")
   contentItem: RowLayout {
     spacing: 10
     ShellSymbol {
-      visible: task.showGlyph && task.glyph.length > 0
+      visible: task.glyph.length > 0
       symbol: task.glyph
-      tint: task.active ? task.accent : task.colors.textPrimary
-      size: 24
-      Layout.preferredWidth: 24
-      Layout.preferredHeight: 24
-      Layout.alignment: Qt.AlignVCenter
+      tint: task.active ? task.colors.info : task.colors.textSecondary
+      size: 20
+      Layout.preferredWidth: 20
     }
     ColumnLayout {
-      Layout.fillWidth: true
-      Layout.alignment: Qt.AlignVCenter
+      Layout.fillWidth: task.status.length === 0
       spacing: 2
       Text {
         Layout.fillWidth: true
         text: task.title
+        textFormat: Text.PlainText
         color: task.colors.textPrimary
         font.family: task.colors.uiFontFamily
-        font.pixelSize: 12
-        font.bold: true
+        font.pixelSize: 14
+        font.weight: Font.Medium
         elide: Text.ElideRight
-        verticalAlignment: Text.AlignVCenter
       }
       Text {
         visible: task.subtitle.length > 0
         Layout.fillWidth: true
         text: task.subtitle
+        textFormat: Text.PlainText
         color: task.colors.textSecondary
         font.family: task.colors.uiFontFamily
-        font.pixelSize: 10
+        font.pixelSize: 12
         elide: Text.ElideRight
       }
+    }
+    Text {
+      visible: task.status.length > 0
+      Layout.fillWidth: true
+      Layout.minimumWidth: 0
+      text: task.status
+      textFormat: Text.PlainText
+      color: task.colors.textMuted
+      font.family: task.colors.uiFontFamily
+      font.pixelSize: 13
+      horizontalAlignment: Text.AlignRight
+      elide: Text.ElideRight
     }
     ShellSymbol {
       visible: task.navigation
       symbol: "right"
-      size: 12
-      tint: task.colors.textMuted
-      Layout.preferredWidth: 12
-      Layout.preferredHeight: 12
-      Layout.alignment: Qt.AlignVCenter
+      size: 13
+      tint: task.colors.textSecondary
+      Layout.preferredWidth: 14
     }
   }
-  HoverHandler {
-    id: wholeButtonHover
-  }
+  HoverHandler { cursorShape: Qt.PointingHandCursor }
   background: Rectangle {
-    topLeftRadius: task.roundedTop ? task.cornerRadius : 0
-    topRightRadius: task.roundedTop ? task.cornerRadius : 0
-    bottomLeftRadius: task.roundedBottom ? task.cornerRadius : 0
-    bottomRightRadius: task.roundedBottom ? task.cornerRadius : 0
-    color: !task.enabled ? (task.surface ? task.colors.surfaceRaised : "transparent") : task.down || wholeButtonHover.hovered ? task.colors.surfaceHover : task.surface ? task.colors.surfaceRaised : "transparent"
-    border.color: task.visualFocus ? task.colors.accent : task.colors.borderMuted
-    border.width: task.visualFocus ? 2 : task.surface ? 1 : 0
+    radius: task.colors.controlRadius
+    color: task.down || task.hovered ? task.colors.surfaceHover : "transparent"
+    border.color: task.colors.accent
+    border.width: task.visualFocus ? 2 : 0
     Behavior on color {
-      MotionColorAnimation {
-        role: MotionNumberAnimation.Feedback
-      }
+      MotionColorAnimation { role: MotionNumberAnimation.Feedback }
     }
   }
 }
