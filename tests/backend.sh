@@ -907,6 +907,13 @@ test -r "$display_pending_file"
 test ! -e "$display_profiles_file"
 cp "$monitors_json" "$test_root/extended.json"
 jq '.[1] |= (.mirrorOf = 0 | .x = 0)' "$test_root/extended.json" >"$monitors_json"
+# A profile written by another version during the test must survive confirmation.
+printf '%s\n' '{"version":2,"profiles":[]}' >"$display_profiles_file"
+if PATH="$test_bin:$PATH" display_keep "$display_token" 2>"$test_root/display-error"; then exit 1; fi
+test -r "$display_pending_file"
+test "$(cat "$display_profiles_file")" = '{"version":2,"profiles":[]}'
+rm "$display_profiles_file"
+
 PATH="$test_bin:$PATH" display_keep "$display_token"
 test ! -e "$display_pending_file"
 jq -e '(.profiles | length == 1) and .profiles[0].outputs[1].transform == 1' "$display_profiles_file" >/dev/null

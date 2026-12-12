@@ -60,10 +60,14 @@ The first invocation starts the user service when necessary. `wifi-page` and
 opens output/input devices and application audio streams.
 
 The [user guide](user-guide.md#use-the-bar-and-control-center) covers page
-controls. Display changes have a 20-second confirmation deadline; unconfirmed
-changes revert. Confirmed layouts are saved for the connected physical-output
-set. Resetting removes that saved layout and reloads the compositor's startup
-rules.
+controls. Unconfirmed changes revert after 20 seconds. **Keep** checks the
+connected displays and applied settings before saving a layout for that
+display set. If confirmation fails, you can still revert the test. **Reset
+layout** removes the saved layout and reloads the compositor's startup rules.
+
+If the shell reports an unreadable or unsupported profile file, it leaves
+the file intact. Back up `$XDG_STATE_HOME/desktop-shell/displays/profiles.json`
+before repairing it or moving it aside to start with an empty profile list.
 
 On NixOS, the footer shows the running closure's local-store registration time
 and whether it matches a retained system generation (`switch`) or differs

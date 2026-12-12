@@ -222,7 +222,6 @@ Scope {
     if (displayPendingToken.length === 0 || displayOperation.length > 0)
       return;
     displayOperation = "keep";
-    displayDecisionProc.output = "";
     displayDecisionProc.errorOutput = "";
     displayDecisionProc.exec([backend, "display", "keep", displayPendingToken]);
   }
@@ -231,7 +230,6 @@ Scope {
     if (displayPendingToken.length === 0 || displayOperation.length > 0)
       return;
     displayOperation = "rollback";
-    displayDecisionProc.output = "";
     displayDecisionProc.errorOutput = "";
     displayDecisionProc.exec([backend, "display", "rollback", displayPendingToken]);
   }
@@ -241,7 +239,6 @@ Scope {
       return;
     displayError = "";
     displayOperation = "reset";
-    displayResetProc.output = "";
     displayResetProc.errorOutput = "";
     displayResetProc.running = true;
   }
@@ -340,21 +337,21 @@ Scope {
 
   Process {
     id: displayDecisionProc
-    property string output: ""
     property string errorOutput: ""
-    stdout: StdioCollector {
-      onStreamFinished: displayDecisionProc.output = text
-    }
     stderr: StdioCollector {
       onStreamFinished: displayDecisionProc.errorOutput = text
     }
     onExited: function (exitCode) {
-      if (exitCode !== 0)
+      root.displayOperation = "";
+      if (exitCode !== 0) {
+        // Keep rollback available until the compositor snapshot resolves the decision.
         root.displayError = root.cleanDisplayError(errorOutput, "Could not confirm display layout");
+        root.refreshDisplays();
+        return;
+      }
       root.displayPendingToken = "";
       root.displayConfirmSeconds = 0;
       displayConfirmTimer.stop();
-      root.displayOperation = "";
       displayRefreshTimer.restart();
     }
   }
@@ -375,12 +372,8 @@ Scope {
 
   Process {
     id: displayResetProc
-    property string output: ""
     property string errorOutput: ""
     command: [backend, "display", "reset"]
-    stdout: StdioCollector {
-      onStreamFinished: displayResetProc.output = text
-    }
     stderr: StdioCollector {
       onStreamFinished: displayResetProc.errorOutput = text
     }
