@@ -204,6 +204,10 @@
               homeConfiguration.config.systemd.user.services.desktop-shell-launch-profile.Unit.After;
             assert builtins.elem "desktop-shell.service"
               homeConfiguration.config.systemd.user.services.desktop-shell-launch-profile.Unit.After;
+            assert builtins.elem "desktop-shell.service"
+              homeConfiguration.config.systemd.user.services.desktop-shell-launch-profile.Unit.Wants;
+            assert
+              !(homeConfiguration.config.systemd.user.services.desktop-shell-launch-profile.Unit ? Requires);
             homeConfiguration.activationPackage;
 
           installation-example =

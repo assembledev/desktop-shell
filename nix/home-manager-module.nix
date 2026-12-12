@@ -719,7 +719,7 @@ in
             serviceTarget
             "desktop-shell.service"
           ];
-          Requires = [ "desktop-shell.service" ];
+          Wants = [ "desktop-shell.service" ];
           PartOf = [ serviceTarget ];
           # Keep an already-completed profile application complete across Home
           # Manager activations and Desktop Shell restarts. The next graphical

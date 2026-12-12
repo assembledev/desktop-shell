@@ -86,6 +86,7 @@ let
         jq
         libnotify
         networkmanager
+        nix
         pamixer
         pipewire
         procps
