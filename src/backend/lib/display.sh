@@ -12,11 +12,16 @@ display_lock_file="$display_runtime_dir/display.lock"
 display_confirm_seconds="${DESKTOP_SHELL_DISPLAY_CONFIRM_SECONDS:-20}"
 mkdir -p "$display_runtime_dir"
 
-display_profiles_init() {
-  mkdir -p "$display_state_dir"
-  if [ ! -r "$display_profiles_file" ] || ! jq -e '.version == 1 and (.profiles | type == "array")' "$display_profiles_file" >/dev/null 2>&1; then
-    printf '%s\n' '{"version":1,"profiles":[]}' >"$display_profiles_file"
+display_read_profiles() {
+  if [ ! -e "$display_profiles_file" ]; then
+    printf '%s\n' '{"version":1,"profiles":[]}'
+    return
   fi
+  jq -sce 'select(length == 1) | .[0] | select(.version == 1 and (.profiles | type == "array"))' \
+    "$display_profiles_file" || {
+    printf 'desktop-shell: unreadable or unsupported display profiles: %s\n' "$display_profiles_file" >&2
+    return 1
+  }
 }
 
 display_snapshot_json() {
@@ -112,11 +117,12 @@ display_snapshot_json() {
 display_status_json() {
   local snapshot pending profile_available startup_layout now
 
-  display_profiles_init
+  local profiles
+  profiles="$(display_read_profiles)" || return
   snapshot="$(display_snapshot_json)" || return
   profile_available="$(
     jq -c --arg topology "$(jq -r '.topology' <<<"$snapshot")" \
-      'any(.profiles[]; .topology == $topology)' "$display_profiles_file"
+      'any(.profiles[]; .topology == $topology)' <<<"$profiles"
   )"
   startup_layout="$(jq -ce '.display.startupLayout // [] | if type == "array" then . else [] end' "$desktop_shell_config")"
   now="$(date +%s)"
@@ -422,20 +428,31 @@ display_keep() (
           $desired.outputs[]
           | . as $requested
           | ($snapshot.outputs[] | select(.identity == $requested.identity)) as $actual
-          | $requested + {
-              position: (if ($requested.position | startswith("auto")) then $actual.position else $requested.position end)
-            }
+          | if $actual.enabled != $requested.enabled or
+              ($requested.enabled and (
+                ($requested.mode != "preferred" and $actual.mode != $requested.mode) or
+                (($actual.scale - $requested.scale) | abs) > 0.005 or
+                $actual.transform != $requested.transform or
+                $actual.mirror != $requested.mirror or
+                ($requested.mirror == "" and ($requested.position | startswith("auto") | not)
+                  and $actual.position != $requested.position)
+              ))
+            then error("display settings did not take effect on " + $actual.name)
+            elif $actual.enabled then $actual
+            else $requested end
         ]
       } end
     '
   )" || return
   profile="$(display_profile_from_layout "$resolved")"
-  display_profiles_init
+  local profiles
+  profiles="$(display_read_profiles)" || return
+  mkdir -p "$display_state_dir" || return
   profiles_tmp="$(mktemp "$display_state_dir/.profiles.XXXXXX")"
   jq -ce --argjson profile "$profile" '
     .profiles = ([.profiles[] | select(.topology != $profile.topology)] + [$profile])
-  ' "$display_profiles_file" >"$profiles_tmp"
-  mv -f "$profiles_tmp" "$display_profiles_file"
+  ' <<<"$profiles" >"$profiles_tmp" || return
+  mv -f "$profiles_tmp" "$display_profiles_file" || return
   rm -f "$display_pending_file"
   display_cancel_rollback_unit "$token"
 )
@@ -455,10 +472,11 @@ display_restore_profile() (
       return 0
     fi
   fi
-  display_profiles_init
+  local profiles
+  profiles="$(display_read_profiles)" || return
   snapshot="$(display_snapshot_json)" || return
   topology="$(jq -r '.topology' <<<"$snapshot")"
-  profile="$(jq -ce --arg topology "$topology" '.profiles[] | select(.topology == $topology)' "$display_profiles_file")" || return 0
+  profile="$(jq -ce --arg topology "$topology" '.profiles[] | select(.topology == $topology)' <<<"$profiles")" || return 0
   layout="$(display_layout_from_profile "$snapshot" "$profile")" || return
   display_apply_layout "$layout" >/dev/null
 )
@@ -472,14 +490,16 @@ display_reset() (
     token="$(jq -r '.token // empty' "$display_pending_file")"
     display_rollback_locked "$token"
   fi
-  display_profiles_init
+  local profiles
+  profiles="$(display_read_profiles)" || return
   snapshot="$(display_snapshot_json)" || return
   topology="$(jq -r '.topology' <<<"$snapshot")"
+  mkdir -p "$display_state_dir" || return
   profiles_tmp="$(mktemp "$display_state_dir/.profiles.XXXXXX")"
   jq -ce --arg topology "$topology" \
     '.profiles = [.profiles[] | select(.topology != $topology)]' \
-    "$display_profiles_file" >"$profiles_tmp"
-  mv -f "$profiles_tmp" "$display_profiles_file"
+    <<<"$profiles" >"$profiles_tmp" || return
+  mv -f "$profiles_tmp" "$display_profiles_file" || return
   ensure_hypr_env || return
   hyprctl reload >/dev/null
 )

@@ -85,8 +85,10 @@ bluetooth_set_adapter_property() {
 }
 
 bluetooth_private_mode() {
-  bluetooth_set_adapter_property discoverable off
-  bluetooth_set_adapter_property pairable off
+  local failed=0
+  bluetooth_set_adapter_property discoverable off || failed=1
+  bluetooth_set_adapter_property pairable off || failed=1
+  return "$failed"
 }
 
 bluetooth_has_rfkill() {

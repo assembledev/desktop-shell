@@ -694,6 +694,15 @@ test "${captured_bluetoothctl_args[1]}" = "discoverable on"
 test "${captured_bluetoothctl_args[2]}" = "discoverable off"
 test "${captured_bluetoothctl_args[3]}" = "pairable off"
 
+# Cleanup must attempt both operations even under the command router's set -e.
+: >"$bluetoothctl_args"
+printf '#!%s\nprintf "%%s\\n" "$*" >>"$DESKTOP_SHELL_TEST_BLUETOOTHCTL_ARGS"\n[[ "$*" != "discoverable off" ]]\n' \
+  "$(command -v bash)" >"$test_bin/bluetoothctl"
+if printf 'close\n' | PATH="$test_bin:$PATH" bash "$source_root/src/backend/desktop-shell.sh" bluetooth session >/dev/null 2>&1; then
+  exit 1
+fi
+test "$(tail -n 2 "$bluetoothctl_args")" = $'discoverable off\npairable off'
+
 printf '#!%s\ntest "$1" = show || exit 1\nprintf "Powered: no\\n"\n' \
   "$(command -v bash)" >"$test_bin/bluetoothctl"
 PATH="$test_bin:$PATH" bash "$source_root/src/backend/desktop-shell.sh" bluetooth session-close
@@ -778,6 +787,16 @@ PATH="$test_bin:$PATH" display_status_json | jq -e '
   .startupLayout == [{output: "eDP-1", mode: "preferred", position: "0x0", scale: 2, bitdepth: null}] and
   (.outputs | length) == 2
 ' >/dev/null
+
+test ! -e "$display_profiles_file"
+mkdir -p "$display_state_dir"
+for invalid in 'broken' '{"version":2,"profiles":[{}]}'; do
+  printf '%s\n' "$invalid" >"$display_profiles_file"
+  if PATH="$test_bin:$PATH" display_status_json >/dev/null 2>&1; then exit 1; fi
+  if PATH="$test_bin:$PATH" display_restore_profile >/dev/null 2>&1; then exit 1; fi
+  test "$(cat "$display_profiles_file")" = "$invalid"
+done
+rm "$display_profiles_file"
 
 duplicate_layout="$(
   display_layout_from_request "$display_snapshot" '{"preset":"duplicate","primary":"eDP-1"}'
@@ -888,9 +907,24 @@ grep -F 'mirror = "eDP-1"' "$hyprctl_eval" >/dev/null
 grep -F 'transform = 1' "$hyprctl_eval" >/dev/null
 grep -F -- '--on-active=20s' "$systemd_run_args" >/dev/null
 
+# The mock compositor has not applied the request yet.
+if PATH="$test_bin:$PATH" display_keep "$display_token" 2>"$test_root/display-error"; then exit 1; fi
+grep -F 'display settings did not take effect' "$test_root/display-error" >/dev/null
+test -r "$display_pending_file"
+test ! -e "$display_profiles_file"
+cp "$monitors_json" "$test_root/extended.json"
+jq '.[1] |= (.mirrorOf = 0 | .x = 0)' "$test_root/extended.json" >"$monitors_json"
 PATH="$test_bin:$PATH" display_keep "$display_token"
 test ! -e "$display_pending_file"
 jq -e '(.profiles | length == 1) and .profiles[0].outputs[1].transform == 1' "$display_profiles_file" >/dev/null
+
+cp "$test_root/extended.json" "$monitors_json"
+apply_result="$(PATH="$test_bin:$PATH" display_apply_request '{"preset":"custom","changes":{"eDP-1":{"scale":2.5}}}')"
+display_token="$(jq -r '.token' <<<"$apply_result")"
+if PATH="$test_bin:$PATH" display_keep "$display_token" 2>"$test_root/display-error"; then exit 1; fi
+grep -F 'did not take effect on eDP-1' "$test_root/display-error" >/dev/null
+test -r "$display_pending_file"
+PATH="$test_bin:$PATH" display_rollback "$display_token"
 
 # A topology change during confirmation must not replace a valid saved profile
 # or discard the pending rollback. Cover both removal and addition of an output.
