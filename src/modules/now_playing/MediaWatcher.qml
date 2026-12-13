@@ -17,32 +17,34 @@ Scope {
   readonly property MprisPlayer displayPlayer: activePlayer && currentTrack
     && MediaState.key(activePlayer) === currentTrack.trackKey ? activePlayer : null
   property bool wasPlaying: false
-  property MprisPlayer pendingAnnouncement: null
+  property MprisPlayer preferredPlayer: null
   signal announced(var track)
 
   IpcHandler {
     target: "media"
     function status(): string {
-      return JSON.stringify(MediaCommands.snapshot(Mpris.players.values, root.activePlayer));
+      return JSON.stringify(MediaCommands.snapshot(Mpris.players.values, root.selectedPlayer()));
     }
     function command(action: string, player: string): string {
-      return JSON.stringify(MediaCommands.command(Mpris.players.values, root.activePlayer, action, player));
+      return JSON.stringify(MediaCommands.command(Mpris.players.values, root.selectedPlayer(), action, player));
     }
   }
 
-  // Select controls immediately and coalesce metadata updates for the view.
-  function select(preferred = null) {
-    activePlayer = MediaState.selectPlayer(Mpris.players.values, activePlayer, preferred, MprisPlaybackState.Paused);
-    if (preferred?.isPlaying && preferred === activePlayer)
-      pendingAnnouncement = preferred;
-    if (activePlayer !== pendingAnnouncement || !activePlayer?.isPlaying)
-      pendingAnnouncement = null;
-    if (!settle.running)
-      settle.start();
+  // IPC can query the latest state. Keep the displayed player paired with
+  // its track while a player and its mirrors report playback changes in turn.
+  function selectedPlayer() {
+    return MediaState.selectPlayer(Mpris.players.values, activePlayer, preferredPlayer, MprisPlaybackState.Paused);
+  }
+
+  function scheduleUpdate(preferred = null) {
+    if (preferred?.isPlaying)
+      preferredPlayer = preferred;
+    if (preferred || !settle.running)
+      settle.restart();
   }
 
   function publish() {
-    const player = activePlayer;
+    const player = selectedPlayer();
     const track = player && player.playbackState !== MprisPlaybackState.Stopped && player.trackTitle.trim()
       ? MediaState.mergeTrack(currentTrack, {
           sourceId: player.dbusName,
@@ -56,9 +58,10 @@ Scope {
           playerName: player.identity || player.desktopEntry
         }) : null;
     const playing = !!player?.isPlaying && !!track;
-    const announce = playing && pendingAnnouncement === player
+    const announce = playing && preferredPlayer?.isPlaying
       && (!wasPlaying || !MediaState.sameTrack(currentTrack, track));
-    pendingAnnouncement = null;
+    preferredPlayer = null;
+    activePlayer = player;
     wasPlaying = playing;
     if (currentTrack?.trackKey !== track?.trackKey || currentTrack?.metadataKey !== track?.metadataKey)
       currentTrack = track;
@@ -75,25 +78,25 @@ Scope {
   Instantiator {
     model: Mpris.players
     // Players such as mpv may already be playing when MPRIS discovers them.
-    onObjectAdded: (index, object) => root.select(object.modelData)
-    onObjectRemoved: Qt.callLater(root.select)
+    onObjectAdded: (index, object) => root.scheduleUpdate(object.modelData)
+    onObjectRemoved: root.scheduleUpdate()
 
     Connections {
       required property MprisPlayer modelData
       target: modelData
 
       function onPlaybackStateChanged() {
-        root.select(modelData);
+        root.scheduleUpdate(modelData);
       }
       function onMetadataChanged() {
-        root.select();
+        root.scheduleUpdate();
       }
       function onPostTrackChanged() {
         if (modelData.isPlaying)
-          root.select(modelData);
+          root.scheduleUpdate(modelData);
       }
       function onCanTogglePlayingChanged() {
-        root.select();
+        root.scheduleUpdate();
       }
     }
   }
