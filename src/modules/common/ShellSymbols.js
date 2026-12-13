@@ -49,6 +49,10 @@ var paths = {
   "phone": "M7 2h10v20H7Z M10 18h4",
   "game": "M7 7h10c3 0 4 2 5 8 .3 2-1.5 4-3 2l-3-3H8l-3 3c-1.5 2-3.3 0-3-2 1-6 2-8 5-8Z M6 10v4 M4 12h4 M16 11h.01 M19 13h.01",
   "pin": "M8 3h8l-1 6 4 4H5l4-4Z M12 13v8",
+  "media-paused": "M6 5h1.7v14H6zM16 5h1.7v14H16z",
+  "media-play": "M6 4l13 8-13 8Z",
+  "media-previous": "M5 5v14M19 5L8 12l11 7Z",
+  "media-next": "M19 5v14M5 5l11 7-11 7Z",
   "music": "M9 18V5l12-2v13 M9 18c0 2-6 3-6 0s6-2 6 0 M21 16c0 2-6 3-6 0s6-2 6 0",
   "undo": "M8 5L3 10l5 5 M3 10h11a6 6 0 0 1 0 12",
   "clock": "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0 M12 6v6l4 2"

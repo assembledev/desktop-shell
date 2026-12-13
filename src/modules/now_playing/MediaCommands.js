@@ -6,7 +6,7 @@ function describe(player) {
     playing: Boolean(player.isPlaying), title: String(player.trackTitle || ""),
     artist: String(player.trackArtist || ""), album: String(player.trackAlbum || ""),
     position: player.positionSupported ? Number(player.position) : null,
-    length: player.lengthSupported ? Number(player.length) : null,
+    length: player.lengthSupported && Number.isFinite(player.length) && player.length > 0 ? Number(player.length) : null,
     capabilities: {
       play: Boolean(player.canControl && player.canPlay),
       pause: Boolean(player.canControl && player.canPause),

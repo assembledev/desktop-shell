@@ -84,6 +84,13 @@ address to copy it. Opening this panel also queries `ip.me` for the public IP
 address through your current connection. See [network commands](commands.md#network)
 for refresh intervals and data sources.
 
+**Now Playing** shows the current title and the controls the player supports.
+Pause or resume from the popup, or use Control Center for previous and next.
+The row stays available while paused when the panel has room. Duration appears
+when the player provides it. The ring around Play or Pause shows progress
+when the player reports both position and duration. Do Not Disturb and open
+panels on the same display suppress the popup.
+
 Notification popups from the same app and priority group stack on each display.
 Hover a stack to see its other cards and pause their countdowns. The countdowns
 resume when you move away. In Control Center, select the count badge to expand

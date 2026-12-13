@@ -14,6 +14,7 @@ ShellButtonBase {
   property color accent: colors.accent
   property real maximumWidth: -1
   property bool flatAction: false
+  property real cornerRadius: colors.controlRadius
   readonly property bool iconOnly: label.length === 0
   text: label
   focusPolicy: Qt.StrongFocus
@@ -67,7 +68,7 @@ ShellButtonBase {
     }
   }
   background: Rectangle {
-    radius: button.colors.controlRadius
+    radius: button.cornerRadius
     color: !button.enabled ? button.colors.bgMuted : button.active ? (button.down ? button.colors.accentHover : button.accent) : button.down || button.hovered ? button.colors.bgHover : button.flatAction ? "transparent" : button.colors.bgMuted
     Behavior on color {
       MotionColorAnimation {

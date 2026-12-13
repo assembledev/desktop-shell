@@ -14,6 +14,7 @@ ColumnLayout {
   required property var inbox
   required property var colors
   property bool compact: false
+  property bool bottomDivider: true
   spacing: compact ? 2 : 4
 
   function focusDetails(page) {
@@ -213,5 +214,5 @@ ColumnLayout {
     onMoved: value => quick.audio.setNodeVolume(quick.audio.source, value)
     onToggleMute: quick.audio.toggleNodeMute(quick.audio.source)
   }
-  Divider {}
+  Divider { visible: quick.bottomDivider }
 }

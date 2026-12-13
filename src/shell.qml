@@ -117,6 +117,7 @@ ShellRoot {
   CheatSheet { taskHost: root }
   ClipboardHistory { taskHost: root }
   ControlCenter {
+    media: mediaWatcher
     taskHost: root
     id: controlCenter
     barHovered: bars.instances.some(bar => bar.hovered)
@@ -174,7 +175,12 @@ ShellRoot {
   }
   Launcher { taskHost: root }
   LockPreview {}
-  NowPlaying {}
+  MediaWatcher { id: mediaWatcher }
+  NowPlaying {
+    media: mediaWatcher
+    taskHost: root
+    dnd: controlCenter.inbox.dnd
+  }
   WallpaperBackground { id: wallpaperBackground }
   WallpaperPicker { taskHost: root; wallpaper: wallpaperBackground }
   WindowSwitcher { taskHost: root }

@@ -12,12 +12,14 @@ import "../common/AudioStatus.js" as AudioStatus
 import "NotificationHistory.js" as History
 import "Backend.js" as Backend
 import "../config"
+import "../now_playing"
 
 Scope {
   id: root
   property var taskHost: null
   function cancelTask() { open = false; }
 
+  required property MediaWatcher media
   required property var barSurface
   readonly property var screen: placement.screen
 
@@ -700,6 +702,17 @@ Scope {
         bluetooth: bluetoothModel
         colors: Theme
         compact: mainContent.height < 600
+        bottomDivider: !mediaRow.visible
+      }
+      MediaRow {
+        id: mediaRow
+        Layout.fillWidth: true
+        Layout.preferredHeight: 92
+        Layout.minimumHeight: 92
+        visible: root.open && !!track && mainContent.height >= 540
+        expanded: true
+        track: root.open ? root.media.currentTrack : null
+        player: root.media.displayPlayer
       }
       RowLayout {
         Layout.fillWidth: true

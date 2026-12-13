@@ -1,15 +1,23 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
-import QtQuick.Window
-import QtQuick.Layouts
 import Quickshell
 import Quickshell.Hyprland
 import Quickshell.Wayland
-import Quickshell.Widgets
 import "../common"
 import "../config"
+import "MediaState.js" as MediaState
 
 Scope {
   id: root
+
+  required property MediaWatcher media
+  required property var taskHost
+  required property bool dnd
+  property var currentTrack: null
+  property bool revealed: false
+  readonly property bool suppressed: dnd || !!taskHost.activeTaskFor(placement.screen)
+  onSuppressedChanged: if (suppressed) hide()
 
   ScreenPlacement {
     id: placement
@@ -17,81 +25,31 @@ Scope {
     onRemoved: root.hide()
   }
 
-  property var currentTrack: null
-  property bool revealed: false
-  property real playbackLength: 0
-  readonly property int displayTimeout: 4200
-  readonly property bool hasKnownLength: Number.isFinite(playbackLength) && playbackLength > 0
-  readonly property bool hovered: lifetime.hovered
-  readonly property string title: String(currentTrack?.title || "")
-  readonly property string playerName: String(currentTrack?.playerName || "Media")
-  readonly property string artwork: String(currentTrack?.artwork || "")
-  readonly property bool hasLocalArtwork: artwork.startsWith("file:")
-  readonly property string subtitle: {
-    const artist = String(currentTrack?.artist || "").trim();
-    const album = String(currentTrack?.album || "").trim();
-    if (artist.length > 0 && album.length > 0 && artist !== album)
-      return artist + "  ·  " + album;
-    return artist || album || playerName;
-  }
-  readonly property color artworkTone: hasLocalArtwork
-    ? (artworkPalette.colors[0] ?? Theme.special)
-    : Theme.special
-
   MotionTransition {
     id: surfaceTransition
     enterRole: MotionNumberAnimation.PopoverEnter
     requested: root.revealed
-    onDismissed: {
-      if (!root.revealed)
-        root.currentTrack = null;
-    }
+    onDismissed: root.currentTrack = null
   }
 
-  function formatTime(seconds) {
-    if (!Number.isFinite(seconds) || seconds < 0)
-      return "--:--";
-
-    const total = Math.floor(seconds);
-    const hours = Math.floor(total / 3600);
-    const minutes = Math.floor((total % 3600) / 60);
-    const secs = String(total % 60).padStart(2, "0");
-    return hours > 0
-      ? hours + ":" + String(minutes).padStart(2, "0") + ":" + secs
-      : minutes + ":" + secs;
-  }
-
-  function updateLength(length) {
-    playbackLength = Math.max(0, Number(length || 0));
+  Timer {
+    id: lifetime
+    interval: 4200
+    running: root.revealed && !hover.hovered
+    onTriggered: root.hide()
   }
 
   function showTrack(track) {
-    if (!placement.capture())
+    if (!placement.capture() || suppressed)
       return;
     currentTrack = track;
-    updateLength(track.length);
     revealed = true;
-    lifetime.restart();
-  }
-
-  function updateTrack(track) {
-    if (!currentTrack)
-      return;
-    const sameSourceTrack = currentTrack.sourceId === track.sourceId
-      && currentTrack.trackKey === track.trackKey;
-    const sameLogicalTrack = String(currentTrack.fingerprint || "").length > 0
-      && currentTrack.fingerprint === track.fingerprint;
-    if (!sameSourceTrack && !sameLogicalTrack)
-      return;
-    currentTrack = track;
-    updateLength(track.length);
+    if (!hover.hovered)
+      lifetime.restart();
   }
 
   function hide() {
-    if (!currentTrack)
-      return;
     revealed = false;
-    lifetime.stop();
   }
 
   Connections {
@@ -102,217 +60,57 @@ Scope {
     }
   }
 
-  MediaWatcher {
-    onTrackChanged: function(track) {
+  Connections {
+    target: root.media
+    function onAnnounced(track) {
       root.showTrack(track);
     }
-    onTrackResumed: function(track) {
-      root.showTrack(track);
+    function onCurrentTrackChanged() {
+      if (!root.revealed)
+        return;
+      const next = root.media.currentTrack;
+      if (MediaState.sameTrack(root.currentTrack, next))
+        root.currentTrack = next;
+      else
+        root.hide();
     }
-    onTrackUpdated: function(track) {
-      root.updateTrack(track);
-    }
-  }
-
-  ColorQuantizer {
-    id: artworkPalette
-    // ColorQuantizer loads QUrl::toLocalFile(), so remote MPRIS artwork is not
-    // a supported source. Image below still handles both local and remote URLs.
-    source: root.hasLocalArtwork ? root.artwork : ""
-    depth: 0
-    rescaleSize: 16
   }
 
   PanelWindow {
     screen: placement.screen
-    id: nowPlayingWindow
     visible: surfaceTransition.presented && placement.screen !== null
     color: "transparent"
     exclusiveZone: 0
-    implicitWidth: 372
-    implicitHeight: 84
+    implicitWidth: Math.min(384, Math.max(1, (placement.screen?.width || 428) - 44))
+    implicitHeight: 94
     WlrLayershell.namespace: "quickshell:nowPlaying"
     WlrLayershell.layer: WlrLayer.Overlay
-
     anchors {
       bottom: true
       right: true
     }
-
     margins {
       bottom: 28
       right: 22
     }
+    mask: Region { item: card }
 
-    mask: Region {
-      item: card
-    }
-
-    ClippingRectangle {
+    Item {
       id: card
       anchors.fill: parent
-      radius: 16
-      color: Theme.surface
-      border.color: Qt.alpha(root.artworkTone, 0.54)
-      border.width: 1
-      contentUnderBorder: true
       opacity: surfaceTransition.progress
+      enabled: root.revealed
 
-      transform: Translate {
-        x: (1 - surfaceTransition.progress) * 12
-      }
-
-      Behavior on border.color {
-        MotionColorAnimation { role: MotionNumberAnimation.Content }
-      }
-
-      Rectangle {
-        anchors.fill: parent
-        gradient: Gradient {
-          orientation: Gradient.Horizontal
-          GradientStop { position: 0; color: Qt.alpha(root.artworkTone, 0.22) }
-          GradientStop { position: 0.56; color: Qt.alpha(Theme.special, 0.07) }
-          GradientStop { position: 1; color: Qt.alpha(Theme.bgSolid, 0.12) }
-        }
-      }
-
-      RowLayout {
-        id: cardContent
-        anchors.fill: parent
-        anchors.margins: 10
-        spacing: 13
-        transform: Translate {
-          // Translate moves pixels without changing layout geometry.
-          // qmllint disable Quick.layout-positioning
-          x: (1 - surfaceTransition.progress) * 10
-          // qmllint enable Quick.layout-positioning
-        }
-
-        ClippingRectangle {
-          Layout.preferredWidth: 64
-          Layout.preferredHeight: 64
-          radius: 11
-          color: Qt.alpha(Theme.special, 0.15)
-          border.color: Qt.alpha(Theme.textPrimary, 0.2)
-          border.width: 1
-          contentUnderBorder: true
-
-          Image {
-            id: artworkImage
-            anchors.fill: parent
-            source: root.artwork
-            sourceSize.width: Math.max(1, Math.ceil(width * Screen.devicePixelRatio))
-            sourceSize.height: Math.max(1, Math.ceil(height * Screen.devicePixelRatio))
-            asynchronous: true
-            cache: true
-            fillMode: Image.PreserveAspectCrop
-            visible: status === Image.Ready
-          }
-
-          Text {
-            anchors.centerIn: parent
-            visible: artworkImage.status !== Image.Ready
-            text: "󰎈"
-            color: Theme.special
-            font.family: Theme.fontFamily
-            font.pixelSize: 26
-          }
-        }
-
-        ColumnLayout {
-          Layout.fillWidth: true
-          Layout.fillHeight: true
-          Layout.topMargin: 2
-          Layout.bottomMargin: 2
-          spacing: 2
-
-          RowLayout {
-            Layout.fillWidth: true
-            spacing: 7
-
-            Rectangle {
-              Layout.preferredWidth: 16
-              Layout.preferredHeight: 3
-              radius: 2
-              color: Theme.special
-            }
-
-            Text {
-              text: "NOW PLAYING"
-              color: Theme.textMuted
-              font.family: Theme.uiFontFamily
-              font.pixelSize: 9
-              font.bold: true
-              font.letterSpacing: 1
-            }
-
-            Rectangle {
-              Layout.preferredWidth: 3
-              Layout.preferredHeight: 3
-              radius: 2
-              color: Theme.textMuted
-            }
-
-            Text {
-              Layout.fillWidth: true
-              text: root.playerName.toUpperCase()
-              color: Theme.textMuted
-              font.family: Theme.uiFontFamily
-              font.pixelSize: 9
-              elide: Text.ElideRight
-            }
-
-            Text {
-              text: root.hasKnownLength ? root.formatTime(root.playbackLength) : "--:--"
-              color: root.hovered ? Theme.textSecondary : Theme.textMuted
-              font.family: Theme.uiFontFamily
-              font.pixelSize: 9
-              font.bold: root.hovered
-            }
-          }
-
-          Text {
-            Layout.fillWidth: true
-            text: root.title
-            color: Theme.textPrimary
-            font.family: Theme.uiFontFamily
-            font.pixelSize: 13
-            font.bold: true
-            elide: Text.ElideRight
-          }
-
-          Text {
-            Layout.fillWidth: true
-            text: root.subtitle
-            color: Theme.textSecondary
-            font.family: Theme.uiFontFamily
-            font.pixelSize: 10
-            elide: Text.ElideRight
-          }
-        }
-      }
-
-      ToastLifetimeBar {
-        id: lifetime
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.bottom: parent.bottom
-        duration: root.displayTimeout
-        trackColor: Theme.surfaceMuted
-        accentColor: Qt.alpha(root.artworkTone, 0.86)
-        hoverAccentColor: Theme.special
-        onExpired: root.hide()
-      }
-
+      HoverHandler { id: hover }
       MouseArea {
         anchors.fill: parent
-        hoverEnabled: true
-        cursorShape: Qt.PointingHandCursor
-        onEntered: lifetime.pause()
-        onExited: lifetime.resume()
         onClicked: root.hide()
       }
+      MediaRow {
+        anchors.fill: parent
+        track: root.currentTrack
+        player: root.media.displayPlayer
+      }
     }
-
   }
 }
