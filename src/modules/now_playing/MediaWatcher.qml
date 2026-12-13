@@ -23,17 +23,23 @@ Scope {
   IpcHandler {
     target: "media"
     function status(): string {
-      return JSON.stringify(MediaCommands.snapshot(Mpris.players.values, root.selectedPlayer()));
+      return JSON.stringify(MediaCommands.snapshot(Mpris.players.values, root.selectedPlayer(), root.durationFor));
     }
     function command(action: string, player: string): string {
       return JSON.stringify(MediaCommands.command(Mpris.players.values, root.selectedPlayer(), action, player));
     }
   }
 
+  function durationFor(player) {
+    const index = Mpris.players.values.indexOf(player);
+    return observers.objectAt(index)?.duration ?? MediaState.trackDuration(player);
+  }
+
   // IPC can query the latest state. Keep the displayed player paired with
   // its track while a player and its mirrors report playback changes in turn.
   function selectedPlayer() {
-    return MediaState.selectPlayer(Mpris.players.values, activePlayer, preferredPlayer, MprisPlaybackState.Paused);
+    return MediaState.selectPlayer(Mpris.players.values, activePlayer, preferredPlayer,
+                                   MprisPlaybackState.Paused, durationFor);
   }
 
   function scheduleUpdate(preferred = null) {
@@ -53,8 +59,7 @@ Scope {
           artist: player.trackArtist,
           album: player.trackAlbum,
           artwork: player.trackArtUrl,
-          lengthSupported: player.lengthSupported,
-          length: player.length,
+          length: durationFor(player),
           playerName: player.identity || player.desktopEntry
         }) : null;
     const playing = !!player?.isPlaying && !!track;
@@ -76,6 +81,7 @@ Scope {
   }
 
   Instantiator {
+    id: observers
     model: Mpris.players
     // Players such as mpv may already be playing when MPRIS discovers them.
     onObjectAdded: (index, object) => root.scheduleUpdate(object.modelData)
@@ -85,6 +91,13 @@ Scope {
       required property MprisPlayer modelData
       target: modelData
 
+      // Browsers can withdraw a valid duration before the UI settles.
+      // Keep it for this player's current track only.
+      property real duration: 0
+      Component.onCompleted: duration = MediaState.trackDuration(modelData)
+      function onLengthChanged() {
+        duration = MediaState.trackDuration(modelData, duration);
+      }
       function onPlaybackStateChanged() {
         root.scheduleUpdate(modelData);
       }
@@ -92,6 +105,7 @@ Scope {
         root.scheduleUpdate();
       }
       function onPostTrackChanged() {
+        duration = MediaState.trackDuration(modelData);
         if (modelData.isPlaying)
           root.scheduleUpdate(modelData);
       }

@@ -6,18 +6,33 @@ import "../../src/modules/now_playing/MediaCommands.js" as Commands
 TestCase {
   name: "MediaState"
 
-  function test_duration_arrives_late_and_resets_at_track_boundary() {
-    const raw = { sourceId: "a", trackKey: "a1", title: "One", length: 10, lengthSupported: false };
+  function test_duration_withdrawn_before_publication() {
+    const player = { lengthSupported: false, length: 10 };
+    let duration = Media.trackDuration(player);
+    compare(duration, 0);
+    player.lengthSupported = true;
+    player.length = 175;
+    duration = Media.trackDuration(player, duration);
+    player.lengthSupported = false;
+    player.length = 0.05;
+    duration = Media.trackDuration(player, duration);
+    compare(duration, 175);
+    compare(Commands.snapshot([player], player, () => duration).players[0].length, 175);
+    // A new track starts without the previous duration.
+    compare(Media.trackDuration(player), 0);
+  }
+
+  function test_duration_corrections_and_track_boundary() {
+    const player = { lengthSupported: true, length: 178 };
+    const raw = { sourceId: "a", trackKey: "a1", title: "One", length: Media.trackDuration(player) };
     const initial = Media.mergeTrack(null, raw);
-    compare(initial.length, 0);
-    raw.lengthSupported = true;
-    raw.length = 267;
+    player.length = 179;
+    raw.length = Media.trackDuration(player, initial.length);
     const updated = Media.mergeTrack(initial, raw);
-    compare(updated.length, 267);
+    compare(updated.length, 179);
     verify(Media.sameTrack(initial, updated));
-    raw.lengthSupported = false;
-    compare(Media.mergeTrack(updated, raw).length, 267);
     raw.trackKey = "a2";
+    raw.length = 0;
     const next = Media.mergeTrack(updated, raw);
     compare(next.length, 0);
     verify(!Media.sameTrack(updated, next));
@@ -51,6 +66,10 @@ TestCase {
     const first = Media.mergeTrack(null, { sourceId: "a", trackKey: "a1", title: "One", artist: "A" });
     const mirror = Media.mergeTrack(null, { sourceId: "b", trackKey: "b1", title: "One", artist: "A" });
     verify(Media.sameTrack(first, mirror));
+    b.lengthSupported = false;
+    const durationFor = player => player === b ? 267 : 0;
+    compare(Media.selectPlayer([a, b], a, null, 2, durationFor), b);
+    b.lengthSupported = true;
     b.canTogglePlaying = false;
     compare(Media.selectPlayer([a, b], a, b, 2), a);
     b.trackArtist = "B";

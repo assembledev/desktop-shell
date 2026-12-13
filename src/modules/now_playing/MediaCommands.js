@@ -1,12 +1,13 @@
 .pragma library
+.import "MediaState.js" as MediaState
 
-function describe(player) {
+function describe(player, durationFor = MediaState.trackDuration) {
   return {
     id: String(player.dbusName), name: String(player.identity || player.desktopEntry || ""),
     playing: Boolean(player.isPlaying), title: String(player.trackTitle || ""),
     artist: String(player.trackArtist || ""), album: String(player.trackAlbum || ""),
     position: player.positionSupported ? Number(player.position) : null,
-    length: player.lengthSupported && Number.isFinite(player.length) && player.length > 0 ? Number(player.length) : null,
+    length: durationFor(player) || null,
     capabilities: {
       play: Boolean(player.canControl && player.canPlay),
       pause: Boolean(player.canControl && player.canPause),
@@ -18,8 +19,11 @@ function describe(player) {
   };
 }
 
-function snapshot(players, active) {
-  return { active: active ? String(active.dbusName) : null, players: players.map(describe) };
+function snapshot(players, active, durationFor) {
+  return {
+    active: active ? String(active.dbusName) : null,
+    players: players.map(player => describe(player, durationFor))
+  };
 }
 
 function command(players, active, action, selector) {

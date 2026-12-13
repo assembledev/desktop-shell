@@ -3,6 +3,12 @@ function finitePositive(value) {
   return Number.isFinite(number) && number > 0 ? number : 0;
 }
 
+function trackDuration(player, previous = 0) {
+  // Without length support Quickshell exposes the position as length.
+  const length = player.lengthSupported ? finitePositive(player.length) : 0;
+  return length || previous;
+}
+
 function normalized(value) {
   return String(value || "").trim();
 }
@@ -23,8 +29,6 @@ function mergeTrack(previous, raw) {
   var artist = normalized(raw.artist) || stable.artist || "";
   var album = normalized(raw.album) || stable.album || "";
   var artwork = normalized(raw.artwork) || stable.artwork || "";
-  var reportedLength = raw.lengthSupported ? finitePositive(raw.length) : 0;
-  var length = reportedLength || finitePositive(stable.length);
   var track = {
     sourceId: raw.sourceId,
     trackKey: raw.trackKey,
@@ -32,7 +36,7 @@ function mergeTrack(previous, raw) {
     artist: artist,
     album: album,
     artwork: artwork,
-    length: length,
+    length: finitePositive(raw.length),
     playerName: normalized(raw.playerName) || "Media",
     fingerprint: trackFingerprint(title, artist)
   };
@@ -70,7 +74,7 @@ function sameTrack(previous, next) {
     : previous.fingerprint === next.fingerprint;
 }
 
-function selectPlayer(players, current, preferred, paused) {
+function selectPlayer(players, current, preferred, paused, durationFor = trackDuration) {
   const playing = players.filter(p => p.isPlaying);
   if (!playing.length) {
     const resumable = players.filter(p => p.playbackState === paused);
@@ -92,8 +96,7 @@ function selectPlayer(players, current, preferred, paused) {
     if (candidate.canTogglePlaying !== best.canTogglePlaying) {
       if (candidate.canTogglePlaying)
         best = candidate;
-    } else if (candidate.lengthSupported && finitePositive(candidate.length)
-               && !(best.lengthSupported && finitePositive(best.length))) {
+    } else if (durationFor(candidate) && !durationFor(best)) {
       best = candidate;
     }
   }
