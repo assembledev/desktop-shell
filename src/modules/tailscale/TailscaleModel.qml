@@ -23,7 +23,8 @@ Scope {
   readonly property bool standaloneMonitoring: monitoring && !networkController?.sharedTailscaleStatus
   signal filesReceived(var files)
   readonly property var selected: data.peers.find(peer => peer.id === selectedId) || null
-  readonly property string probeKey: selectedId + JSON.stringify(selected ? {addresses:selected.addresses,online:selected.online,expired:selected.expired} : null)
+  readonly property string probeKey: detailsActive && connected && selected?.online && !selected.expired
+    ? JSON.stringify([selectedId, selected.addresses]) : ""
   readonly property var online: data.peers.filter(peer => peer.online)
   readonly property var offline: data.peers.filter(peer => !peer.online)
   readonly property bool fresh: observedAt > 0 && now - observedAt < (detailsActive ? 7000 : 35000)
@@ -62,17 +63,21 @@ Scope {
     inbox.exec([backend, "tailscale", "inbox-json", String(inbox.waitSeconds)]);
   }
   function refreshProbe() {
-    if (!detailsActive || !connected || !selected?.online || selected.expired || ping.running) return;
+    if (!probeKey || ping.running) return;
     ping.requestEpoch = epoch;
     ping.peerId = selectedId;
     ping.exec(["timeout", "--kill-after=1s", "5s", backend, "tailscale", "ping", selectedId]);
   }
-  function resetProbe() {
+  onProbeKeyChanged: {
+    probeTimer.stop();
     epoch++;
     probe = null;
     // Let the bounded old request exit. Its epoch prevents a late result from
     // appearing under another device, even after closing/reopening the panel.
-    refreshProbe();
+    if (probeKey) {
+      refreshProbe();
+      probeTimer.start();
+    }
   }
   function snapshot() {
     return Object.assign({}, data, {fresh:fresh,observedAt:observedAt,selectedId:selectedId,probe:hasProbe ? probe : null});
@@ -81,7 +86,6 @@ Scope {
     if (standaloneMonitoring) Qt.callLater(function() { if (standaloneMonitoring) refresh(); });
   }
   onDetailsActiveChanged: {
-    resetProbe();
     if (detailsActive) {
       if (enabled) refresh();
       refreshInbox();
@@ -92,16 +96,9 @@ Scope {
     if (monitoring) refreshInbox();
     else { inboxTimer.stop(); inbox.running = false; }
   }
-  onProbeKeyChanged: resetProbe()
-  onConnectedChanged: resetProbe()
-  onSelectedChanged: {
-    if (!selected || !selected.online) {
-      if (probe !== null) { epoch++; probe = null; }
-    } else refreshProbe();
-  }
   Timer { interval: 1000; running: root.enabled || root.detailsActive; repeat: true; onTriggered: root.now = Date.now() }
   Timer { interval: root.detailsActive ? 2000 : 15000; running: root.standaloneMonitoring; repeat: true; onTriggered: root.refresh() }
-  Timer { interval: 2000; running: root.detailsActive && root.connected && Boolean(root.selected?.online); repeat: true; onTriggered: root.refreshProbe() }
+  Timer { id: probeTimer; interval: 2000; repeat: true; onTriggered: root.refreshProbe() }
   Timer {
     id: inboxTimer
     interval: root.inboxRetryDelay || (root.data.files.length === 0 || root.detailsActive ? 2000 : 15000)

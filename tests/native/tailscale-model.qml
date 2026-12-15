@@ -45,6 +45,9 @@ ShellRoot {
         suite.verify(model.connectionText === "Peer relay", "peer relay collapsed into direct or DERP");
         suite.verify(model.pingText === "22 ms", "wrong latency");
         suite.verify(model.canSend, "eligible peer missing send action");
+        const probe = model.probe;
+        model.updatePeers(JSON.parse(JSON.stringify(model.data)));
+        suite.verify(model.probe === probe, "identical snapshot discarded a valid probe");
         scenario.exec([model.backend, "scenario", "changed"]);
         suite.step = 3;
       } else if (suite.step === 3 && model.selected?.addresses[0] === "100.64.0.9" && model.data.files.length === 1) {

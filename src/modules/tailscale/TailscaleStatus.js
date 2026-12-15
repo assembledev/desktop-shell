@@ -25,6 +25,15 @@ function osName(value) {
   return ({linux:"Linux",android:"Android",windows:"Windows",iOS:"iOS",macOS:"macOS",freebsd:"FreeBSD"})[value] || value || "Device";
 }
 function icon(os) { return os === "android" || os === "iOS" ? "phone" : "display"; }
+function ipv4(peer) { return peer?.addresses?.find(address => !address.includes(":")) || ""; }
+function tags(peer) { return (peer?.tags || []).map(tag => tag.replace(/^tag:/, "")).join(" · "); }
+function fileCount(n) { return n + (n === 1 ? " file" : " files"); }
+function fileSummary(files) { return fileCount(files.length) + "  ·  " + bytes(files.reduce((sum, file) => sum + file.size, 0)); }
+function fileIcon(name) {
+  if (/\.(png|jpe?g|gif|webp|svg|avif|heic)$/i.test(name)) return "image";
+  if (/\.(flac|mp3|wav|m4a|ogg|opus)$/i.test(name)) return "music";
+  return "document";
+}
 function bytes(value) {
   if (!Number.isFinite(value)) return "—";
   const units = ["B", "KiB", "MiB", "GiB"];

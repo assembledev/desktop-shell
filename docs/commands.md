@@ -414,6 +414,11 @@ Status queries and file transfers work without a running shell.
 or peer relay. A peer's online flag means it is connected to Tailscale's
 control plane; a failed probe leaves that flag unchanged.
 
+Click the Tailscale bar item to open the panel. Its header switch controls
+the connection. Click a device name or address to copy it. Click the rest
+of the row to expand connection details. From the keyboard, use Up and Down
+to select a peer, Enter to expand it and Esc to go back.
+
 The popup refreshes peers every two seconds while open. With a Tailscale
 provider configured, it also refreshes every 15 seconds while closed. Only the
 selected online peer is probed, every two seconds while open. Expired probe
@@ -423,8 +428,9 @@ results appear as unavailable.
 
 `send` checks eligibility before each file and prints one JSON result per
 completed upload. Cancelling stops the remaining uploads; completed files
-remain at the destination. The popup shows completed-file counts and an
-activity indicator. The send action is available for eligible devices.
+remain at the destination. Each batch belongs to one recipient. Retrying or
+resuming skips completed files. The activity row above the devices reopens the transfer
+even if the recipient goes offline.
 
 Received files appear in the popup's inbox. Select a file to choose its save
 location, or use **Save all** to save the current inbox in order. Each file gets

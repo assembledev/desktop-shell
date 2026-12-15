@@ -22,7 +22,6 @@ Scope {
   required property var barSurface
   property bool open: false
   property string page: "peers"
-  property string copied: ""
   property string error: ""
   property bool choosingFiles: false
   property bool choosingDestination: false
@@ -30,7 +29,6 @@ Scope {
   property bool savingFromNotification: false
   property var receiveQueue: []
   property var files: []
-  property var queue: []
   property int sendIndex: 0
   property int transferEpoch: 0
   property bool uploadInFlight: false
@@ -44,9 +42,19 @@ Scope {
   readonly property var screen: placement.screen
   readonly property var selected: model.selected
   readonly property var control: networkController.controls.find(item => item.id === "tailscale") || null
-  readonly property var addresses: selected?.addresses || []
-  readonly property bool sameTransfer: transferPeerId === model.selectedId
-  readonly property bool transferVisible: sameTransfer && transferState !== "idle"
+  readonly property bool sameTransfer: !!transferPeerId && transferPeerId === model.selectedId
+  readonly property bool devices: page === "peers" || page === "details"
+  readonly property bool inbox: page === "received"
+  readonly property bool retryable: transferState === "error" || transferState === "cancelled"
+  readonly property bool finished: transferState === "sent"
+  readonly property bool activity: sending || retryable
+  readonly property var provider: control ? networkController.status(control) : ({})
+  readonly property bool transitioning: !!provider.busy || ["Starting", "Stopping"].includes(model.data.state)
+  // Keep the delegate identity stable as each snapshot replaces the peer objects.
+  readonly property var peers: new Map(model.data.peers.map(peer => [peer.id, peer]))
+  property bool offlineExpanded: false
+  readonly property bool foldOffline: model.offline.length > 3
+  readonly property bool offlineShown: !foldOffline || offlineExpanded || !!(selected && !selected.online)
   readonly property alias surface: window
 
   ScreenPlacement { id: placement; configuration: ShellConfig; onRemoved: root.closeDetails() }
@@ -56,7 +64,6 @@ Scope {
     requested: root.open
   }
   Binding { target: root.model; property: "detailsActive"; value: root.open }
-  Timer { id: feedback; interval: 1800; onTriggered: root.copied = "" }
 
   function openDetails(screen, trigger) {
     if (!placement.capture(screen)) return;
@@ -65,6 +72,7 @@ Scope {
     window.keyboardRequested = screen === undefined;
     error = "";
     open = true;
+    if (window.keyboardRequested) Qt.callLater(focusFirst);
   }
   // A platform chooser owns its request until accepted/rejected. Closing a
   // shell surface must not abandon a portal request or its external window.
@@ -77,16 +85,50 @@ Scope {
     model.selectedId = id;
     page = "details";
     error = "";
-    copied = "";
   }
-  function back() {
-    page = page === "send" ? "details" : "peers";
+  function peerRow(id) {
+    if (!id) return null;
+    const group = peers.get(id)?.online ? onlineRows : offlineRows;
+    for (let i = 0; i < group.count; i++) {
+      if (group.itemAt(i)?.modelData === id) return group.itemAt(i);
+    }
+    return null;
+  }
+  function focusFirst() {
+    if (!open || dialogOpen) return;
+    if (!devices) { backButton.forceActiveFocus(Qt.TabFocusReason); return; }
+    const row = model.connected && (peerRow(model.selectedId) || onlineRows.itemAt(0) || offlineRows.itemAt(0));
+    if (row) row.focusRow();
+    else if (offlineHeader.visible && offlineHeader.enabled) offlineHeader.forceActiveFocus(Qt.TabFocusReason);
+    else if (radio.visible && radio.enabled) radio.forceActiveFocus(Qt.TabFocusReason);
+    else closeButton.forceActiveFocus(Qt.TabFocusReason);
+  }
+  function back(keyboard = window.keyboardRequested) {
+    const previous = page;
+    const id = model.selectedId;
+    page = previous === "send" && selected ? "details" : "peers";
     if (page === "peers") model.selectedId = "";
     error = "";
+    if (!keyboard || !open) return;
+    const row = peerRow(id);
+    if (previous === "received" && received.visible) received.forceActiveFocus(Qt.TabFocusReason);
+    else if (row) row.focusRow();
+    else focusFirst();
   }
-  function copy(value) { Quickshell.clipboardText = value; copied = value; feedback.restart(); }
+  function openTransfer() {
+    model.selectedId = transferPeerId;
+    page = "send";
+    error = "";
+  }
+  function requestSend() {
+    if (sameTransfer && files.length && !finished) openTransfer();
+    else chooseFiles();
+  }
   function chooseFiles() {
-    if (sending || uploadInFlight || dialogOpen || receiving || !model.canSend) return;
+    if (sending || uploadInFlight || info.running || dialogOpen || receiving || !model.canSend) return;
+    // The chooser and the metadata read can outlive the selected row.
+    info.peerId = model.selectedId;
+    info.peerName = selected.name;
     choosingFiles = true;
     Qt.callLater(() => fileDialog.open());
   }
@@ -131,24 +173,27 @@ Scope {
     receivingName = "";
     savingFromNotification = false;
   }
-  function startSend() {
-    if (sending || uploadInFlight || !model.canSend || files.length === 0) return;
-    if (transferState === "error" && sameTransfer)
-      queue = queue.slice(sendIndex);
-    else queue = files.slice();
-    transferEpoch++;
+  function discardTransfer() {
+    if (sending || uploadInFlight) return;
+    transferState = "idle";
+    transferPeerId = "";
+    transferPeerName = "";
+    transferError = "";
+    files = [];
     sendIndex = 0;
-    transferPeerId = model.selectedId;
-    transferPeerName = selected.name;
+  }
+  function startSend() {
+    if (sending || uploadInFlight || info.running || dialogOpen || !sameTransfer || !model.canSend || sendIndex >= files.length) return;
+    transferEpoch++;
     transferError = "";
     transferState = "sending";
     sendNext();
   }
   function sendNext() {
     if (!sending) return;
-    if (sendIndex >= queue.length) { transferState = "sent"; model.refresh(); return; }
+    if (sendIndex >= files.length) { transferState = "sent"; model.refresh(); return; }
     uploadInFlight = true;
-    send.exec([model.backend, "tailscale", "send-file", transferPeerId, queue[sendIndex].path]);
+    send.exec([model.backend, "tailscale", "send-file", transferPeerId, files[sendIndex].path]);
   }
   function cancelSend() {
     transferEpoch++;
@@ -156,15 +201,28 @@ Scope {
     send.running = false;
   }
   function statusText() {
-    if (!model.fresh || !model.data.available) return "Tailscale unavailable";
+    if (provider.errorKind === "status") return "Status unavailable";
+    if (provider.busy) return provider.active ? "Disconnecting…" : "Connecting…";
     if (model.connected) return "";
-    return ({Stopped:"Disconnected",NeedsLogin:"Sign in required",NeedsMachineAuth:"Approval required",Starting:"Connecting"})[model.data.state] || model.data.state;
+    if (model.data.state === "Loading") return "Checking status…";
+    if (!model.fresh) return "Status unavailable";
+    if (!model.data.available) return control && networkController.sharedTailscaleStatus && !provider.active
+      ? "Disconnected" : "Tailscale unavailable";
+    return ({Stopped:"Disconnected",NoState:"Disconnected",NeedsLogin:"Sign in required",NeedsMachineAuth:"Approval required",
+      Starting:"Connecting…",Stopping:"Disconnecting…"})[model.data.state] || model.data.state;
+  }
+  onPageChanged: {
+    if (!devices) {
+      viewport.contentY = 0;
+      if (window.keyboardRequested) Qt.callLater(focusFirst);
+    }
   }
   Connections {
     target: root.model
     function onDataChanged() {
-      if (root.page === "received" && root.model.data.files.length === 0 && !save.running)
-        root.page = "peers";
+      if ((root.inbox && root.model.data.files.length === 0 && !save.running)
+          || (root.page === "details" && !root.selected))
+        root.back();
     }
   }
   IpcHandler {
@@ -205,13 +263,13 @@ Scope {
     FocusScope {
       anchors.fill: parent
       focus: root.open
-      Shortcut { sequence: "Esc"; enabled: root.open; onActivated: root.closeDetails() }
+      Shortcut { sequence: "Esc"; enabled: root.open; onActivated: root.page === "peers" ? root.closeDetails() : root.back(true) }
       Rectangle {
         id: panel
         x: popupPlacement.x
         y: popupPlacement.y
         width: popupPlacement.width
-        height: Math.min(content.implicitHeight + 32, popupPlacement.maximumHeight)
+        height: Math.min(header.implicitHeight + content.implicitHeight + footer.implicitHeight + 26, popupPlacement.maximumHeight)
         radius: Theme.groupRadius
         color: Theme.surface
         border.color: Theme.borderMuted
@@ -220,185 +278,230 @@ Scope {
         opacity: transition.progress
         transform: Translate { y: (1 - transition.progress) * -6 }
         MouseArea { anchors.fill: parent; onClicked: mouse => mouse.accepted = true }
-        Flickable {
-          anchors.fill: parent
-          contentWidth: width
-          contentHeight: content.implicitHeight + 32
-          boundsBehavior: Flickable.StopAtBounds
-          ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+        ColumnLayout {
+          id: header
+          x: 16; y: 13; width: panel.width - 32
+          spacing: 0
+          RowLayout {
+            Layout.fillWidth: true
+            Layout.preferredHeight: 36
+            spacing: 10
+            ShellButton {
+              id: backButton
+              visible: !root.devices
+              colors: Theme; glyph: "back"; tooltip: "Back"; flatAction: true
+              onClicked: root.back()
+            }
+            LabelText {
+              Layout.fillWidth: true
+              text: root.devices ? "Tailscale" : root.inbox ? "Received files" : "Send to " + root.transferPeerName
+              font.pixelSize: 19; font.bold: true
+            }
+            ShellSwitch {
+              id: radio
+              visible: root.devices && !!root.control && root.provider.errorKind !== "status"
+              Layout.rightMargin: 8
+              colors: Theme
+              Accessible.name: "Tailscale connection"
+              checked: !!root.provider.active
+              busy: root.transitioning
+              enabled: !busy && (root.model.fresh || !root.networkController.sharedTailscaleStatus)
+              onClicked: root.networkController.activate(root.control)
+            }
+            ShellButton {
+              visible: root.devices && root.provider.errorKind === "status"
+              colors: Theme; glyph: "refresh"; tooltip: "Retry status"; flatAction: true
+              onClicked: root.networkController.activate(root.control)
+            }
+            ShellButton { id: closeButton; colors: Theme; glyph: "close"; tooltip: "Close Tailscale"; onClicked: root.closeDetails() }
+          }
+          RowLayout {
+            visible: root.devices && root.model.connected
+            Layout.fillWidth: true; Layout.preferredHeight: 46
+            spacing: 10
+            Item {
+              Layout.preferredWidth: 20; Layout.preferredHeight: 20; Layout.leftMargin: 2
+              Image {
+                id: logo
+                anchors.fill: parent
+                source: root.control?.icon || ""
+                sourceSize.width: 48; sourceSize.height: 48; fillMode: Image.PreserveAspectFit
+              }
+              ShellSymbol { visible: logo.status !== Image.Ready; symbol: "display"; size: 20; tint: Theme.textPrimary }
+            }
+            TailscaleValue {
+              hostname: true
+              value: root.model.data.self?.hostname || root.model.data.self?.name || ""
+              label: root.model.data.self?.name || value
+              Layout.maximumWidth: header.width * 0.48
+            }
+            LabelText {
+              Layout.fillWidth: true
+              text: root.provider.busy ? root.statusText() : Status.tags(root.model.data.self)
+              color: Theme.textSecondary
+              font.pixelSize: 12
+            }
+            TailscaleValue { value: Status.ipv4(root.model.data.self) }
+          }
+          Rule { visible: root.devices && (root.model.connected || received.visible || transfer.visible) }
+          ShellTaskButton {
+            id: received
+            visible: root.devices && root.model.data.files.length > 0
+            Layout.fillWidth: true
+            colors: Theme; glyph: "inbox"; glyphColor: Theme.info
+            implicitHeight: 46; horizontalPadding: 2; navigation: true
+            title: "Received files"
+            status: Status.fileSummary(root.model.data.files)
+            statusColor: Theme.info
+            onClicked: root.page = "received"
+          }
+          ShellTaskButton {
+            id: transfer
+            visible: root.devices && root.activity
+            Layout.fillWidth: true
+            colors: Theme; glyph: root.transferState === "error" ? "warning" : "send"
+            glyphColor: root.transferState === "error" ? Theme.danger : Theme.accent
+            implicitHeight: 46; horizontalPadding: 2; navigation: true
+            title: (root.sending ? "Sending to " : root.transferState === "error" ? "Failed to send to " : "Cancelled send to ") + root.transferPeerName
+            status: root.sending ? Math.min(root.sendIndex + 1, root.files.length) + " of " + root.files.length
+              : (root.files.length - root.sendIndex) + " left"
+            statusColor: glyphColor
+            onClicked: root.openTransfer()
+          }
+          RowLayout {
+            visible: !root.devices
+            Layout.fillWidth: true; Layout.preferredHeight: 44
+            LabelText {
+              Layout.fillWidth: true
+              color: Theme.textSecondary
+              text: Status.fileSummary(root.inbox ? root.model.data.files : root.files)
+            }
+            ShellButton {
+              visible: root.inbox && root.model.data.files.length > 1
+              label: "Save all"; colors: Theme; flatAction: true; accent: Theme.info
+              onClicked: root.saveReceived(root.model.data.files, false)
+            }
+            LabelText {
+              visible: !root.inbox && root.transferState !== "idle"
+              color: Theme.textSecondary
+              text: root.sendIndex + " of " + root.files.length + " sent"
+            }
+          }
+          Rule { visible: !root.devices || received.visible || transfer.visible }
+          LabelText {
+            Layout.fillWidth: true
+            Layout.topMargin: 8
+            visible: !!text
+            text: root.error || (root.devices && root.provider.errorKind === "toggle" && !root.provider.busy ? "Couldn’t change the Tailscale connection." : "")
+            wrapMode: Text.Wrap
+            maximumLineCount: 3
+            color: Theme.danger
+          }
+        }
+
+        ConnectivityList {
+          id: viewport
+          contentHeight: content.implicitHeight
+          width: panel.width
+          y: header.y + header.implicitHeight
+          height: Math.max(0, panel.height - y - footer.implicitHeight - 13)
           ColumnLayout {
             id: content
-            x: 16; y: 16; width: parent.width - 32
-            spacing: 12
-            RowLayout {
-              Layout.fillWidth: true; spacing: 8
-              ShellButton { visible: root.page !== "peers"; colors: Theme; glyph: "back"; tooltip: "Back"; onClicked: root.back() }
-              Text {
-                Layout.fillWidth: true
-                text: root.page === "peers" ? "Tailscale" : root.page === "received" ? "Received files" : root.page === "send" ? "Send to " + (root.selected?.name || "device") : root.selected?.name || "Device unavailable"
-                color: Theme.textPrimary; font.family: Theme.uiFontFamily; font.pixelSize: 16; font.bold: true; elide: Text.ElideRight
-              }
-              ShellButton { colors: Theme; glyph: "close"; tooltip: "Close Tailscale"; onClicked: root.closeDetails() }
-            }
+            x: 16; width: panel.width - 32
+            spacing: 0
+            ConnectionState { visible: root.devices && !root.model.connected }
             ColumnLayout {
-              visible: root.page === "peers"
-              Layout.fillWidth: true; spacing: 12
-              ShellGroup {
-                colors: Theme; Layout.fillWidth: true; implicitHeight: Math.max(66, selfLabel.implicitHeight + 24)
-                Item {
-                  anchors.fill: parent; anchors.margins: 12
-                  Item {
-                    id: selfIcon
-                    anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter
-                    width: 32; height: 32
-                    Image {
-                      id: selfLogo
-                      anchors.fill: parent; anchors.margins: 2
-                      source: root.control?.icon || ""
-                      sourceSize.width: 64; sourceSize.height: 64
-                      fillMode: Image.PreserveAspectFit
-                      opacity: root.model.connected ? 1 : 0.5
-                    }
-                    ShellSymbol {
-                      anchors.centerIn: parent
-                      visible: selfLogo.source.toString().length === 0 || selfLogo.status === Image.Error
-                      symbol: Status.icon(root.model.data.self?.os); size: 24; tint: Theme.textSecondary
-                    }
-                  }
-                  Column {
-                    id: selfLabel
-                    anchors.left: selfIcon.right; anchors.leftMargin: 10
-                    anchors.right: selfAddress.left; anchors.rightMargin: 4
-                    anchors.verticalCenter: parent.verticalCenter; spacing: 3
-                    Text { width: parent.width; elide: Text.ElideRight; text: root.model.data.self?.name || "This device"; color: Theme.textPrimary; font.family: Theme.uiFontFamily; font.pixelSize: 14; font.bold: true }
-                    Text { width: parent.width; visible: text.length > 0; elide: Text.ElideRight; text: root.statusText(); color: Theme.textSecondary; font.family: Theme.uiFontFamily; font.pixelSize: 11 }
-                    PeerTags { width: parent.width; tags: root.model.data.self?.tags || [] }
-                  }
-                  CopyButton { id: selfAddress; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; value: root.model.connected ? root.model.data.self?.addresses?.find(address => address.indexOf(":") < 0) || "" : ""; visible: value.length > 0 }
+              visible: root.devices && root.model.connected
+              Layout.fillWidth: true
+              spacing: 0
+              Heading { visible: onlineRows.count > 0; title: "Online"; count: onlineRows.count; online: true }
+              Repeater {
+                id: onlineRows
+                model: ScriptModel { values: root.model.online.map(peer => peer.id) }
+                delegate: Peer {}
+              }
+              Rule { visible: onlineRows.count > 0 && offlineHeader.visible; Layout.topMargin: 6 }
+              Heading {
+                id: offlineHeader
+                visible: count > 0
+                title: "Offline"
+                count: root.model.offline.length
+                enabled: root.foldOffline
+                Keys.onUpPressed: if (onlineRows.count) onlineRows.itemAt(onlineRows.count - 1).focusRow()
+                Keys.onDownPressed: if (offlineRows.count) offlineRows.itemAt(0).focusRow()
+                onClicked: {
+                  const expand = !root.offlineShown;
+                  if (root.selected && !root.selected.online) root.back();
+                  root.offlineExpanded = expand;
+                  forceActiveFocus(Qt.TabFocusReason);
                 }
               }
-              ColumnLayout {
-                visible: root.model.connected
-                Layout.fillWidth: true; spacing: 6
-                SectionLabel { text: "Online · " + root.model.online.length; visible: root.model.online.length > 0 }
-                Repeater { model: root.model.online; PeerRow { required property var modelData; peer: modelData; onClicked: root.showPeer(peer.id) } }
-                SectionLabel { text: "Offline · " + root.model.offline.length; visible: root.model.offline.length > 0; Layout.topMargin: root.model.online.length > 0 ? 8 : 0 }
-                Repeater { model: root.model.offline; PeerRow { required property var modelData; peer: modelData; onClicked: root.showPeer(peer.id) } }
-                Text { visible: root.model.data.peers.length === 0; text: "No devices"; color: Theme.textSecondary; font.family: Theme.uiFontFamily; font.pixelSize: 13 }
+              Repeater {
+                id: offlineRows
+                model: ScriptModel { values: root.offlineShown ? root.model.offline.map(peer => peer.id) : [] }
+                delegate: Peer {}
               }
-              ShellButton { visible: !root.model.connected && root.model.data.available && root.control !== null; colors: Theme; label: "Connect Tailscale"; glyph: "power"; accent: Theme.info; onClicked: root.networkController.activate(root.control) }
-              ColumnLayout {
-                visible: root.model.data.files.length > 0
-                Layout.fillWidth: true; spacing: 8
-                Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.borderMuted }
-                ShellButtonBase {
-                  id: received
-                  Layout.fillWidth: true; implicitHeight: 40; padding: 8; hoverEnabled: true
-                  Accessible.name: "Received files, " + root.model.data.files.length
-                  onClicked: root.page = "received"
-                  contentItem: RowLayout {
-                    spacing: 10
-                    ShellSymbol { symbol: "down"; tint: Theme.info; size: 18; Layout.preferredWidth: 18; Layout.maximumWidth: 18 }
-                    Text { text: "Received files"; color: Theme.textPrimary; font.family: Theme.uiFontFamily; font.pixelSize: 13; Layout.fillWidth: true }
-                    Text { text: root.model.data.files.length; color: Theme.textSecondary; font.family: Theme.uiFontFamily; font.pixelSize: 12 }
-                    ShellSymbol { symbol: "right"; tint: Theme.textMuted; size: 12; Layout.preferredWidth: 12; Layout.maximumWidth: 12 }
-                  }
-                  background: Rectangle { radius: Theme.controlRadius; color: received.hovered || received.visualFocus ? Theme.surfaceHover : "transparent" }
-                }
+              LabelText {
+                visible: !root.model.data.peers.length
+                text: "No devices"
+                color: Theme.textSecondary
+                Layout.alignment: Qt.AlignHCenter; Layout.margins: 16
               }
             }
-            ColumnLayout {
-              visible: root.page === "details"
-              Layout.fillWidth: true; spacing: 12
-              ShellGroup {
-                visible: root.selected !== null
-                colors: Theme; Layout.fillWidth: true; implicitHeight: Math.max(62, peerSummary.implicitHeight + 24)
-                Item {
-                  anchors.fill: parent; anchors.margins: 12
-                  ShellSymbol { id: peerIcon; anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; width: 24; height: 24; symbol: Status.icon(root.selected?.os); size: 24; tint: Theme.textPrimary }
-                  Column {
-                    id: peerSummary
-                    anchors.left: peerIcon.right; anchors.leftMargin: 12; anchors.right: parent.right
-                    anchors.verticalCenter: parent.verticalCenter; spacing: 4
-                    PeerTags { width: parent.width; label: Status.osName(root.selected?.os); labelSize: 14; labelColor: Theme.textPrimary; tags: root.selected?.tags || [] }
-                    Row {
-                      spacing: 6
-                      Rectangle { anchors.verticalCenter: parent.verticalCenter; width: 6; height: 6; radius: 3; color: !root.model.fresh ? Theme.warning : root.selected?.online ? Theme.success : Theme.textMuted }
-                      Text { text: !root.model.fresh ? "Status unavailable" : root.selected?.expired ? "Key expired" : root.selected?.online ? "Online" : Status.lastSeen(root.selected?.lastSeen, root.model.now); color: Theme.textSecondary; font.family: Theme.uiFontFamily; font.pixelSize: 11 }
-                    }
-                  }
-                }
-              }
-              ColumnLayout {
-                visible: root.selected !== null
-                Layout.fillWidth: true; spacing: 2
-                Repeater {
-                  model: root.addresses
-                  DetailRow { required property string modelData; label: modelData.indexOf(":") >= 0 ? "IPv6" : "IPv4"; value: modelData; copyable: true }
-                }
-                DetailRow { label: "Hostname"; value: root.selected?.hostname || ""; copyable: true }
-                DetailRow { label: "Connection"; value: root.model.connectionText }
-                DetailRow { label: "Ping to " + (root.selected?.name || "device"); value: root.model.pingText }
-              }
-              ShellButton { visible: root.model.canSend && (!root.sending || root.sameTransfer); colors: Theme; label: root.sending && root.sameTransfer ? "Sending files…" : "Send files…"; glyph: "up"; accent: Theme.info; onClicked: { root.page = "send"; if (root.files.length === 0 && !root.sending) root.chooseFiles(); } }
-              Text { visible: root.selected === null; text: "This device is no longer available."; color: Theme.textSecondary; font.family: Theme.uiFontFamily; font.pixelSize: 13 }
+            Repeater {
+              model: root.page === "send" ? root.files : []
+              delegate: FileRow {}
             }
-            ColumnLayout {
-              visible: root.page === "send"
-              Layout.fillWidth: true; spacing: 14
-              Text { text: root.files.length + " files · " + Status.bytes(root.files.reduce((total, file) => total + file.size, 0)); color: Theme.textSecondary; font.family: Theme.uiFontFamily; font.pixelSize: 12 }
-              ShellGroup {
-                visible: root.files.length > 0
-                colors: Theme; Layout.fillWidth: true; implicitHeight: fileList.implicitHeight + 24
-                ColumnLayout {
-                  id: fileList
-                  x: 12; y: 12; width: parent.width - 24; spacing: 12
-                  Repeater { model: root.files; FileRow { required property var modelData; name: modelData.name; subtitle: Status.bytes(modelData.size) } }
-                }
-              }
-              Text {
-                Layout.fillWidth: true; wrapMode: Text.Wrap
-                visible: root.transferVisible
-                text: root.transferState === "sent" ? "Sent to " + root.transferPeerName : root.transferState === "sending" ? "Sending · " + root.sendIndex + " of " + root.queue.length + " complete" : root.transferState === "cancelled" ? "Cancelled · " + root.sendIndex + " files completed" : root.transferError || "Send failed"
-                color: root.transferState === "error" ? Theme.danger : root.transferState === "sent" ? Theme.success : Theme.textPrimary
-                font.family: Theme.uiFontFamily; font.pixelSize: 13
-              }
-              ProgressBar { Layout.fillWidth: true; visible: root.sending && root.sameTransfer; indeterminate: true }
-              RowLayout {
-                Layout.fillWidth: true; spacing: 8
-                ShellButton { colors: Theme; label: root.files.length > 0 ? "Change files…" : "Choose files…"; flatAction: true; enabled: !root.sending && !root.uploadInFlight && root.model.canSend; onClicked: root.chooseFiles() }
-                Item { Layout.fillWidth: true }
-                ShellButton { visible: root.sending && root.sameTransfer; colors: Theme; label: "Cancel"; onClicked: root.cancelSend() }
-                ShellButton { visible: !root.sending && root.transferVisible && root.transferState === "sent"; colors: Theme; label: "Done"; onClicked: root.page = "details" }
-                ShellButton { visible: !root.sending && root.model.canSend && !(root.transferVisible && root.transferState === "sent"); colors: Theme; label: root.transferState === "error" && root.sameTransfer ? "Retry remaining" : "Send"; glyph: "up"; accent: Theme.info; enabled: root.files.length > 0 && !root.uploadInFlight; onClicked: root.startSend() }
-              }
+            Repeater {
+              model: ScriptModel { values: root.inbox ? root.model.data.files.map(file => file.name) : [] }
+              delegate: FileRow { incoming: true }
             }
-            ColumnLayout {
-              visible: root.page === "received" && root.model.data.files.length > 0
-              Layout.fillWidth: true; spacing: 12
-              RowLayout {
-                Layout.fillWidth: true; spacing: 8
-                Text { Layout.fillWidth: true; text: "Waiting to be saved"; color: Theme.textSecondary; font.family: Theme.uiFontFamily; font.pixelSize: 12 }
-                ShellButton { visible: root.model.data.files.length > 1; colors: Theme; label: "Save all"; flatAction: true; accent: Theme.info; onClicked: root.saveReceived(root.model.data.files, false) }
-              }
-              ShellGroup {
-                colors: Theme; Layout.fillWidth: true; implicitHeight: inboxList.implicitHeight + 24
-                ColumnLayout {
-                  id: inboxList
-                  x: 12; y: 12; width: parent.width - 24; spacing: 12
-                  Repeater {
-                    model: root.model.data.files
-                    Item {
-                      required property var modelData
-                      Layout.fillWidth: true; implicitHeight: 40
-                      FileRow { anchors.left: parent.left; anchors.right: saveButton.left; anchors.rightMargin: 8; anchors.verticalCenter: parent.verticalCenter; name: modelData.name; subtitle: Status.bytes(modelData.size) }
-                      ShellButton { id: saveButton; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; colors: Theme; label: save.running && root.receivingName === modelData.name ? "Saving…" : "Save…"; enabled: !root.receiveQueue.some(file => file.name === modelData.name && file.size === modelData.size); flatAction: true; accent: Theme.info; onClicked: root.saveReceived([modelData], false) }
-                    }
-                  }
-                }
-              }
+          }
+        }
+        ColumnLayout {
+          id: footer
+          x: 16; width: panel.width - 32
+          y: viewport.y + viewport.height
+          spacing: 0
+          Rule { visible: root.page === "send"; Layout.topMargin: 4 }
+          LabelText {
+            Layout.fillWidth: true; Layout.topMargin: 8
+            visible: root.page === "send" && !root.sending && !root.finished && !root.model.canSend
+            text: "The recipient can’t receive files right now."
+            color: Theme.warning
+          }
+          RowLayout {
+            visible: root.page === "send"
+            Layout.fillWidth: true; Layout.topMargin: 12
+            spacing: 6
+            ShellButton {
+              colors: Theme; label: "Change files…"; flatAction: true
+              visible: !root.sending && !root.finished
+              enabled: root.model.canSend && !root.uploadInFlight && !info.running
+              onClicked: root.chooseFiles()
             }
-            Text { visible: root.error.length > 0; Layout.fillWidth: true; wrapMode: Text.Wrap; text: root.error; color: Theme.danger; font.family: Theme.uiFontFamily; font.pixelSize: 12 }
+            Item { Layout.fillWidth: true }
+            ShellButton {
+              visible: root.sending
+              colors: Theme; label: "Cancel"
+              onClicked: root.cancelSend()
+            }
+            ShellButton {
+              visible: root.retryable || root.finished
+              enabled: !root.uploadInFlight
+              colors: Theme; label: root.finished ? "Done" : "Dismiss"
+              onClicked: { root.back(); root.discardTransfer(); }
+            }
+            ShellButton {
+              visible: !root.sending && !root.finished
+              enabled: root.model.canSend && root.sameTransfer && !root.uploadInFlight && !info.running
+              colors: Theme; active: true
+              glyph: root.retryable ? "refresh" : "send"
+              label: (root.transferState === "error" ? "Retry " : root.transferState === "cancelled" ? "Resume " : "Send ")
+                + Status.fileCount(root.files.length - root.sendIndex)
+              onClicked: root.startSend()
+            }
           }
         }
       }
@@ -443,14 +546,19 @@ Scope {
   }
   Process {
     id: info
+    property string peerId
+    property string peerName
     stdout: StdioCollector { id: infoOutput }
     onExited: function(code) {
       try {
         const files = JSON.parse(infoOutput.text);
         if (code !== 0 || !Array.isArray(files) || files.length === 0) throw new Error("Invalid files");
+        if (peerId !== root.model.selectedId) return;
+        root.discardTransfer();
+        root.transferPeerId = peerId;
+        root.transferPeerName = peerName;
         root.files = files;
-        root.transferState = "idle";
-        root.error = "";
+        root.openTransfer();
       } catch (error) { root.error = "Could not read the selected files."; }
     }
   }
@@ -484,96 +592,152 @@ Scope {
       }
     }
   }
-  component SectionLabel: Text { color: Theme.textMuted; font.family: Theme.uiFontFamily; font.pixelSize: 11; Layout.fillWidth: true }
-  component PeerTags: Flow {
-    id: tagList
-    required property var tags
-    property string label: ""
-    property int labelSize: 11
-    property color labelColor: Theme.textSecondary
-    visible: tags.length > 0 || label.length > 0
-    spacing: 4
-    Text {
-      visible: tagList.label.length > 0
-      text: tagList.label; textFormat: Text.PlainText; elide: Text.ElideRight
-      width: Math.min(implicitWidth, tagList.width); height: tagList.tags.length > 0 ? 20 : implicitHeight
-      verticalAlignment: Text.AlignVCenter
-      color: tagList.labelColor
-      font.family: Theme.uiFontFamily; font.pixelSize: tagList.labelSize
-    }
-    Repeater {
-      model: tagList.tags
-      Rectangle {
-        required property string modelData
-        width: Math.min(tagList.width, tagLabel.implicitWidth + 12); height: 20; radius: Theme.controlRadius
-        color: Theme.surfaceRaised; border.width: 1; border.color: Theme.borderMuted
-        Text {
-          id: tagLabel
-          anchors.fill: parent; anchors.leftMargin: 6; anchors.rightMargin: 6
-          text: modelData.replace(/^tag:/, ""); textFormat: Text.PlainText; elide: Text.ElideRight; verticalAlignment: Text.AlignVCenter
-          color: Theme.textSecondary; font.family: Theme.uiFontFamily; font.pixelSize: 10
+  component LabelText: Text {
+    textFormat: Text.PlainText
+    color: Theme.textPrimary
+    font.family: Theme.uiFontFamily
+    font.pixelSize: 13
+    elide: Text.ElideRight
+    verticalAlignment: Text.AlignVCenter
+  }
+  component Rule: Rectangle { color: Theme.borderMuted; implicitHeight: 1; Layout.fillWidth: true }
+  component ConnectionState: ColumnLayout {
+    Layout.alignment: Qt.AlignHCenter; Layout.topMargin: 20; Layout.bottomMargin: 15
+    spacing: 12
+    RowLayout {
+      Layout.alignment: Qt.AlignHCenter
+      spacing: 8
+      ShellSymbol { symbol: "display"; size: 29; tint: Theme.accent }
+      Rectangle { implicitWidth: 22; implicitHeight: 1; color: Theme.border }
+      ShellSymbol {
+        symbol: root.transitioning ? "more" : root.provider.errorKind ? "warning" : "close"
+        size: 16
+        tint: root.provider.errorKind ? Theme.warning : Theme.textMuted
+      }
+      Rectangle { implicitWidth: 22; implicitHeight: 1; color: Theme.border }
+      Item {
+        Layout.preferredWidth: 26; Layout.preferredHeight: 26
+        Image {
+          id: providerIcon
+          anchors.fill: parent
+          source: root.control?.icon || ""
+          sourceSize.width: 64; sourceSize.height: 64; fillMode: Image.PreserveAspectFit
         }
+        ShellSymbol { visible: providerIcon.status !== Image.Ready; symbol: "link"; tint: Theme.textSecondary; size: 26 }
       }
     }
+    LabelText {
+      Layout.alignment: Qt.AlignHCenter
+      Layout.maximumWidth: header.width
+      text: root.statusText()
+      font.pixelSize: 15; font.weight: Font.DemiBold
+    }
   }
-  component CopyButton: ShellButtonBase {
-    id: button
-    property string value: ""
-    readonly property bool copied: root.copied === value && value.length > 0
-    implicitWidth: copyLabel.implicitWidth + 40; implicitHeight: 32; padding: 6
-    hoverEnabled: true; enabled: value.length > 0
-    Accessible.name: "Copy " + value
-    onClicked: root.copy(value)
+  component Heading: ShellButtonBase {
+    id: heading
+    required property string title
+    required property int count
+    property bool online: false
+    enabled: false
+    padding: 0
+    Layout.fillWidth: true; implicitHeight: 36
+    Accessible.name: title + ", " + count
+    hoverEnabled: true
+    onActiveFocusChanged: if (activeFocus) viewport.reveal(heading)
+    HoverHandler { enabled: heading.enabled; cursorShape: Qt.PointingHandCursor }
     contentItem: RowLayout {
       spacing: 8
-      Text { id: copyLabel; Layout.fillWidth: true; text: button.value; elide: Text.ElideMiddle; horizontalAlignment: Text.AlignRight; color: button.copied ? Theme.success : Theme.textPrimary; font.family: Theme.uiFontFamily; font.pixelSize: 13 }
-      ShellSymbol { symbol: button.copied ? "check" : "copy"; tint: button.copied ? Theme.success : Theme.textMuted; size: 14; Layout.preferredWidth: 14; Layout.maximumWidth: 14 }
-    }
-    background: Rectangle { radius: Theme.controlRadius; color: button.hovered || button.down ? Theme.surfaceHover : "transparent"; border.width: button.visualFocus ? 2 : 0; border.color: Theme.accent }
-    ThemedToolTip {
-      colors: Theme
-      visible: button.hovered
-      text: button.copied ? "Copied" : "Copy " + button.value
-    }
-  }
-  component DetailRow: Item {
-    id: row
-    property string label
-    property string value
-    property bool copyable: false
-    Layout.fillWidth: true; implicitHeight: 34
-    Text { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; width: Math.min(implicitWidth, row.width * 0.42); text: row.label; elide: Text.ElideRight; color: Theme.textSecondary; font.family: Theme.uiFontFamily; font.pixelSize: 13 }
-    CopyButton { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; visible: row.copyable; width: Math.min(implicitWidth, row.width * 0.65); value: row.value }
-    Text { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; visible: !row.copyable; text: row.value; color: Theme.textPrimary; font.family: Theme.uiFontFamily; font.pixelSize: 13 }
-  }
-  component FileRow: Item {
-    id: fileRow
-    property string name
-    property string subtitle
-    Layout.fillWidth: true; implicitHeight: 36
-    ShellSymbol { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; symbol: "document"; width: 22; height: 22; size: 22; tint: Theme.textSecondary }
-    Column {
-      anchors.left: parent.left; anchors.leftMargin: 32; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; spacing: 3
-      Text { width: parent.width; elide: Text.ElideRight; text: fileRow.name; color: Theme.textPrimary; font.family: Theme.uiFontFamily; font.pixelSize: 13 }
-      Text { width: parent.width; elide: Text.ElideRight; text: fileRow.subtitle; color: Theme.textSecondary; font.family: Theme.uiFontFamily; font.pixelSize: 11 }
-    }
-  }
-  component PeerRow: ShellButtonBase {
-    id: row
-    required property var peer
-    Layout.fillWidth: true; implicitHeight: Math.max(52, peerLabel.implicitHeight + 16); padding: 8; hoverEnabled: true
-    Accessible.name: peer.name + ", " + (peer.online ? "online" : "offline") + ((peer.tags || []).length > 0 ? ", " + peer.tags.join(", ") : "")
-    contentItem: Item {
-      ShellSymbol { anchors.left: parent.left; anchors.verticalCenter: parent.verticalCenter; width: 22; height: 22; symbol: Status.icon(row.peer.os); size: 22; tint: row.peer.online ? Theme.textPrimary : Theme.textSecondary }
-      Column {
-        id: peerLabel
-        anchors.left: parent.left; anchors.leftMargin: 34; anchors.right: status.left; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter; spacing: 4
-        Text { width: parent.width; elide: Text.ElideRight; text: row.peer.name; color: Theme.textPrimary; font.family: Theme.uiFontFamily; font.pixelSize: 14; font.bold: true }
-        PeerTags { width: parent.width; label: row.peer.expired ? "Key expired" : row.peer.online ? Status.osName(row.peer.os) : Status.lastSeen(row.peer.lastSeen, root.model.now); tags: row.peer.tags || [] }
+      Rectangle { implicitHeight: 6; implicitWidth: 6; radius: 3; color: heading.online ? Theme.success : Theme.textMuted; Layout.leftMargin: 4 }
+      LabelText { text: heading.title; color: heading.online ? Theme.success : Theme.textSecondary; font.weight: Font.DemiBold }
+      LabelText { text: heading.count; color: Theme.textMuted; Layout.fillWidth: true }
+      ShellSymbol {
+        visible: heading.enabled
+        symbol: root.offlineShown ? "up" : "down"
+        size: 15; tint: Theme.textMuted; Layout.rightMargin: 4
       }
-      Rectangle { id: status; anchors.right: parent.right; anchors.rightMargin: 26; anchors.verticalCenter: parent.verticalCenter; width: 6; height: 6; radius: 3; color: row.peer.online ? Theme.success : Theme.textMuted }
-      ShellSymbol { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; width: 12; height: 12; symbol: "right"; size: 12; tint: Theme.textMuted }
     }
-    background: Rectangle { radius: Theme.controlRadius; color: row.hovered || row.visualFocus ? Theme.surfaceHover : "transparent" }
+    background: Rectangle {
+      color: heading.hovered || heading.visualFocus ? Theme.surfaceHover : "transparent"
+      radius: Theme.controlRadius
+      border.width: heading.visualFocus ? 1 : 0
+      border.color: Theme.accent
+    }
+  }
+  component Peer: TailscalePeer {
+    required property string modelData
+    required property int index
+    peer: root.peers.get(modelData) || ({})
+    model: root.model
+    list: viewport
+    expanded: root.page === "details" && modelData === root.model.selectedId
+    sendEnabled: root.model.canSend && (!root.sending || root.sameTransfer)
+    sendLabel: root.sameTransfer && root.activity ? "View transfer" : "Send files…"
+    onToggled: expanded ? root.back() : root.showPeer(modelData)
+    onSendRequested: root.requestSend()
+    onMove: step => {
+      const next = index + step + (peer.online ? 0 : onlineRows.count);
+      if (next === onlineRows.count && root.foldOffline && !root.offlineShown)
+        offlineHeader.forceActiveFocus(Qt.TabFocusReason);
+      else if (next >= 0 && next < onlineRows.count + offlineRows.count)
+        (next < onlineRows.count ? onlineRows.itemAt(next) : offlineRows.itemAt(next - onlineRows.count)).focusRow();
+    }
+  }
+  component FileRow: RowLayout {
+    id: entry
+    required property var modelData
+    required property int index
+    property bool incoming: false
+    readonly property var file: incoming ? root.model.data.files[index] : modelData
+    readonly property bool sent: index < root.sendIndex
+    readonly property bool current: index === root.sendIndex
+    readonly property bool failed: current && root.transferState === "error"
+    Layout.fillWidth: true; Layout.minimumHeight: 60
+    spacing: 10
+    ShellSymbol {
+      symbol: Status.fileIcon(entry.file?.name || "")
+      tint: symbol === "image" ? Theme.info : symbol === "music" ? Theme.accent : Theme.textSecondary
+      size: 20; Layout.leftMargin: 2
+    }
+    ColumnLayout {
+      Layout.fillWidth: true; spacing: 3
+      LabelText {
+        Layout.fillWidth: true
+        text: entry.file?.name || ""
+        elide: Text.ElideMiddle
+        font.pixelSize: 14; font.weight: Font.Medium
+      }
+      LabelText {
+        Layout.fillWidth: true
+        text: !entry.incoming && entry.failed ? root.transferError : Status.bytes(entry.file?.size)
+        color: !entry.incoming && entry.failed ? Theme.danger : Theme.textSecondary
+        font.pixelSize: 12
+        wrapMode: Text.Wrap
+        maximumLineCount: 3
+      }
+    }
+    ShellButton {
+      visible: entry.incoming
+      colors: Theme; flatAction: true; accent: Theme.info
+      label: save.running && root.receivingName === entry.file?.name ? "Saving…" : "Save…"
+      enabled: !!entry.file && !root.receiveQueue.some(file => file.name === entry.file.name && file.size === entry.file.size)
+      onClicked: root.saveReceived([entry.file], false)
+      onActiveFocusChanged: if (activeFocus) viewport.reveal(entry)
+    }
+    RowLayout {
+      visible: !entry.incoming && root.transferState !== "idle"
+      Layout.rightMargin: 6
+      spacing: 6
+      ShellSymbol {
+        visible: !!symbol
+        symbol: entry.sent ? "check" : entry.failed ? "warning" : entry.current && root.sending ? "send" : ""
+        size: 15; tint: outcome.color
+      }
+      LabelText {
+        id: outcome
+        text: entry.sent ? "Sent" : entry.failed ? "Failed" : entry.current && root.sending ? "Sending…"
+          : root.transferState === "cancelled" ? "Cancelled" : "Queued"
+        color: entry.sent ? Theme.success : entry.failed ? Theme.danger : entry.current && root.sending ? Theme.info : Theme.textMuted
+      }
+    }
   }
 }

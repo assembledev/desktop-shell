@@ -40,6 +40,9 @@ Window {
   required property bool presented
   required property string surfaceNamespace
   property bool keyboardRequested: false
+  property Item popupContent: null
+  property bool suspended: false
+  signal dismissRequested()
   visible: false
 }
 """)

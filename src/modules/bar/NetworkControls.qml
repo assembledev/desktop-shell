@@ -147,7 +147,7 @@ Item {
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: statusItem.busy ? Qt.BusyCursor : Qt.PointingHandCursor
-            onClicked: network.activate(modelData)
+            onClicked: modelData.id === "tailscale" ? network.tailscaleDetailsRequested(detailsArrow) : network.activate(modelData)
           }
         }
 
@@ -155,7 +155,7 @@ Item {
           id: detailsArrow
           visible: hasDetails
           colors: Theme
-          glyph: "down"
+          glyph: !hasProfiles && network.tailscaleDetailsOpen ? "up" : "down"
           Accessible.name: hasProfiles ? (modelData.label || modelData.id) + " profiles" : "Tailscale peers"
           Layout.preferredWidth: 20
           Layout.preferredHeight: 28
