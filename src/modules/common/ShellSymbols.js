@@ -2,6 +2,8 @@
 
 // SVG paths use a 24x24 viewBox.
 var paths = {
+  "add": "M5 12h14M12 5v14",
+  "more": "M5 12h.2M12 12h.2M19 12h.2",
   "search": "M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0 M15 15l6 6",
   "document": "M5 3h9l5 5v13H5Z M14 3v6h5 M8 13h8 M8 17h6",
   "link": "M10 14l4-4 M8 16l-1 1a4 4 0 0 1-6-6l5-5a4 4 0 0 1 6 0 M16 8l1-1a4 4 0 0 1 6 6l-5 5a4 4 0 0 1-6 0",

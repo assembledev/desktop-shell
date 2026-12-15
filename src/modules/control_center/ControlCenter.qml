@@ -19,6 +19,7 @@ Scope {
   property var taskHost: null
   function cancelTask() { open = false; }
 
+  required property var batteryState
   required property MediaWatcher media
   required property var barSurface
   readonly property var screen: placement.screen
@@ -48,6 +49,7 @@ Scope {
   }
   WifiModel {
     id: wifiModel
+    backend: root.backend
     scannerActive: root.open && root.page === "wifi"
   }
 
@@ -213,7 +215,10 @@ Scope {
       return;
     if (page === "main")
       pageLoader.item?.focusDetails(lastDetail);
-    else
+    else if (page === "wifi" || page === "bluetooth") {
+      if (!pageLoader.item?.focusFirst())
+        mainHeader.focusRadio();
+    } else
       mainHeader.focusBack();
   }
 
@@ -465,7 +470,11 @@ Scope {
 
     Shortcut {
       sequence: "Esc"
-      onActivated: root.open = false;
+      onActivated: {
+        if ((root.page === "wifi" || root.page === "bluetooth") && pageLoader.item?.cancel())
+          return;
+        root.open = false;
+      }
     }
   }
 
@@ -824,7 +833,7 @@ Scope {
 
   Component {
     id: bluetoothPage
-    BluetoothPage { bluetooth: bluetoothModel }
+    BluetoothPage { bluetooth: bluetoothModel; batteryState: root.batteryState }
   }
 
   Component {
@@ -837,6 +846,12 @@ Scope {
     property string pageTitle
     property bool backVisible: false
     signal back
+    function focusRadio() {
+      if (radio.enabled)
+        radio.forceActiveFocus(Qt.TabFocusReason);
+      else
+        focusBack();
+    }
     function focusBack() {
       backButton.forceActiveFocus(Qt.TabFocusReason);
     }
@@ -860,6 +875,18 @@ Scope {
         font.pixelSize: 20
         font.bold: true
         elide: Text.ElideRight
+      }
+      ShellSwitch {
+        id: radio
+        readonly property bool wifi: root.page === "wifi"
+        visible: wifi || root.page === "bluetooth"
+        Layout.rightMargin: 8
+        colors: Theme
+        Accessible.name: header.pageTitle + " radio"
+        checked: wifi ? wifiModel.enabled : bluetoothModel.bluetoothEnabled
+        enabled: wifi ? wifiModel.toggleAvailable : bluetoothModel.bluetoothAvailable && !bluetoothModel.bluetoothBusy
+        busy: !wifi && (bluetoothModel.bluetoothOperation === "enable" || bluetoothModel.bluetoothOperation === "disable")
+        onClicked: wifi ? wifiModel.toggle() : bluetoothModel.toggleBluetooth()
       }
       IconButton {
         glyph: "close"

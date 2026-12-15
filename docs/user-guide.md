@@ -68,9 +68,14 @@ Use the switch at the right to turn the radio on or off. The arrows beside
 the sliders open display or sound settings. Going back restores keyboard
 focus to the corresponding settings row.
 
-- **Wi-Fi:** choose a network and enter its password when requested.
-- **Bluetooth:** pair or connect devices. Nearby discovery runs while the page
-  is open; paired devices can reconnect after it closes.
+- **Wi-Fi:** select a network to connect. Open networks ask for confirmation.
+  Use **…** beside a saved network to update its password or forget all of its
+  saved profiles. Disconnect first if it is the active network. **Esc** closes
+  the inline prompt and returns focus to its row.
+- **Bluetooth:** select a saved device to connect, or open **…** to disconnect
+  or forget a device. Choose **Add device** to search and make this computer
+  visible for pairing. **Done**, **Esc** from the search, or leaving the page
+  ends discovery and restores privacy. Saved devices can still reconnect.
 - **Sound:** choose input and output devices, set levels, and control individual
   playback or recording streams. The bar's microphone badge shows when an
   application is using an audio source; hover it for application names.

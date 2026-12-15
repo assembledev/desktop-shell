@@ -117,6 +117,7 @@ ShellRoot {
   CheatSheet { taskHost: root }
   ClipboardHistory { taskHost: root }
   ControlCenter {
+    batteryState: barState.batteryState
     media: mediaWatcher
     taskHost: root
     id: controlCenter

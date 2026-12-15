@@ -8,6 +8,7 @@ import Quickshell.Wayland
 import Quickshell.Widgets
 import "../common"
 import "../common/AudioStatus.js" as AudioStatus
+import "../common/BatteryStatus.js" as BatteryStatus
 import "BarLayout.js" as BarLayout
 import "../config"
 
@@ -189,11 +190,11 @@ Scope {
   }
 
   function batteryColor() {
-    return batteryState.severity === "critical" ? Theme.danger : batteryState.severity === "low" ? Theme.warning : Theme.success;
+    return BatteryStatus.iconColor(batteryState.severity, Theme);
   }
 
   function batteryTextColor() {
-    return batteryState.severity === "normal" ? Theme.textPrimary : batteryColor();
+    return BatteryStatus.textColor(batteryState.severity, Theme);
   }
 
   function batteryAnalysis() {

@@ -687,6 +687,34 @@ test "${captured_bluetoothctl_args[1]}" = "discoverable on"
 test "${captured_bluetoothctl_args[2]}" = "discoverable off"
 test "${captured_bluetoothctl_args[3]}" = "pairable off"
 
+# Pair may already have connected the device. Preserve partial success when
+# the follow-up connection or trust operation fails.
+printf '#!%s\n' "$(command -v bash)" >"$test_bin/bluetoothctl"
+cat >>"$test_bin/bluetoothctl" <<'SH'
+printf '%s\n' "$*" >>"$DESKTOP_SHELL_TEST_BLUETOOTHCTL_ARGS"
+if [ "$1" = info ]; then printf '  Connected: %s\n' "$CONNECTED"; fi
+if [ "$1" = "$FAIL_STAGE" ]; then exit 1; fi
+SH
+address=00:11:22:33:44:55
+check_pair() {
+  local result=0
+  : >"$bluetoothctl_args"
+  CONNECTED="$1" FAIL_STAGE="$2" PATH="$test_bin:$PATH" \
+    bash "$source_root/src/backend/desktop-shell.sh" bluetooth pair "$address" || result=$?
+  test "$result" = "$3"
+  test "$(awk '{print $1}' "$bluetoothctl_args" | paste -sd ' ')" = "$4"
+}
+check_pair yes connect 0 "pair trust info"
+check_pair no none 0 "pair trust info connect"
+check_pair no connect 3 "pair trust info connect"
+check_pair no trust 4 "pair trust"
+check_pair no pair 1 "pair"
+
+printf '#!%s\nprintf "%%s\\n" "$@"\n' "$(command -v bash)" >"$test_bin/nmcli"
+chmod +x "$test_bin/nmcli"
+diff -u <(printf '%s\n' --wait 4 device wifi rescan ifname wlan0) \
+  <(PATH="$test_bin:$PATH" bash "$source_root/src/backend/desktop-shell.sh" network rescan wlan0)
+
 # Cleanup must attempt both operations even under the command router's set -e.
 : >"$bluetoothctl_args"
 printf '#!%s\nprintf "%%s\\n" "$*" >>"$DESKTOP_SHELL_TEST_BLUETOOTHCTL_ARGS"\n[[ "$*" != "discoverable off" ]]\n' \

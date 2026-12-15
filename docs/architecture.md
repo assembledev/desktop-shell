@@ -155,7 +155,7 @@ Optional Tailscale controls use LocalAPI for status and peers and the CLI for
 supported actions.
 
 `BluetoothModel.qml` observes adapter and device changes through Quickshell.
-It owns the temporary pairing and discovery session while the page is open.
+It owns the temporary pairing and discovery session during **Add device**.
 The host pairing agent handles authentication, and the backend owns
 radio actions.
 

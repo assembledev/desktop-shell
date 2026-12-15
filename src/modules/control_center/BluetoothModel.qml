@@ -27,7 +27,9 @@ Scope {
   property bool bluetoothSessionClosing: false
   property bool bluetoothDiscoveryStarted: false
   property bool bluetoothDiscoveryStopRequested: false
-  property string pendingBluetoothForgetAddress: ""
+  property bool adding: false
+  property string errorAddress: ""
+  readonly property bool pairingRequested: active && adding && bluetoothEnabled && bluetoothOperation !== "disable"
   readonly property bool bluetoothBusy: bluetoothOperation.length > 0
   property double lastBluetoothPageTick: 0
   function bluetoothConnectedDevices() {
@@ -36,15 +38,15 @@ Scope {
     });
   }
 
-  function bluetoothPairedDevices() {
+  function bluetoothSavedDevices() {
     return bluetoothDevices.filter(function (device) {
-      return Boolean(device?.paired);
+      return device?.paired && !device.connected;
     });
   }
 
   function bluetoothNearbyDevices() {
     return bluetoothDevices.filter(function (device) {
-      return !Boolean(device?.paired);
+      return device && !device.paired && !device.connected;
     });
   }
 
@@ -63,98 +65,72 @@ Scope {
       return connected[0].name;
     if (connected.length > 1)
       return connected.length + " connected";
-    return "On · private";
-  }
-
-  function bluetoothHeaderSubtitle() {
-    if (!bluetoothAvailable)
-      return "No Bluetooth adapter is available";
-    if (bluetoothOperation === "enable")
-      return "Turning Bluetooth on…";
-    if (bluetoothOperation === "disable")
-      return "Turning Bluetooth off…";
-    if (!bluetoothEnabled)
-      return "Radio is disabled";
-
-    const connected = bluetoothConnectedDevices().length;
-    if (bluetoothDiscoverable)
-      return connected > 0 ? connected + " connected · visible for pairing" : "Visible for pairing";
-    return connected > 0 ? connected + " connected · hidden" : "On · hidden from new devices";
+    return bluetoothDiscoverable ? "On · visible" : "On · private";
   }
 
   function bluetoothDeviceIcon(device) {
     const icon = String(device?.icon || "").toLowerCase();
+    if (icon.includes("speaker") || icon === "audio-card")
+      return "speaker";
+    if (icon.includes("display") || icon.includes("television"))
+      return "display";
     if (icon.includes("audio") || icon.includes("headset") || icon.includes("headphones"))
-      return "";
+      return "headphones";
     if (icon.includes("keyboard"))
-      return "";
+      return "keyboard";
     if (icon.includes("mouse") || icon.includes("pointing"))
-      return "󰍽";
+      return "mouse";
     if (icon.includes("game"))
-      return "";
+      return "game";
     if (icon.includes("phone"))
-      return "";
+      return "phone";
     if (icon.includes("computer"))
-      return "";
-    return "󰂯";
-  }
-
-  function bluetoothDeviceDescription(device) {
-    const details = [];
-    if (device?.connected)
-      details.push("Connected");
-    else if (device?.paired)
-      details.push("Paired");
-    else
-      details.push("Nearby");
-
-    if (device?.batteryAvailable)
-      details.push(Math.round(device.battery * 100) + "% battery");
-    return details.join(" · ");
+      return "display";
+    return "bluetooth";
   }
 
   function bluetoothDeviceAction(device) {
-    if (bluetoothOperationAddress === device?.address) {
-      if (bluetoothOperation === "pair")
-        return "Pairing…";
-      if (bluetoothOperation === "connect")
-        return "Connecting…";
-      if (bluetoothOperation === "disconnect")
-        return "Disconnecting…";
+    if (bluetoothOperationAddress === device.address) {
+      switch (bluetoothOperation) {
+      case "pair": return "Pairing…";
+      case "connect": return "Connecting…";
+      case "disconnect": return "Disconnecting…";
+      case "remove": return "Forgetting…";
+      }
     }
-    if (device?.connected)
-      return "Disconnect";
-    if (device?.paired)
-      return "Connect";
-    return "Pair";
+    return device.connected ? "" : device.paired ? "Connect" : "Pair";
   }
 
-  function cleanBluetoothError(message, fallback) {
-    const cleaned = String(message || "").replace(/\x1b\[[0-9;]*m/g, "").replace(/^\s*Failed to [^:]+:\s*/i, "").replace(/^\s*Error:\s*/i, "").replace(/org\.bluez\.Error\.[A-Za-z]+\s*/g, "").replace(/\s+/g, " ").trim();
-    return cleaned.length > 0 ? cleaned : fallback;
+  function clearError() {
+    bluetoothError = "";
+    errorAddress = "";
+  }
+
+  function pairingFailed(message) {
+    adding = false;
+    errorAddress = "";
+    bluetoothError = message;
   }
 
   function beginBluetoothSession() {
-    if (!active || !bluetoothEnabled || bluetoothOperation === "disable" || bluetoothOperation === "enable")
+    if (!pairingRequested)
       return;
     if (bluetoothSessionActive || bluetoothSessionProc.running)
       return;
 
     bluetoothSessionClosing = false;
-    bluetoothSessionProc.output = "";
     bluetoothSessionProc.exec([backend, "bluetooth", "session"]);
   }
 
   function endBluetoothSession() {
     bluetoothSessionActive = false;
-    bluetoothDiscoveryRestartTimer.stop();
     stopBluetoothDiscovery();
+    if (bluetoothSessionClosing)
+      return;
     if (bluetoothSessionProc.running) {
       bluetoothSessionClosing = true;
       bluetoothSessionProc.write("close\n");
       bluetoothSessionStopTimer.restart();
-    } else {
-      bluetoothSessionClosing = false;
     }
   }
 
@@ -171,7 +147,7 @@ Scope {
   }
 
   function startBluetoothDiscovery() {
-    if (bluetoothDiscoveryProc.running)
+    if (!pairingRequested || !bluetoothSessionActive || bluetoothDiscoveryProc.running)
       return;
 
     bluetoothDiscoveryStarted = false;
@@ -180,25 +156,13 @@ Scope {
     bluetoothDiscoveryProc.running = true;
   }
 
-  function restartBluetoothDiscovery() {
-    if (!bluetoothSessionActive) {
-      beginBluetoothSession();
-      return;
-    }
-    if (bluetoothDiscoveryProc.running)
-      stopBluetoothDiscovery();
-    else
-      bluetoothDiscoveryRestartTimer.restart();
-  }
-
   function toggleBluetooth() {
     if (bluetoothBusy || !bluetoothAvailable)
       return;
-    bluetoothError = "";
+    clearError();
+    adding = false;
     bluetoothOperation = bluetoothEnabled ? "disable" : "enable";
     bluetoothOperationAddress = "";
-    if (bluetoothEnabled)
-      endBluetoothSession();
     startBluetoothToggle();
   }
 
@@ -210,82 +174,61 @@ Scope {
     // Session cleanup changes the same adapter properties as the off command.
     if (bluetoothOperation === "disable" && (bluetoothSessionProc.running || bluetoothDiscoveryProc.running))
       return;
-    bluetoothToggleProc.output = "";
     bluetoothToggleProc.exec(Backend.command(backend, ["bluetooth", bluetoothOperation === "disable" ? "off" : "on"], 15));
   }
 
-  function runBluetoothDeviceAction(device) {
+  function runBluetoothDeviceAction(device, remove = false) {
     if (bluetoothBusy || !bluetoothEnabled || !device?.address)
       return;
-
-    bluetoothError = "";
-    bluetoothOperation = device.connected ? "disconnect" : (device.paired ? "connect" : "pair");
+    if (remove && !device.paired)
+      return;
+    const action = remove ? "remove" : device.connected ? "disconnect" : device.paired ? "connect" : "pair";
+    if (action === "pair" && (!pairingRequested || !bluetoothSessionActive))
+      return;
+    clearError();
+    bluetoothOperation = action;
     bluetoothOperationAddress = String(device.address);
-    bluetoothActionProc.output = "";
-    bluetoothActionProc.exec(Backend.command(backend, ["bluetooth", bluetoothOperation, bluetoothOperationAddress], 35));
+    bluetoothActionProc.exec(Backend.command(backend, ["bluetooth", action, bluetoothOperationAddress], action === "pair" ? 35 : 20));
   }
 
-  function forgetBluetoothDevice(device) {
-    if (bluetoothBusy || !bluetoothEnabled || !device?.paired || !device?.address)
-      return;
-
-    bluetoothError = "";
-    bluetoothOperation = "remove";
-    bluetoothOperationAddress = String(device.address);
-    bluetoothActionProc.output = "";
-    bluetoothActionProc.exec(Backend.command(backend, ["bluetooth", "remove", bluetoothOperationAddress], 20));
-  }
-
-  function requestForgetBluetoothDevice(device) {
-    if (bluetoothBusy || !bluetoothEnabled || !device?.paired || !device?.address)
-      return;
-
-    const address = String(device.address);
-    if (pendingBluetoothForgetAddress === address) {
-      pendingBluetoothForgetAddress = "";
-      bluetoothForgetTimer.stop();
-      forgetBluetoothDevice(device);
-      return;
+  function finishBluetoothOperation(exitCode) {
+    if (exitCode !== 0) {
+      errorAddress = bluetoothOperationAddress;
+      switch (bluetoothOperation) {
+      case "pair":
+        bluetoothError = exitCode === 3 ? "Paired, but couldn’t connect."
+          : exitCode === 4 ? "Paired, but couldn’t trust this device."
+          : "Couldn’t pair. Check pairing mode.";
+        break;
+      case "connect": bluetoothError = "Couldn’t connect. Check device range."; break;
+      case "disconnect": bluetoothError = "Couldn’t disconnect this device."; break;
+      case "remove": bluetoothError = "Couldn’t forget this device."; break;
+      default: bluetoothError = "Couldn’t change Bluetooth state.";
+      }
     }
-
-    pendingBluetoothForgetAddress = address;
-    bluetoothForgetTimer.restart();
-  }
-
-  function finishBluetoothOperation(exitCode, output, fallbackError) {
-    const resumePairing = bluetoothOperation === "enable" || (bluetoothOperation === "disable" && exitCode !== 0);
-    if (exitCode !== 0)
-      bluetoothError = cleanBluetoothError(output, fallbackError);
     bluetoothOperation = "";
     bluetoothOperationAddress = "";
-    pendingBluetoothForgetAddress = "";
-    bluetoothForgetTimer.stop();
-    if (resumePairing)
-      beginBluetoothSession();
   }
 
-  onActiveChanged: {
-    lastBluetoothPageTick = Date.now();
-    if (active)
+  onActiveChanged: if (!active) {
+    adding = false;
+    clearError();
+  }
+  onBluetoothEnabledChanged: if (!bluetoothEnabled) adding = false
+  onPairingRequestedChanged: {
+    if (pairingRequested) {
+      clearError();
+      lastBluetoothPageTick = Date.now();
       beginBluetoothSession();
-    else {
-      pendingBluetoothForgetAddress = "";
-      bluetoothForgetTimer.stop();
+    } else {
       endBluetoothSession();
     }
-  }
-
-  onBluetoothEnabledChanged: {
-    if (bluetoothEnabled)
-      beginBluetoothSession();
-    else if (active)
-      endBluetoothSession();
   }
 
   Timer {
     // A suspend can invalidate the discovery session while this page is open.
     interval: 3000
-    running: root.active
+    running: root.pairingRequested
     repeat: true
     onTriggered: {
       const now = Date.now();
@@ -299,21 +242,12 @@ Scope {
 
   Timer {
     id: bluetoothSessionStopTimer
-    interval: 1200
+    // Starting and restoring both adapter properties can each take 1.2 s.
+    interval: 5500
     repeat: false
     onTriggered: {
       if (bluetoothSessionProc.running)
         bluetoothSessionProc.running = false;
-    }
-  }
-
-  Timer {
-    id: bluetoothDiscoveryRestartTimer
-    interval: 350
-    repeat: false
-    onTriggered: {
-      if (root.bluetoothSessionActive && root.active)
-        root.startBluetoothDiscovery();
     }
   }
 
@@ -327,30 +261,18 @@ Scope {
     }
   }
 
-  Timer {
-    id: bluetoothForgetTimer
-    interval: 4000
-    repeat: false
-    onTriggered: root.pendingBluetoothForgetAddress = ""
-  }
-
   Process {
     id: bluetoothSessionProc
-    property string output: ""
     stdinEnabled: true
     stdout: SplitParser {
       splitMarker: "\n"
       onRead: function (data) {
         const line = String(data).trim();
-        bluetoothSessionProc.output = (bluetoothSessionProc.output + "\n" + line).trim();
-        if (line === "ready" && !root.bluetoothSessionClosing && root.bluetoothOperation !== "disable" && root.active && root.bluetoothEnabled) {
+        if (line === "ready" && !root.bluetoothSessionClosing && root.pairingRequested) {
           root.bluetoothSessionActive = true;
           root.startBluetoothDiscovery();
         }
       }
-    }
-    stderr: StdioCollector {
-      onStreamFinished: bluetoothSessionProc.output = (bluetoothSessionProc.output + "\n" + text).trim()
     }
     onExited: function (exitCode) {
       const wasClosing = root.bluetoothSessionClosing;
@@ -360,12 +282,12 @@ Scope {
       root.stopBluetoothDiscovery();
       root.startBluetoothToggle();
 
-      if (!wasClosing && root.active && root.bluetoothEnabled)
-        root.bluetoothError = root.cleanBluetoothError(output, "Pairing mode ended unexpectedly");
-      else if (wasClosing && root.active && root.bluetoothEnabled)
-        Qt.callLater(function () {
-          root.beginBluetoothSession();
-        });
+      if (!wasClosing && root.pairingRequested)
+        root.pairingFailed("Couldn’t keep pairing mode active. Try Add device again.");
+      else if (wasClosing && exitCode !== 0 && root.bluetoothEnabled)
+        root.pairingFailed("Couldn’t restore Bluetooth privacy. Check adapter visibility.");
+      else if (root.pairingRequested)
+        Qt.callLater(root.beginBluetoothSession);
     }
   }
 
@@ -386,48 +308,32 @@ Scope {
           root.bluetoothDiscoveryStarted = false;
           bluetoothDiscoveryProc.write("quit\n");
         } else if (line.includes("Failed to start discovery") || line.includes("Failed to stop discovery")) {
-          root.bluetoothError = root.cleanBluetoothError(line, "Bluetooth discovery failed");
+          if (!root.bluetoothDiscoveryStopRequested)
+            root.pairingFailed("Couldn’t search for devices. Try Add device again.");
           bluetoothDiscoveryProc.write("quit\n");
         }
       }
     }
     onExited: {
+      const stopped = root.bluetoothDiscoveryStopRequested;
       bluetoothDiscoveryStopTimer.stop();
       root.bluetoothDiscoveryStarted = false;
       root.bluetoothDiscoveryStopRequested = false;
       root.startBluetoothToggle();
-      if (root.bluetoothSessionActive && root.active)
-        bluetoothDiscoveryRestartTimer.restart();
+      if (stopped)
+        root.startBluetoothDiscovery();
+      else if (root.pairingRequested)
+        root.pairingFailed("Discovery stopped. Try Add device again.");
     }
   }
 
   Process {
     id: bluetoothToggleProc
-    property string output: ""
-    stdout: StdioCollector {
-      onStreamFinished: bluetoothToggleProc.output = (bluetoothToggleProc.output + "\n" + text).trim()
-    }
-    stderr: StdioCollector {
-      onStreamFinished: bluetoothToggleProc.output = (bluetoothToggleProc.output + "\n" + text).trim()
-    }
-    onExited: function (exitCode) {
-      root.finishBluetoothOperation(exitCode, output, "Could not change Bluetooth state");
-    }
+    onExited: exitCode => root.finishBluetoothOperation(exitCode)
   }
 
   Process {
     id: bluetoothActionProc
-    property string output: ""
-    stdout: StdioCollector {
-      onStreamFinished: bluetoothActionProc.output = (bluetoothActionProc.output + "\n" + text).trim()
-    }
-    stderr: StdioCollector {
-      onStreamFinished: bluetoothActionProc.output = (bluetoothActionProc.output + "\n" + text).trim()
-    }
-    onExited: function (exitCode) {
-      const action = root.bluetoothOperation;
-      const fallback = action === "pair" ? "Could not pair with this device" : (action === "connect" ? "Could not connect to this device" : (action === "disconnect" ? "Could not disconnect this device" : "Could not forget this device"));
-      root.finishBluetoothOperation(exitCode, output, fallback);
-    }
+    onExited: exitCode => root.finishBluetoothOperation(exitCode)
   }
 }

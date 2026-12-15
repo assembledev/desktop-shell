@@ -72,7 +72,7 @@ HELP
       printf '%s\n' 'Usage: desktop-shell brightness [capabilities-json|get|set <percent>|up|down|watch|backend|idle-dim|idle-restore]' 'Uses a kernel backlight or DDC/CI. capabilities-json reports support and write access.' 'idle-dim/idle-restore belong to the idle daemon.'
       ;;
     bluetooth)
-      printf '%s\n' 'Usage: desktop-shell bluetooth [status-json|devices-json|on|off|session|session-close|discover]' '       desktop-shell bluetooth <pair|connect|disconnect|remove> <address>' 'pair also trusts the device. session opens temporary pairing visibility; session-close restores privacy.' 'discover is an interactive backend command owned by the control center.'
+      printf '%s\n' 'Usage: desktop-shell bluetooth [status-json|devices-json|on|off|session|session-close|discover]' '       desktop-shell bluetooth <pair|connect|disconnect|remove> <address>' 'pair also trusts and connects the device. session opens temporary pairing visibility. session-close restores privacy.' 'discover is an interactive backend command owned by the control center.'
       ;;
     display)
       printf '%s\n' 'Usage: desktop-shell display [status-json|apply <json>|keep <token>|rollback <token>|restore|reset]' 'apply validates a display request and arms a 20-second rollback deadline.' 'Use the returned token with keep or rollback. status-json reports pending state and connected outputs.' 'restore applies a saved physical-display profile; reset removes it and reloads declarative monitor rules.'

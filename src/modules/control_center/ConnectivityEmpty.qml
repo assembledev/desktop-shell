@@ -14,6 +14,7 @@ ColumnLayout {
   property string actionGlyph
   property bool actionEnabled: true
   signal triggered
+  function focusAction() { action.forceActiveFocus(Qt.TabFocusReason); }
   spacing: 10
   ShellSymbol {
     Layout.alignment: Qt.AlignHCenter
@@ -40,6 +41,7 @@ ColumnLayout {
     horizontalAlignment: Text.AlignHCenter
   }
   ShellButton {
+    id: action
     colors: Theme
     Layout.alignment: Qt.AlignHCenter
     visible: empty.showAction

@@ -2,14 +2,15 @@ import QtQuick
 import Quickshell
 import Quickshell.Networking
 import Quickshell.Io
+import "Backend.js" as Backend
 
 Scope {
   id: root
 
+  required property string backend
   property bool scannerActive: false
   property bool commandScanActive: false
   property var scannerDevice: null
-  property bool scanPending: false
 
   readonly property bool backendAvailable: Networking.backend === NetworkBackendType.NetworkManager
   readonly property bool enabled: Networking.wifiEnabled
@@ -54,23 +55,43 @@ Scope {
   }
   readonly property string ssid: String(activeNetwork?.name || "")
   readonly property int signal: Math.round(Number(activeNetwork?.signalStrength || 0) * 100)
-  readonly property bool busy: changingNetwork !== null
+  readonly property bool busy: changingNetwork !== null || connecting || disconnecting
   readonly property bool connecting: device?.state === ConnectionState.Connecting
     || changingNetwork?.state === ConnectionState.Connecting
   readonly property bool disconnecting: device?.state === ConnectionState.Disconnecting
     || changingNetwork?.state === ConnectionState.Disconnecting
 
-  property string errorMessage: ""
-  property string pendingSsid: ""
-  property string pendingPassword: ""
-  property string connectionTargetSsid: ""
   readonly property bool toggleAvailable: adapterAvailable && !busy
+  property var target: null
+  property string prompt: ""
+  property string errorMessage: ""
+  property bool savedAtSelection: false
+  property string refreshMessage: ""
+
+  function saved(network) {
+    // NetworkManager can create a profile before authentication finishes.
+    return target === network && prompt === "password" ? savedAtSelection : network.known;
+  }
+
+  function select(network, mode) {
+    if (target !== network) {
+      prompt = "";
+      savedAtSelection = Boolean(network?.known);
+      target = network;
+    }
+    prompt = mode;
+    errorMessage = "";
+  }
 
   function clearConnectionRequest() {
-    pendingSsid = "";
-    pendingPassword = "";
-    connectionTargetSsid = "";
+    select(null, "");
   }
+
+  onNetworksChanged: {
+    if (target && (target.connected || !networks.includes(target)))
+      clearConnectionRequest();
+  }
+  onAdapterAvailableChanged: if (!adapterAvailable) clearConnectionRequest()
 
   function summaryText() {
     if (!root.backendAvailable || !root.hardwareEnabled || !root.device)
@@ -90,28 +111,6 @@ Scope {
     return root.enabled && root.adapterAvailable;
   }
 
-  function headerTitle() {
-    if (root.connected && root.ssid.length > 0)
-      return root.ssid;
-    return "Wi-Fi";
-  }
-
-  function headerSubtitle() {
-    if (!root.backendAvailable)
-      return "NetworkManager is unavailable";
-    if (!root.hardwareEnabled || !root.device)
-      return "No wireless adapter is available";
-    if (!root.enabled)
-      return "Wireless is disabled";
-    if (root.connecting)
-      return root.changingNetwork?.name ? "Connecting to " + root.changingNetwork.name + "…" : "Connecting…";
-    if (root.disconnecting)
-      return "Disconnecting…";
-    if (root.connected)
-      return "Connected · " + root.signal + "% signal";
-    return "On · choose a network below";
-  }
-
   function networkSignal(network) {
     return Math.round(Number(network?.signalStrength || 0) * 100);
   }
@@ -120,93 +119,102 @@ Scope {
     return network?.security === WifiSecurityType.WpaPsk || network?.security === WifiSecurityType.Wpa2Psk || network?.security === WifiSecurityType.Sae;
   }
 
-  function securityLabel(network) {
-    if (network?.security === WifiSecurityType.Open)
-      return "Open network";
-    if (network?.security === WifiSecurityType.Owe)
-      return "Enhanced open";
-    if (network?.security === WifiSecurityType.Unknown)
-      return "Security unknown";
-    return "Secured";
+  function openNetwork(network) {
+    return network.security === WifiSecurityType.Open || network.security === WifiSecurityType.Owe;
   }
 
-  function networkDescription(network) {
-    const signal = networkSignal(network);
-    if (network?.connected)
-      return "Connected · " + signal + "% signal";
-
-    const access = securityLabel(network);
-    if (network?.known)
-      return "Saved · " + access + " · " + signal + "%";
-    return access + " · " + signal + "%";
-  }
-
-  function networkAction(network) {
-    if (network?.state === ConnectionState.Connecting)
-      return "Connecting…";
-    if (network?.state === ConnectionState.Disconnecting)
-      return "Disconnecting…";
-    if (network?.connected)
-      return "Disconnect";
-    return network?.known ? "Connect" : "Join";
+  function join(network) {
+    if (!canScan() || busy || network.connected)
+      return;
+    if (network.known) {
+      select(network, "");
+      network.connect();
+    } else if (needsPsk(network)) {
+      select(network, "password");
+    } else if (openNetwork(network)) {
+      select(network, "open");
+    } else {
+      select(network, "error");
+      errorMessage = "Set up this network in NetworkManager first.";
+    }
   }
 
   function connectionFailed(network, reason) {
-    if (reason === ConnectionFailReason.NoSecrets && needsPsk(network)) {
-      const failedSsid = String(network?.name || "");
-      if (failedSsid !== connectionTargetSsid)
-        return;
-      requestPassword(network);
-      errorMessage = "A password is required for " + pendingSsid;
+    if (network !== target)
       return;
-    }
-
-    if (reason === ConnectionFailReason.WifiAuthTimeout || reason === ConnectionFailReason.WifiClientFailed) {
-      errorMessage = "Authentication failed for " + String(network?.name || "this network");
-    } else if (reason === ConnectionFailReason.WifiNetworkLost) {
-      errorMessage = "The network disappeared while connecting";
+    const authentication = reason === ConnectionFailReason.NoSecrets
+      || reason === ConnectionFailReason.WifiAuthTimeout || reason === ConnectionFailReason.WifiClientFailed;
+    if (authentication && needsPsk(network)) {
+      prompt = "password";
+      errorMessage = "Couldn’t sign in. Check the password and try again.";
     } else {
-      errorMessage = "Could not connect to " + String(network?.name || "this network");
+      prompt = "error";
+      errorMessage = reason === ConnectionFailReason.WifiNetworkLost ? "Network out of range."
+        : reason === ConnectionFailReason.NoSecrets ? "Update credentials in NetworkManager."
+        : "Couldn’t connect. Try again.";
     }
   }
 
   function connectWifi(network, password) {
-    if (!network || network.stateChanging || !root.enabled)
+    if (!canScan() || busy || target !== network || network.connected)
       return;
     errorMessage = "";
-    connectionTargetSsid = String(network.name || "");
-    root.connectNetwork(network, password || "");
+    if (prompt === "password" && password && needsPsk(network)) {
+      if (network.security !== WifiSecurityType.Sae && (password.length < 8
+          || (password.length > 63 && !/^[0-9a-fA-F]{64}$/.test(password)))) {
+        errorMessage = "Use 8–63 characters or a 64-digit hexadecimal key.";
+        return;
+      }
+      network.connectWithPsk(password);
+    } else if (prompt === "open" && openNetwork(network)) {
+      prompt = "";
+      network.connect();
+    }
   }
 
-  function requestPassword(network) {
-    const ssid = String(network?.name || "");
-    if (pendingSsid !== ssid)
-      pendingPassword = "";
-    pendingSsid = ssid;
-    connectionTargetSsid = ssid;
+  function forget(network) {
+    if (busy || target !== network || !network.known || network.connected)
+      return;
+    clearConnectionRequest();
+    network.forget();
   }
 
   function disconnectWifi(network) {
-    if (!network || network.stateChanging || !network.connected)
+    if (busy || !network?.connected)
       return;
-    errorMessage = "";
     clearConnectionRequest();
-    root.disconnectNetwork(network);
+    network.disconnect();
   }
 
   function toggle() {
-    if (!root.backendAvailable || !root.hardwareEnabled)
+    if (!toggleAvailable)
       return;
-    errorMessage = "";
     clearConnectionRequest();
-    root.setEnabled(!root.enabled);
+    setEnabled(!enabled);
   }
 
+  // Switching scannerEnabled off also removes unsaved networks from the
+  // model. Request an explicit scan without dropping their delegates.
   function scan() {
-    if (!canScan())
+    if (!canScan() || busy || refresh.running || !device.name)
       return;
-    errorMessage = "";
-    root.requestScan();
+    refreshFeedback.stop();
+    refreshMessage = "Requesting refresh…";
+    refresh.exec(Backend.command(backend, ["network", "rescan", device.name]));
+  }
+
+  Process {
+    id: refresh
+    onExited: exitCode => {
+      root.refreshMessage = exitCode === 0 ? "Refresh requested" : "Couldn’t refresh networks";
+      refreshFeedback.restart();
+    }
+  }
+
+  Timer {
+    id: refreshFeedback
+    interval: 2000
+    onTriggered: root.refreshMessage = ""
   }
 
   IpcHandler {
@@ -225,38 +233,11 @@ Scope {
     if (!scannerDevice)
       return;
 
-    const shouldScan = (scannerActive || commandScanActive) && enabled && hardwareEnabled;
-    scannerDevice.scannerEnabled = shouldScan;
-    if (scanPending && shouldScan) {
-      scanPending = false;
-      requestScan();
-    }
+    scannerDevice.scannerEnabled = (scannerActive || commandScanActive) && enabled && hardwareEnabled;
   }
 
   function setEnabled(nextEnabled) {
     Networking.wifiEnabled = nextEnabled;
-  }
-
-  function connectNetwork(network, password) {
-    if (!network || network.stateChanging)
-      return;
-    if (password)
-      network.connectWithPsk(password);
-    else
-      network.connect();
-  }
-
-  function disconnectNetwork(network) {
-    if (network && !network.stateChanging)
-      network.disconnect();
-  }
-
-  function requestScan() {
-    if ((!scannerActive && !commandScanActive) || !enabled || !hardwareEnabled || !device)
-      return;
-
-    device.scannerEnabled = false;
-    scanRestartTimer.restart();
   }
 
   function snapshot() {
@@ -282,9 +263,10 @@ Scope {
     if (!enabled)
       return { error: { code: "unavailable", message: "Wi-Fi is disabled" } };
     if (action === "scan") {
+      if (scannerActive || commandScanActive)
+        scan();
       commandScanActive = true;
       commandScanTimer.restart();
-      requestScan();
       return { accepted: true, action: "scan" };
     }
     const matches = networks.filter(function(network) { return network.name === name; });
@@ -298,9 +280,9 @@ Scope {
         return { accepted: true, ssid: name, connected: true };
       if (!network.known)
         return { error: { code: "authentication-required", message: "Authenticate in the Wi-Fi panel first; CLI connects saved networks" } };
-      connectNetwork(network, "");
+      network.connect();
     } else if (action === "disconnect") {
-      disconnectNetwork(network);
+      network.disconnect();
     } else {
       return { error: { code: "invalid-argument", message: "Unknown Wi-Fi operation" } };
     }
@@ -321,7 +303,8 @@ Scope {
     syncScanner();
   }
   onEnabledChanged: {
-    scanPending = enabled;
+    if (!enabled)
+      clearConnectionRequest();
     syncScanner();
   }
   onHardwareEnabledChanged: syncScanner()
@@ -330,12 +313,5 @@ Scope {
   Component.onDestruction: {
     if (scannerDevice)
       scannerDevice.scannerEnabled = false;
-  }
-
-  Timer {
-    id: scanRestartTimer
-    interval: 1
-    repeat: false
-    onTriggered: root.syncScanner()
   }
 }

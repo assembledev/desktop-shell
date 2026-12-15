@@ -26,6 +26,14 @@ function severity(data) {
   return capacity(data) <= critical ? "critical" : capacity(data) <= low ? "low" : "normal";
 }
 
+function iconColor(level, colors) {
+  return level === "critical" ? colors.danger : level === "low" ? colors.warning : colors.success;
+}
+
+function textColor(level, colors) {
+  return level === "normal" ? colors.textPrimary : iconColor(level, colors);
+}
+
 function duration(seconds) {
   if (!(seconds > 0))
     return "--";

@@ -21,6 +21,16 @@ TestCase {
     compare(BatteryStatus.icon(data), data.icon);
   }
 
+  function test_device_colors_follow_configured_thresholds() {
+    const colors = { danger: "red", warning: "yellow", success: "green", textPrimary: "white" };
+    for (const [capacity, icon, text] of [[10, "red", "red"], [25, "yellow", "yellow"], [26, "green", "white"]]) {
+      const reading = { capacity, onBattery: true, lowPercentage: 25, criticalPercentage: 10 };
+      const level = BatteryStatus.severity(reading);
+      compare(BatteryStatus.iconColor(level, colors), icon);
+      compare(BatteryStatus.textColor(level, colors), text);
+    }
+  }
+
   function test_capacity_sanitization() {
     compare(BatteryStatus.capacity({ capacity: 110 }), 100);
     compare(BatteryStatus.capacity({ capacity: -10 }), 0);

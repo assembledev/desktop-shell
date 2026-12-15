@@ -261,6 +261,10 @@ case "${1:-help}" in
         [ "$#" -eq 2 ] || usage network
         desktop_shell_ipc_call network "$2"
         ;;
+      network:rescan)
+        [ "$#" -eq 3 ] && [ -n "$3" ] || usage network
+        nmcli --wait 4 device wifi rescan ifname "$3"
+        ;;
       network:snapshot | network:ping | network:public-ip)
         case "$2:$#" in
           snapshot:2 | snapshot:3 | ping:2 | public-ip:2) ;;
@@ -548,9 +552,12 @@ case "${1:-help}" in
       pair)
         address="$3"
         bluetooth_require_address "$address"
-        bluetoothctl pair "$address"
-        bluetoothctl trust "$address"
-        bluetoothctl connect "$address" >/dev/null 2>&1 || true
+        bluetoothctl pair "$address" || exit 1
+        bluetoothctl trust "$address" || exit 4
+        # Some devices connect during pairing. Avoid a second Connect call.
+        if ! bluetoothctl info "$address" | grep -Eq '^[[:space:]]*Connected: yes$'; then
+          bluetoothctl connect "$address" || exit 3
+        fi
         ;;
       connect | disconnect | remove)
         address="$3"

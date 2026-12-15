@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Layouts
 
 ShellButtonBase {
@@ -10,6 +9,11 @@ ShellButtonBase {
   property string status: ""
   property string glyph: ""
   property bool active: false
+  property color titleColor: colors.textPrimary
+  property color subtitleColor: colors.textSecondary
+  property color glyphColor: active ? colors.info : colors.textSecondary
+  property color statusColor: colors.textMuted
+  property Component accessory
   property bool navigation: false
 
   implicitHeight: subtitle.length > 0 ? 50 : 40
@@ -25,18 +29,19 @@ ShellButtonBase {
     ShellSymbol {
       visible: task.glyph.length > 0
       symbol: task.glyph
-      tint: task.active ? task.colors.info : task.colors.textSecondary
+      tint: task.glyphColor
       size: 20
       Layout.preferredWidth: 20
     }
     ColumnLayout {
-      Layout.fillWidth: task.status.length === 0
+      Layout.fillWidth: true
+      Layout.minimumWidth: 0
       spacing: 2
       Text {
         Layout.fillWidth: true
         text: task.title
         textFormat: Text.PlainText
-        color: task.colors.textPrimary
+        color: task.titleColor
         font.family: task.colors.uiFontFamily
         font.pixelSize: 14
         font.weight: Font.Medium
@@ -47,7 +52,7 @@ ShellButtonBase {
         Layout.fillWidth: true
         text: task.subtitle
         textFormat: Text.PlainText
-        color: task.colors.textSecondary
+        color: task.subtitleColor
         font.family: task.colors.uiFontFamily
         font.pixelSize: 12
         elide: Text.ElideRight
@@ -56,14 +61,18 @@ ShellButtonBase {
     Text {
       visible: task.status.length > 0
       Layout.fillWidth: true
-      Layout.minimumWidth: 0
+      Layout.minimumWidth: Math.min(implicitWidth, 100)
       text: task.status
       textFormat: Text.PlainText
-      color: task.colors.textMuted
+      color: task.statusColor
       font.family: task.colors.uiFontFamily
       font.pixelSize: 13
       horizontalAlignment: Text.AlignRight
       elide: Text.ElideRight
+    }
+    Loader {
+      visible: sourceComponent !== null
+      sourceComponent: task.accessory
     }
     ShellSymbol {
       visible: task.navigation

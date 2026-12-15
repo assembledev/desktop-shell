@@ -96,23 +96,21 @@ bluetooth_has_rfkill() {
 }
 
 bluetooth_pairing_mode() {
-  bluetooth_set_adapter_property pairable on
-  if ! bluetooth_set_adapter_property discoverable on; then
-    bluetooth_set_adapter_property pairable off || true
-    return 1
-  fi
+  bluetooth_set_adapter_property pairable on && bluetooth_set_adapter_property discoverable on
 }
 
 bluetooth_pairing_session() {
   bluetooth_pairing_session_cleanup() {
+    local result=$?
     trap - EXIT HUP INT TERM
-    bluetooth_private_mode
+    bluetooth_private_mode || exit 1
+    exit "$result"
   }
 
   trap bluetooth_pairing_session_cleanup EXIT
   trap 'exit 0' HUP INT TERM
 
-  bluetooth_pairing_mode
+  bluetooth_pairing_mode || exit 1
   printf 'ready\n'
 
   while IFS= read -r request; do

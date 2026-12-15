@@ -16,12 +16,14 @@ RowLayout {
   Text {
     Layout.fillWidth: true
     text: connectivityError.message
+    textFormat: Text.PlainText
     color: Theme.textPrimary
     font.family: Theme.uiFontFamily
     font.pixelSize: 11
     wrapMode: Text.WordWrap
   }
   IconButton {
+    focus: true
     glyph: "close"
     tooltip: "Dismiss connectivity error"
     flatAction: true
