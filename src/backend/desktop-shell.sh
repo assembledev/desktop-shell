@@ -522,10 +522,7 @@ case "${1:-help}" in
         bluetooth_devices_json
         ;;
       on)
-        if bluetooth_has_rfkill; then
-          rfkill unblock bluetooth
-        fi
-        bluetoothctl power on
+        bluetooth_power_on
         bluetooth_private_mode
         ;;
       off)

@@ -95,6 +95,31 @@ bluetooth_has_rfkill() {
   [ -n "$(rfkill --noheadings --output ID list bluetooth 2>/dev/null)" ]
 }
 
+bluetooth_power_on() {
+  local attempt state
+  if ! bluetooth_has_rfkill; then
+    bluetoothctl power on
+    return
+  fi
+
+  rfkill unblock bluetooth || return
+  # BlueZ may already be powering up after unblock. Wait for a stable
+  # state before changing privacy settings or requesting power ourselves.
+  for ((attempt = 0; attempt < 40; attempt++)); do
+    state="$(bluetoothctl show | awk '$1 == "PowerState:" { print $2; exit }')"
+    case "$state" in
+      on) return 0 ;;
+      off-enabling | on-disabling | off-blocked) sleep 0.05 ;;
+      *)
+        bluetoothctl power on
+        return
+        ;;
+    esac
+  done
+  printf 'Bluetooth adapter did not finish powering on (%s)\n' "$state" >&2
+  return 1
+}
+
 bluetooth_pairing_mode() {
   bluetooth_set_adapter_property pairable on && bluetooth_set_adapter_property discoverable on
 }

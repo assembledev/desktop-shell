@@ -666,12 +666,37 @@ fi
 EOF
 } >"$test_bin/rfkill"
 chmod +x "$test_bin/rfkill"
+# Unblocking may already have started BlueZ's asynchronous power-on.
+# A second power request while off-enabling fails with org.bluez.Error.Busy.
+cat >>"$test_bin/bluetoothctl" <<'EOF'
+case "$*" in
+  show)
+    state="$POWER_STATE"
+    if [ "$state" = off-enabling ] && [ "$(grep -c '^show$' "$DESKTOP_SHELL_TEST_BLUETOOTHCTL_ARGS")" -gt 1 ]; then
+      state=on
+    fi
+    printf '\tPowerState: %s\n' "$state"
+    ;;
+  'power on')
+    if [ "$POWER_STATE" = off-enabling ]; then
+      echo org.bluez.Error.Busy >&2
+      exit 1
+    fi
+    ;;
+esac
+EOF
 PATH="$test_bin:$PATH" bash "$source_root/src/backend/desktop-shell.sh" bluetooth off
-PATH="$test_bin:$PATH" bash "$source_root/src/backend/desktop-shell.sh" bluetooth on
+POWER_STATE=off-enabling PATH="$test_bin:$PATH" bash "$source_root/src/backend/desktop-shell.sh" bluetooth on
 diff -u <(printf '%s\n' \
   'discoverable off' 'pairable off' 'rfkill --noheadings --output ID list bluetooth' 'rfkill block bluetooth' \
-  'rfkill --noheadings --output ID list bluetooth' 'rfkill unblock bluetooth' 'power on' 'discoverable off' 'pairable off') \
+  'rfkill --noheadings --output ID list bluetooth' 'rfkill unblock bluetooth' 'show' 'show' 'discoverable off' 'pairable off') \
   "$bluetooth_power_args"
+
+# An unblocked adapter with automatic power-on disabled still needs a request.
+: >"$bluetooth_power_args"
+POWER_STATE=off PATH="$test_bin:$PATH" bash "$source_root/src/backend/desktop-shell.sh" bluetooth on
+diff -u <(printf '%s\n' 'rfkill --noheadings --output ID list bluetooth' 'rfkill unblock bluetooth' \
+  'show' 'power on' 'discoverable off' 'pairable off') "$bluetooth_power_args"
 
 printf '#!%s\nexit 0\n' "$(command -v bash)" >"$test_bin/rfkill"
 : >"$bluetooth_power_args"
