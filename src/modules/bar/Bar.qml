@@ -468,7 +468,15 @@ Scope {
                 clockTime: root.clockTimeText
               }
 
+              BarFeedback {
+                width: parent.width + 12
+                hovered: clockTargetMouse.containsMouse
+                pressed: clockTargetMouse.pressed
+              }
+
               MouseArea {
+                id: clockTargetMouse
+                hoverEnabled: true
                 anchors.fill: parent
                 cursorShape: Qt.PointingHandCursor
                 onClicked: root.calendarToggleRequested(clockTarget)
@@ -597,34 +605,7 @@ Scope {
                     onClicked: root.controlCenterToggleRequested()
                   }
 
-                  ShellSymbol {
-                    id: powerIcon
-                    Layout.preferredWidth: barSpacing.actionSize
-                    Layout.preferredHeight: root.barHeight
-                    symbol: "power"
-                    size: 20
-                    tint: powerMouse.containsMouse || powerPopup.open ? Theme.dangerStrong : Theme.danger
-                    scale: powerMouse.pressed ? 0.86 : (powerMouse.containsMouse ? 1.08 : 1)
-
-                    Behavior on tint {
-                      MotionColorAnimation {
-                        role: MotionNumberAnimation.Feedback
-                      }
-                    }
-                    Behavior on scale {
-                      MotionNumberAnimation {
-                        role: MotionNumberAnimation.Feedback
-                      }
-                    }
-
-                    MouseArea {
-                      id: powerMouse
-                      anchors.fill: parent
-                      hoverEnabled: true
-                      cursorShape: Qt.PointingHandCursor
-                      onClicked: powerPopup.request("toggle")
-                    }
-                  }
+                  PowerButton { id: powerIcon; Layout.preferredHeight: root.barHeight }
                 }
               }
             }
@@ -694,7 +675,15 @@ Scope {
                 }
               }
 
+              BarFeedback {
+                width: parent.width + 12
+                hovered: portraitClockTargetMouse.containsMouse
+                pressed: portraitClockTargetMouse.pressed
+              }
+
               MouseArea {
+                id: portraitClockTargetMouse
+                hoverEnabled: true
                 anchors.fill: parent
                 cursorShape: Qt.PointingHandCursor
                 onClicked: root.calendarToggleRequested(portraitClockTarget)
@@ -723,34 +712,7 @@ Scope {
                 onClicked: root.controlCenterToggleRequested()
               }
 
-              ShellSymbol {
-                id: portraitPowerIcon
-                Layout.preferredWidth: barSpacing.actionSize
-                Layout.preferredHeight: root.portraitPrimaryHeight
-                symbol: "power"
-                size: 20
-                tint: portraitPowerMouse.containsMouse || powerPopup.open ? Theme.dangerStrong : Theme.danger
-                scale: portraitPowerMouse.pressed ? 0.86 : (portraitPowerMouse.containsMouse ? 1.08 : 1)
-
-                Behavior on tint {
-                  MotionColorAnimation {
-                    role: MotionNumberAnimation.Feedback
-                  }
-                }
-                Behavior on scale {
-                  MotionNumberAnimation {
-                    role: MotionNumberAnimation.Feedback
-                  }
-                }
-
-                MouseArea {
-                  id: portraitPowerMouse
-                  anchors.fill: parent
-                  hoverEnabled: true
-                  cursorShape: Qt.PointingHandCursor
-                  onClicked: powerPopup.request("toggle")
-                }
-              }
+              PowerButton { id: portraitPowerIcon; Layout.preferredHeight: root.portraitPrimaryHeight }
             }
 
             RowLayout {
@@ -1134,17 +1096,16 @@ Scope {
     Layout.preferredWidth: preferredWidth
     Layout.preferredHeight: targetHeight
 
+    BarFeedback {
+      visible: segment.clickable
+      hovered: segmentMouse.containsMouse
+      pressed: segmentMouse.pressed
+    }
+
     Row {
       id: content
       anchors.centerIn: parent
       spacing: barSpacing.contentGap
-      scale: segmentMouse.pressed ? 0.92 : (segment.hovered ? 1.035 : 1)
-
-      Behavior on scale {
-        MotionNumberAnimation {
-          role: MotionNumberAnimation.Feedback
-        }
-      }
 
       Text {
         visible: segment.symbol.length === 0
@@ -1181,11 +1142,8 @@ Scope {
       anchors.fill: parent
       hoverEnabled: true
       cursorShape: segment.clickable ? Qt.PointingHandCursor : Qt.ArrowCursor
-      acceptedButtons: Qt.LeftButton
-      onClicked: {
-        if (segment.clickable)
-          segment.clicked();
-      }
+      acceptedButtons: segment.clickable ? Qt.LeftButton : Qt.NoButton
+      onClicked: segment.clicked()
     }
   }
 
@@ -1383,6 +1341,27 @@ Scope {
     }
   }
 
+  component PowerButton: MouseArea {
+    id: powerButton
+    Layout.preferredWidth: barSpacing.actionSize
+    hoverEnabled: true
+    cursorShape: Qt.PointingHandCursor
+    onClicked: powerPopup.request("toggle")
+
+    BarFeedback {
+      hovered: powerButton.containsMouse
+      pressed: powerButton.pressed
+      tint: Theme.danger
+    }
+
+    ShellSymbol {
+      anchors.centerIn: parent
+      symbol: "power"
+      size: 20
+      tint: powerPopup.open ? Theme.dangerStrong : Theme.danger
+    }
+  }
+
   component NotificationSegment: Item {
     id: notif
     readonly property string icon: dnd ? (unread ? "" : "") : (unread ? "" : "")
@@ -1394,6 +1373,11 @@ Scope {
     Layout.preferredWidth: barSpacing.actionSize
     Layout.preferredHeight: targetHeight
 
+    BarFeedback {
+      hovered: notificationMouse.containsMouse
+      pressed: notificationMouse.pressed
+    }
+
     Text {
       id: notificationIcon
       anchors.centerIn: parent
@@ -1402,13 +1386,6 @@ Scope {
       font.family: Theme.fontFamily
       font.pixelSize: 19
       font.bold: true
-      scale: notificationMouse.pressed ? 0.88 : (notificationMouse.containsMouse ? 1.06 : 1)
-
-      Behavior on scale {
-        MotionNumberAnimation {
-          role: MotionNumberAnimation.Feedback
-        }
-      }
     }
 
     Rectangle {
@@ -1442,13 +1419,6 @@ Scope {
     hoverEnabled: true
     acceptedButtons: Qt.LeftButton | Qt.RightButton
     cursorShape: Qt.PointingHandCursor
-    scale: pressed ? 0.86 : (containsMouse ? 1.08 : 1)
-
-    Behavior on scale {
-      MotionNumberAnimation {
-        role: MotionNumberAnimation.Feedback
-      }
-    }
 
     function openMenu() {
       trayMenuPopup.openFor(trayIcon.item, trayIcon, trayIcon.trackShelfMenu ? trayShelfBox : null);
@@ -1474,6 +1444,13 @@ Scope {
       }
     }
 
+    BarFeedback {
+      width: parent.width + 4
+      height: Math.min(parent.height + 4, 28)
+      hovered: trayIcon.containsMouse
+      pressed: trayIcon.pressed
+    }
+
     IconImage {
       width: root.trayIconImageSize
       height: root.trayIconImageSize
@@ -1491,26 +1468,19 @@ Scope {
     Layout.preferredWidth: root.trayOverflowButtonWidth
     Layout.preferredHeight: root.portraitMode ? 36 : 24
     radius: root.portraitMode ? 11 : 8
-    color: overflow.hovered || root.trayShelfOpen ? Theme.surfaceAccent : "transparent"
+    color: "transparent"
     border.color: root.trayShelfPinned ? Qt.alpha(Theme.accent, 0.72) : "transparent"
     border.width: 1
 
-    scale: overflowMouse.pressed ? 0.9 : (overflow.hovered ? 1.04 : 1)
-
-    Behavior on color {
-      MotionColorAnimation {
-        role: MotionNumberAnimation.Feedback
-      }
-    }
     Behavior on border.color {
       MotionColorAnimation {
         role: MotionNumberAnimation.Feedback
       }
     }
-    Behavior on scale {
-      MotionNumberAnimation {
-        role: MotionNumberAnimation.Feedback
-      }
+
+    BarFeedback {
+      hovered: overflow.hovered || root.trayShelfOpen
+      pressed: overflowMouse.pressed
     }
 
     Item {

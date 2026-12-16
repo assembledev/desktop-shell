@@ -17,7 +17,6 @@ Item {
   required property color activeColor
   required property color textColor
   required property color mutedColor
-  required property color hoverColor
 
   property bool expandActive: true
   property int compactWidth: 68
@@ -42,7 +41,6 @@ Item {
   readonly property string displayTitle: activeTitle.length > 0
     ? activeTitle
     : (occupied ? "Workspace " + label : "Empty workspace")
-  readonly property bool hovered: pointer.containsMouse
 
   signal clicked
   signal moveMenuRequested(Item button)
@@ -50,8 +48,6 @@ Item {
   implicitWidth: expanded ? expandedWidth : compactWidth
   implicitHeight: targetHeight
   clip: true
-  scale: pointer.pressed ? 0.965 : (root.hovered ? 1.018 : 1)
-  transformOrigin: Item.Center
   Layout.preferredWidth: implicitWidth
   Layout.minimumWidth: implicitWidth
   Layout.maximumWidth: implicitWidth
@@ -75,20 +71,9 @@ Item {
     }
   }
 
-  Behavior on scale {
-    MotionNumberAnimation { role: MotionNumberAnimation.Feedback }
-  }
-
-  Rectangle {
-    anchors.fill: parent
-    anchors.topMargin: 3
-    anchors.bottomMargin: 2
-    radius: 9
-    color: root.hovered ? root.hoverColor : "transparent"
-
-    Behavior on color {
-      MotionColorAnimation { role: MotionNumberAnimation.Feedback }
-    }
+  BarFeedback {
+    hovered: pointer.containsMouse
+    pressed: pointer.pressed
   }
 
   Rectangle {

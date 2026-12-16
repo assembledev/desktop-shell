@@ -180,7 +180,6 @@ RowLayout {
       activeColor: root.outputFocused ? Theme.info : Theme.textMuted
       textColor: Theme.textPrimary
       mutedColor: Theme.textMuted
-      hoverColor: Theme.surfaceAccent
       compactWidth: root.compactWidth
       expandedWidth: root.expandedWidth
       expandActive: root.expandActive
@@ -216,12 +215,10 @@ RowLayout {
     Layout.preferredHeight: targetHeight
     color: "transparent"
     radius: 0
-    scale: wsPointer.pressed ? 0.94 : (wsPointer.containsMouse ? 1.04 : 1)
 
-    Behavior on scale {
-      MotionNumberAnimation {
-        role: MotionNumberAnimation.Feedback
-      }
+    BarFeedback {
+      hovered: wsPointer.containsMouse
+      pressed: wsPointer.pressed
     }
 
     Text {

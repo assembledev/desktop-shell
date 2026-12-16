@@ -80,24 +80,12 @@ Item {
 
           Layout.preferredWidth: statusContent.implicitWidth + network.itemPadding + trailingPadding
           Layout.preferredHeight: network.targetHeight
-          scale: itemMouse.pressed ? 0.94 : (itemMouse.containsMouse ? 1.025 : 1)
 
-          Behavior on scale {
-            MotionNumberAnimation { role: MotionNumberAnimation.Feedback }
-          }
-
-          Rectangle {
-            anchors.centerIn: parent
-            width: parent.width
-            height: 24
-            radius: 7
-            color: statusItem.failed
-              ? Qt.alpha(Theme.danger, itemMouse.containsMouse ? 0.18 : 0.09)
-              : (itemMouse.containsMouse ? Theme.surfaceAccent : "transparent")
-
-            Behavior on color {
-              MotionColorAnimation { role: MotionNumberAnimation.Feedback }
-            }
+          BarFeedback {
+            hovered: itemMouse.containsMouse
+            pressed: itemMouse.pressed
+            tint: statusItem.failed ? Theme.danger : Theme.accent
+            idleOpacity: statusItem.failed ? 0.09 : 0
           }
 
           Row {
@@ -153,15 +141,19 @@ Item {
 
         ShellButton {
           id: detailsArrow
+          readonly property bool expanded: hasProfiles ? network.profileDetailsId === modelData.id : network.tailscaleDetailsOpen
           visible: hasDetails
           colors: Theme
-          glyph: !hasProfiles && network.tailscaleDetailsOpen ? "up" : "down"
+          glyph: expanded ? "up" : "down"
           Accessible.name: hasProfiles ? (modelData.label || modelData.id) + " profiles" : "Tailscale peers"
           Layout.preferredWidth: 20
           Layout.preferredHeight: 28
           horizontalPadding: 2
-          flatAction: true
-          accent: (hasProfiles ? network.profileDetailsId === modelData.id : network.tailscaleDetailsOpen) ? Theme.info : Theme.textPrimary
+          background: BarFeedback {
+            hovered: detailsArrow.hovered || detailsArrow.visualFocus
+            pressed: detailsArrow.down
+          }
+          accent: expanded ? Theme.info : Theme.textMuted
           onClicked: hasProfiles ? network.profilesRequested(modelData.id, detailsArrow) : network.tailscaleDetailsRequested(detailsArrow)
         }
 
