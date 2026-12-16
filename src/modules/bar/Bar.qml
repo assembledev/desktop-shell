@@ -443,7 +443,7 @@ Scope {
                 anchors.centerIn: parent
                 anchors.verticalCenterOffset: root.textOpticalYOffset
                 text: root.desktopClockText
-                color: Theme.textPrimary
+                color: clockFeedback.foreground
                 font.family: Theme.uiFontFamily
                 font.pixelSize: 16
                 font.weight: Font.DemiBold
@@ -466,10 +466,11 @@ Scope {
                 height: implicitHeight
                 elapsed: root.recordingElapsed
                 clockTime: root.clockTimeText
+                clockColor: clockFeedback.foreground
               }
 
               BarFeedback {
-                width: parent.width + 12
+                id: clockFeedback
                 hovered: clockTargetMouse.containsMouse
                 pressed: clockTargetMouse.pressed
               }
@@ -658,7 +659,7 @@ Scope {
                 Text {
                   anchors.horizontalCenter: parent.horizontalCenter
                   text: root.clockTimeText
-                  color: Theme.textPrimary
+                  color: portraitClockFeedback.foreground
                   font.family: Theme.uiFontFamily
                   font.pixelSize: 18
                   font.bold: true
@@ -676,7 +677,7 @@ Scope {
               }
 
               BarFeedback {
-                width: parent.width + 12
+                id: portraitClockFeedback
                 hovered: portraitClockTargetMouse.containsMouse
                 pressed: portraitClockTargetMouse.pressed
               }
@@ -1097,8 +1098,9 @@ Scope {
     Layout.preferredHeight: targetHeight
 
     BarFeedback {
-      visible: segment.clickable
-      hovered: segmentMouse.containsMouse
+      id: segmentFeedback
+      restingColor: segment.textColor
+      hovered: segment.clickable && segment.hovered
       pressed: segmentMouse.pressed
     }
 
@@ -1110,6 +1112,7 @@ Scope {
       Text {
         visible: segment.symbol.length === 0
         text: segment.icon
+        scale: segmentFeedback.iconScale
         color: segment.iconColor
         font.family: Theme.fontFamily
         font.pixelSize: 16
@@ -1121,6 +1124,7 @@ Scope {
       ShellSymbol {
         visible: segment.symbol.length > 0
         symbol: segment.symbol
+        scale: segmentFeedback.iconScale
         tint: segment.iconColor
         size: segment.symbolSize
         anchors.verticalCenter: parent.verticalCenter
@@ -1128,7 +1132,7 @@ Scope {
 
       Text {
         text: segment.label
-        color: segment.textColor
+        color: segmentFeedback.foreground
         font.family: Theme.uiFontFamily
         font.pixelSize: 16
         font.weight: Font.Medium
@@ -1197,6 +1201,7 @@ Scope {
     id: indicator
     property string elapsed: "00:00"
     property string clockTime: ""
+    property color clockColor: Theme.textPrimary
 
     implicitWidth: content.implicitWidth + 20
     implicitHeight: 24
@@ -1277,7 +1282,7 @@ Scope {
         anchors.verticalCenter: parent.verticalCenter
         anchors.verticalCenterOffset: root.textOpticalYOffset
         text: indicator.clockTime
-        color: Theme.textPrimary
+        color: indicator.clockColor
         font.family: Theme.uiFontFamily
         font.pixelSize: 12
         font.bold: true
@@ -1349,14 +1354,15 @@ Scope {
     onClicked: powerPopup.request("toggle")
 
     BarFeedback {
+      id: feedback
       hovered: powerButton.containsMouse
       pressed: powerButton.pressed
-      tint: Theme.danger
     }
 
     ShellSymbol {
       anchors.centerIn: parent
       symbol: "power"
+      scale: feedback.iconScale
       size: 20
       tint: powerPopup.open ? Theme.dangerStrong : Theme.danger
     }
@@ -1374,6 +1380,7 @@ Scope {
     Layout.preferredHeight: targetHeight
 
     BarFeedback {
+      id: feedback
       hovered: notificationMouse.containsMouse
       pressed: notificationMouse.pressed
     }
@@ -1382,7 +1389,8 @@ Scope {
       id: notificationIcon
       anchors.centerIn: parent
       text: notif.icon
-      color: Theme.textPrimary
+      scale: feedback.iconScale
+      color: feedback.foreground
       font.family: Theme.fontFamily
       font.pixelSize: 19
       font.bold: true
@@ -1445,8 +1453,7 @@ Scope {
     }
 
     BarFeedback {
-      width: parent.width + 4
-      height: Math.min(parent.height + 4, 28)
+      id: feedback
       hovered: trayIcon.containsMouse
       pressed: trayIcon.pressed
     }
@@ -1456,6 +1463,7 @@ Scope {
       height: root.trayIconImageSize
       anchors.centerIn: parent
       source: trayIcon.item.icon
+      scale: feedback.iconScale
     }
   }
 
@@ -1479,6 +1487,7 @@ Scope {
     }
 
     BarFeedback {
+      id: feedback
       hovered: overflow.hovered || root.trayShelfOpen
       pressed: overflowMouse.pressed
     }
@@ -1496,6 +1505,7 @@ Scope {
           x: 3 + index * 6
           anchors.verticalCenter: parent.verticalCenter
           source: overflow.items[index]?.icon || ""
+          scale: feedback.iconScale
           opacity: index === 0 ? 0.68 : 1
         }
       }
@@ -1515,7 +1525,7 @@ Scope {
           anchors.centerIn: parent
           anchors.verticalCenterOffset: root.textOpticalYOffset
           text: overflow.items.length > 9 ? "9+" : String(overflow.items.length)
-          color: Theme.textPrimary
+          color: feedback.foreground
           font.family: Theme.uiFontFamily
           font.pixelSize: overflow.items.length > 9 ? 8 : 9
           font.bold: true

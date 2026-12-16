@@ -82,10 +82,9 @@ Item {
           Layout.preferredHeight: network.targetHeight
 
           BarFeedback {
+            id: statusFeedback
             hovered: itemMouse.containsMouse
             pressed: itemMouse.pressed
-            tint: statusItem.failed ? Theme.danger : Theme.accent
-            idleOpacity: statusItem.failed ? 0.09 : 0
           }
 
           Row {
@@ -99,6 +98,7 @@ Item {
               width: 18
               height: 18
               anchors.verticalCenter: parent.verticalCenter
+              scale: statusFeedback.iconScale
               source: modelData.icon || ""
               fillMode: Image.PreserveAspectFit
               sourceSize.width: Math.max(1, Math.ceil(width * Screen.devicePixelRatio))
@@ -113,7 +113,7 @@ Item {
               text: statusItem.failed
                 ? ((modelData.label || statusItem.currentStatus.text || "Network") + " !")
                 : (statusItem.currentStatus.text || modelData.label || "")
-              color: statusItem.failed ? Theme.danger : Theme.textPrimary
+              color: statusItem.failed ? Theme.danger : statusFeedback.foreground
               font.family: Theme.uiFontFamily
               font.pixelSize: 16
               font.weight: Font.Medium
@@ -139,22 +139,36 @@ Item {
           }
         }
 
-        ShellButton {
+        ShellButtonBase {
           id: detailsArrow
           readonly property bool expanded: hasProfiles ? network.profileDetailsId === modelData.id : network.tailscaleDetailsOpen
           visible: hasDetails
-          colors: Theme
-          glyph: expanded ? "up" : "down"
+          hoverEnabled: true
+          focusPolicy: Qt.StrongFocus
+          padding: 0
+          background: null
           Accessible.name: hasProfiles ? (modelData.label || modelData.id) + " profiles" : "Tailscale peers"
           Layout.preferredWidth: 20
           Layout.preferredHeight: 28
-          horizontalPadding: 2
-          background: BarFeedback {
+          onClicked: hasProfiles ? network.profilesRequested(modelData.id, detailsArrow) : network.tailscaleDetailsRequested(detailsArrow)
+
+          HoverHandler { cursorShape: Qt.PointingHandCursor }
+
+          BarFeedback {
+            id: arrowFeedback
             hovered: detailsArrow.hovered || detailsArrow.visualFocus
             pressed: detailsArrow.down
+            restingColor: detailsArrow.expanded ? Theme.info : Theme.textMuted
           }
-          accent: expanded ? Theme.info : Theme.textMuted
-          onClicked: hasProfiles ? network.profilesRequested(modelData.id, detailsArrow) : network.tailscaleDetailsRequested(detailsArrow)
+
+          contentItem: ShellSymbol {
+            symbol: "down"
+            size: 16
+            tint: arrowFeedback.foreground
+            scale: arrowFeedback.iconScale
+            rotation: detailsArrow.expanded ? 180 : 0
+            Behavior on rotation { MotionNumberAnimation {} }
+          }
         }
 
         Rectangle {

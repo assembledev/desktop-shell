@@ -72,6 +72,8 @@ Item {
   }
 
   BarFeedback {
+    id: feedback
+    restingColor: root.active ? root.activeColor : root.textColor
     hovered: pointer.containsMouse
     pressed: pointer.pressed
   }
@@ -103,6 +105,7 @@ Item {
         readonly property int count: root.shownApplicationCount
         readonly property int iconSize: expandedLayout ? 22 : (count === 1 ? 21 : count === 2 ? 18 : 17)
 
+        scale: feedback.iconScale
         width: iconSize
         height: iconSize
         x: {
@@ -160,6 +163,7 @@ Item {
       x: root.expanded ? root.expandedIconOriginX : root.compactIconOriginX
       anchors.verticalCenter: parent.verticalCenter
       text: ""
+      scale: feedback.iconScale
       color: root.mutedColor
       font.family: Theme.fontFamily
       font.pixelSize: 18
@@ -177,7 +181,7 @@ Item {
         id: workspaceText
         anchors.fill: parent
         text: root.label
-        color: root.active ? root.activeColor : root.textColor
+        color: feedback.foreground
         opacity: root.active ? 1 : root.inactiveOpacity
         font.family: Theme.uiFontFamily
         font.pixelSize: 17
