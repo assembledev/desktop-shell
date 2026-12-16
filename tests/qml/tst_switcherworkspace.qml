@@ -30,6 +30,19 @@ TestCase {
     compare(ids("right"), [3, 1, 2, 9]);
   }
 
+  function test_single_tiled_window_fills_preview_in_every_layout() {
+    const monitor = { width: 2880, height: 1800, scale: 2 };
+    const win = { address: "a", at: [0, 37], size: [1440, 863] };
+    for (const mode of ["monocle", "dwindle", "scrolling"]) {
+      const preview = SwitcherLayout.previewLayout(mode, 280, 189, monitor, [win]);
+      compare(preview.tiles.a, { x: 0, y: 0, width: 280, height: 189 });
+      compare(preview.extent, 280);
+    }
+    const floating = { address: "b", at: [360, 225], size: [720, 450], floating: true };
+    const preview = SwitcherLayout.previewLayout("dwindle", 288, 180, monitor, [floating]);
+    compare(preview.tiles.b, { x: 72, y: 45, width: 144, height: 90 });
+  }
+
   function test_layout_previews() {
     const monitor = { x: 1200, y: 0, width: 2400, height: 1600, scale: 2 };
     const windows = [

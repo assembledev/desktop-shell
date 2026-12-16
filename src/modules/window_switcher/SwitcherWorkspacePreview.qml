@@ -89,7 +89,7 @@ Rectangle {
     anchors.leftMargin: 8
     anchors.rightMargin: 8
     anchors.topMargin: 34
-    anchors.bottomMargin: workspaceCard.windows.length > 0 && (workspaceCard.scrolling || workspaceCard.monocle) ? 22 : 8
+    anchors.bottomMargin: workspaceCard.windows.length > 1 && (workspaceCard.scrolling || workspaceCard.monocle) ? 22 : 8
 
     DropArea {
       anchors.fill: parent

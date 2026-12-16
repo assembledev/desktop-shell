@@ -63,10 +63,15 @@ function tapeBounds(windows, monitor, width) {
 }
 
 function previewLayout(mode, frameWidth, frameHeight, monitor, windows) {
+  const tiles = Object.create(null);
+  if (windows.length === 1 && !windows[0].floating) {
+    tiles[windows[0].address] = { x: 0, y: 0, width: frameWidth, height: frameHeight };
+    return { tiles, extent: frameWidth, viewportX: 0, screenWidth: frameWidth, spans: [] };
+  }
+
   const size = monitorSize(monitor);
   const scale = Math.min(frameWidth / size.width, frameHeight / size.height);
   const origin = { x: Number(monitor?.x || 0), y: Number(monitor?.y || 0) };
-  const tiles = Object.create(null);
   const screenWidth = size.width * scale;
   const screenHeight = size.height * scale;
   const tape = mode === "scrolling" ? tapeBounds(windows, monitor, size.width) : null;
@@ -75,17 +80,14 @@ function previewLayout(mode, frameWidth, frameHeight, monitor, windows) {
   const viewportX = screenX - (tape?.left || 0) * scale;
   let extent = Math.max(frameWidth, (tape?.width || size.width) * scale);
 
-  if (mode === "monocle") {
+  if (mode === "monocle" && windows.length > 1) {
     const margin = 8;
     const gap = 8;
-    const width = windows.length === 1
-      ? Math.min(frameWidth - 2 * margin, (frameHeight - 2 * margin) * 1.65)
-      : (frameWidth - 2 * margin - gap) / 2;
+    const width = (frameWidth - 2 * margin - gap) / 2;
     const height = Math.min(frameHeight - 2 * margin, width * 0.78 + 22);
-    const x = windows.length === 1 ? (frameWidth - width) / 2 : margin;
-    extent = Math.max(frameWidth, x + windows.length * (width + gap) - gap + margin);
+    extent = 2 * margin + windows.length * (width + gap) - gap;
     windows.forEach((win, index) => {
-      tiles[win.address] = { x: x + index * (width + gap), y: (frameHeight - height) / 2, width, height };
+      tiles[win.address] = { x: margin + index * (width + gap), y: (frameHeight - height) / 2, width, height };
     });
   } else {
     for (const win of windows) {
