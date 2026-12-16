@@ -113,7 +113,7 @@ Item {
               text: statusItem.failed
                 ? ((modelData.label || statusItem.currentStatus.text || "Network") + " !")
                 : (statusItem.currentStatus.text || modelData.label || "")
-              color: statusItem.failed ? Theme.danger : statusFeedback.foreground
+              color: statusItem.failed ? Theme.danger : Theme.textPrimary
               font.family: Theme.uiFontFamily
               font.pixelSize: 16
               font.weight: Font.Medium
@@ -158,13 +158,12 @@ Item {
             id: arrowFeedback
             hovered: detailsArrow.hovered || detailsArrow.visualFocus
             pressed: detailsArrow.down
-            restingColor: detailsArrow.expanded ? Theme.info : Theme.textMuted
           }
 
           contentItem: ShellSymbol {
             symbol: "down"
             size: 16
-            tint: arrowFeedback.foreground
+            tint: detailsArrow.expanded ? Theme.info : Theme.textMuted
             scale: arrowFeedback.iconScale
             rotation: detailsArrow.expanded ? 180 : 0
             Behavior on rotation { MotionNumberAnimation {} }

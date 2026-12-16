@@ -216,19 +216,12 @@ RowLayout {
     color: "transparent"
     radius: 0
 
-    BarFeedback {
-      id: feedback
-      restingColor: wsButton.active ? Theme.info : Theme.textPrimary
-      hovered: wsPointer.containsMouse
-      pressed: wsPointer.pressed
-    }
-
     Text {
       id: wsText
       anchors.centerIn: parent
       anchors.verticalCenterOffset: root.textOpticalYOffset
       text: wsButton.label
-      color: feedback.foreground
+      color: wsButton.active ? Theme.info : Theme.textPrimary
       opacity: wsButton.active ? 1 : wsButton.inactiveOpacity
       font.family: Theme.uiFontFamily
       font.pixelSize: 16
@@ -243,7 +236,7 @@ RowLayout {
       width: parent.width - 8
       height: 3
       radius: 2
-      color: Theme.info
+      color: wsText.color
     }
 
     MouseArea {

@@ -443,7 +443,7 @@ Scope {
                 anchors.centerIn: parent
                 anchors.verticalCenterOffset: root.textOpticalYOffset
                 text: root.desktopClockText
-                color: clockFeedback.foreground
+                color: Theme.textPrimary
                 font.family: Theme.uiFontFamily
                 font.pixelSize: 16
                 font.weight: Font.DemiBold
@@ -466,18 +466,9 @@ Scope {
                 height: implicitHeight
                 elapsed: root.recordingElapsed
                 clockTime: root.clockTimeText
-                clockColor: clockFeedback.foreground
-              }
-
-              BarFeedback {
-                id: clockFeedback
-                hovered: clockTargetMouse.containsMouse
-                pressed: clockTargetMouse.pressed
               }
 
               MouseArea {
-                id: clockTargetMouse
-                hoverEnabled: true
                 anchors.fill: parent
                 cursorShape: Qt.PointingHandCursor
                 onClicked: root.calendarToggleRequested(clockTarget)
@@ -659,7 +650,7 @@ Scope {
                 Text {
                   anchors.horizontalCenter: parent.horizontalCenter
                   text: root.clockTimeText
-                  color: portraitClockFeedback.foreground
+                  color: Theme.textPrimary
                   font.family: Theme.uiFontFamily
                   font.pixelSize: 18
                   font.bold: true
@@ -676,15 +667,7 @@ Scope {
                 }
               }
 
-              BarFeedback {
-                id: portraitClockFeedback
-                hovered: portraitClockTargetMouse.containsMouse
-                pressed: portraitClockTargetMouse.pressed
-              }
-
               MouseArea {
-                id: portraitClockTargetMouse
-                hoverEnabled: true
                 anchors.fill: parent
                 cursorShape: Qt.PointingHandCursor
                 onClicked: root.calendarToggleRequested(portraitClockTarget)
@@ -1099,7 +1082,6 @@ Scope {
 
     BarFeedback {
       id: segmentFeedback
-      restingColor: segment.textColor
       hovered: segment.clickable && segment.hovered
       pressed: segmentMouse.pressed
     }
@@ -1132,7 +1114,7 @@ Scope {
 
       Text {
         text: segment.label
-        color: segmentFeedback.foreground
+        color: segment.textColor
         font.family: Theme.uiFontFamily
         font.pixelSize: 16
         font.weight: Font.Medium
@@ -1201,7 +1183,6 @@ Scope {
     id: indicator
     property string elapsed: "00:00"
     property string clockTime: ""
-    property color clockColor: Theme.textPrimary
 
     implicitWidth: content.implicitWidth + 20
     implicitHeight: 24
@@ -1282,7 +1263,7 @@ Scope {
         anchors.verticalCenter: parent.verticalCenter
         anchors.verticalCenterOffset: root.textOpticalYOffset
         text: indicator.clockTime
-        color: indicator.clockColor
+        color: Theme.textPrimary
         font.family: Theme.uiFontFamily
         font.pixelSize: 12
         font.bold: true
@@ -1390,7 +1371,7 @@ Scope {
       anchors.centerIn: parent
       text: notif.icon
       scale: feedback.iconScale
-      color: feedback.foreground
+      color: Theme.textPrimary
       font.family: Theme.fontFamily
       font.pixelSize: 19
       font.bold: true
@@ -1525,7 +1506,7 @@ Scope {
           anchors.centerIn: parent
           anchors.verticalCenterOffset: root.textOpticalYOffset
           text: overflow.items.length > 9 ? "9+" : String(overflow.items.length)
-          color: feedback.foreground
+          color: Theme.textPrimary
           font.family: Theme.uiFontFamily
           font.pixelSize: overflow.items.length > 9 ? 8 : 9
           font.bold: true

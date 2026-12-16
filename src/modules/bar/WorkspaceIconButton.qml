@@ -73,7 +73,6 @@ Item {
 
   BarFeedback {
     id: feedback
-    restingColor: root.active ? root.activeColor : root.textColor
     hovered: pointer.containsMouse
     pressed: pointer.pressed
   }
@@ -181,7 +180,7 @@ Item {
         id: workspaceText
         anchors.fill: parent
         text: root.label
-        color: feedback.foreground
+        color: root.active ? root.activeColor : root.textColor
         opacity: root.active ? 1 : root.inactiveOpacity
         font.family: Theme.uiFontFamily
         font.pixelSize: 17
