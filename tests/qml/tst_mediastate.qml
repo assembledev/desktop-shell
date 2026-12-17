@@ -50,6 +50,19 @@ TestCase {
     compare(Media.subtitle({ title: "One", artist: "One", album: "Music", playerName: "Music" }), "");
   }
 
+  function test_playerctld_outlives_last_player() {
+    const proxy = { dbusName: "org.mpris.MediaPlayer2.playerctld", isPlaying: true, trackTitle: "Old" };
+    const real = { dbusName: "org.mpris.MediaPlayer2.mpv", playbackState: 2 };
+    const players = [proxy, real].filter(Media.isDirectPlayer);
+    compare(Media.selectPlayer(players, proxy, proxy, 2), real);
+    compare(Commands.command(players, real, "play", proxy.dbusName).error.code, "not-found");
+
+    const remaining = [proxy].filter(Media.isDirectPlayer);
+    const active = Media.selectPlayer(remaining, real, proxy, 2);
+    compare(active, null);
+    compare(Commands.snapshot(remaining, active).players.length, 0);
+  }
+
   function test_paused_before_idle_and_sticky_resume() {
     const idle = { playbackState: 0 };
     const paused = { playbackState: 2, canPlay: true, canControl: true };

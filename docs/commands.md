@@ -251,7 +251,8 @@ $ desktop-shell media next org.mpris.MediaPlayer2.example
 
 Controls are `play`, `pause`, `toggle`, `stop`, `next`, and `previous`. The
 optional player is its exact MPRIS D-Bus name; omission selects the same active
-player as the shell. Queries expose track metadata, playback, position/length
+player as the shell. The shell excludes the `playerctld` proxy from queries
+and controls. Queries expose track metadata, playback, position/length
 in seconds when supported, and supported controls. Unsupported actions fail.
 Actions acknowledge the request with `{accepted:true,...}`; query playback
 state separately to observe completion.

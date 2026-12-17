@@ -11,6 +11,7 @@ import "MediaCommands.js" as MediaCommands
 Scope {
   id: root
 
+  readonly property var players: Mpris.players.values.filter(MediaState.isDirectPlayer)
   property MprisPlayer activePlayer: null
   property var currentTrack: null
   // Never send controls to another session while metadata is settling.
@@ -23,10 +24,10 @@ Scope {
   IpcHandler {
     target: "media"
     function status(): string {
-      return JSON.stringify(MediaCommands.snapshot(Mpris.players.values, root.selectedPlayer(), root.durationFor));
+      return JSON.stringify(MediaCommands.snapshot(root.players, root.selectedPlayer(), root.durationFor));
     }
     function command(action: string, player: string): string {
-      return JSON.stringify(MediaCommands.command(Mpris.players.values, root.selectedPlayer(), action, player));
+      return JSON.stringify(MediaCommands.command(root.players, root.selectedPlayer(), action, player));
     }
   }
 
@@ -38,7 +39,7 @@ Scope {
   // IPC can query the latest state. Keep the displayed player paired with
   // its track while a player and its mirrors report playback changes in turn.
   function selectedPlayer() {
-    return MediaState.selectPlayer(Mpris.players.values, activePlayer, preferredPlayer,
+    return MediaState.selectPlayer(players, activePlayer, preferredPlayer,
                                    MprisPlaybackState.Paused, durationFor);
   }
 
@@ -84,12 +85,17 @@ Scope {
     id: observers
     model: Mpris.players
     // Players such as mpv may already be playing when MPRIS discovers them.
-    onObjectAdded: (index, object) => root.scheduleUpdate(object.modelData)
+    onObjectAdded: (index, object) => {
+      if (object.enabled)
+        root.scheduleUpdate(object.modelData);
+    }
     onObjectRemoved: root.scheduleUpdate()
 
     Connections {
       required property MprisPlayer modelData
       target: modelData
+      // A late mirror event must not overwrite the newest real player.
+      enabled: MediaState.isDirectPlayer(modelData)
 
       // Browsers can withdraw a valid duration before the UI settles.
       // Keep it for this player's current track only.

@@ -74,6 +74,12 @@ function sameTrack(previous, next) {
     : previous.fingerprint === next.fingerprint;
 }
 
+// playerctld mirrors another player. When the last player exits its property
+// reads fail, leaving Quickshell with the previous playback state and title.
+function isDirectPlayer(player) {
+  return player.dbusName !== "org.mpris.MediaPlayer2.playerctld";
+}
+
 function selectPlayer(players, current, preferred, paused, durationFor = trackDuration) {
   const playing = players.filter(p => p.isPlaying);
   if (!playing.length) {
