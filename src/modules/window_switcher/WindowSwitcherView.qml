@@ -115,7 +115,7 @@ Scope {
   onOutputSizeChanged: {
     if (open) {
       Hyprland.refreshMonitors();
-      refreshTimer.restart();
+      Qt.callLater(root.refreshState);
     }
   }
 
@@ -154,6 +154,13 @@ Scope {
 
   function windowByAddress(address) {
     return windowsByAddress[String(address || "")] ?? null;
+  }
+
+  function windowTitle(win) {
+    if (!win)
+      return "Windows";
+    const live = captureSourcesByAddress[addressOf(win)];
+    return (live?.title ?? win.title) || win.class || "Window";
   }
 
   function windowsForWorkspace(workspace) {
@@ -468,7 +475,7 @@ Scope {
   }
 
   function acceptClientSnapshot(clients) {
-    if (stateRefreshQueued) {
+    if (!open || stateRefreshQueued) {
       finishClientSnapshot();
       return;
     }
@@ -490,11 +497,11 @@ Scope {
     const queued = stateRefreshQueued;
     stateRefreshQueued = false;
     if (queued && open)
-      Qt.callLater(function() { if (root.open) refreshState(); });
+      Qt.callLater(root.refreshState);
   }
 
   function refreshState() {
-    if (!clientSnapshot.request())
+    if (open && !clientSnapshot.request())
       stateRefreshQueued = true;
   }
 
@@ -587,7 +594,6 @@ Scope {
       return;
     selectedAddress = address;
     hyprland.moveWindowToWorkspace(address, workspace);
-    refreshTimer.restart();
   }
 
   function swapWindow(address, targetAddress) {
@@ -595,12 +601,11 @@ Scope {
       return;
     selectedAddress = address;
     hyprland.swapWindow(address, targetAddress);
-    refreshTimer.restart();
+    Qt.callLater(root.refreshState);
   }
 
   function closeWindow(address) {
     hyprland.closeWindow(address);
-    refreshTimer.restart();
   }
 
   function finishDrag() {
@@ -621,12 +626,6 @@ Scope {
 
     dropWorkspace = 0;
     dropWindow = "";
-  }
-
-  Timer {
-    id: refreshTimer
-    interval: 160
-    onTriggered: root.refreshState()
   }
 
   Timer {
@@ -666,13 +665,20 @@ Scope {
           root.repairSelection();
         }
       }
-      if (root.open && (layoutChanged
-          || ["openwindow", "closewindow", "movewindowv2", "windowtitlev2", "changefloatingmode"].includes(event.name))) {
-        if (clientSnapshot.pending)
-          root.stateRefreshQueued = true;
-        else
-          refreshTimer.restart();
+      if (!root.open)
+        return;
+      if (event.name === "windowtitlev2") {
+        // The preview already tracks the live title for Wayland toplevels.
+        const address = HyprlandWindow.normalizedAddress(event.data.split(",", 1)[0]);
+        if (root.captureSourcesByAddress[address])
+          return;
+      } else if (!layoutChanged && !["openwindow", "closewindow", "movewindowv2", "changefloatingmode"].includes(event.name)) {
+        return;
       }
+      if (clientSnapshot.pending)
+        root.stateRefreshQueued = true;
+      else
+        Qt.callLater(root.refreshState);
     }
   }
 
@@ -804,7 +810,7 @@ Scope {
 
               Text {
                 Layout.fillWidth: true
-                text: root.selectedWindow?.title || root.selectedWindow?.class || "Windows"
+                text: root.windowTitle(root.selectedWindow)
                 color: Theme.textPrimary
                 font.family: Theme.uiFontFamily
                 font.pixelSize: 17

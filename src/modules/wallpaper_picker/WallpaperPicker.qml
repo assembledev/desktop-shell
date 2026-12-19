@@ -44,7 +44,6 @@ Scope {
   property bool open: false
   property bool ready: false
   property bool closing: false
-  property string pendingPreviewPath: ""
   property string applyPath: ""
   property string applyError: ""
 
@@ -80,18 +79,25 @@ Scope {
     }
 
     carousel.currentIndex = filteredModel.count > 0 ? nextIndex : -1;
-    previewCurrent();
+    Qt.callLater(shell.schedulePreview);
   }
 
-  function previewCurrent() {
+  function schedulePreview() {
     if (!open || closing || !ready)
       return;
 
-    const path = currentItem()?.path || currentPath;
-    if (pendingPreviewPath === path)
-      return;
-    pendingPreviewPath = path;
+    // Start the first decode immediately. During a scroll, skip intermediate images.
+    if (!previewDebounce.running) {
+      if ((currentItem()?.path || currentPath) === wallpaper.requestedPath)
+        return;
+      previewCurrent();
+    }
     previewDebounce.restart();
+  }
+
+  function previewCurrent() {
+    const path = currentItem()?.path || currentPath;
+    wallpaper.previewPath = path === currentPath ? "" : path;
   }
 
   function finishLoading() {
@@ -159,7 +165,6 @@ Scope {
       return;
     closing = false;
     ready = false;
-    pendingPreviewPath = "";
     applyError = "";
     search.text = "";
     filteredModel.clear();
@@ -199,7 +204,7 @@ Scope {
   Timer {
     id: previewDebounce
     interval: 120
-    onTriggered: shell.wallpaper.previewPath = shell.pendingPreviewPath === shell.currentPath ? "" : shell.pendingPreviewPath
+    onTriggered: shell.previewCurrent()
   }
 
   Connections {
@@ -335,7 +340,7 @@ Scope {
         preferredHighlightEnd: 0.5
         highlightRangeMode: PathView.StrictlyEnforceRange
 
-        onCurrentIndexChanged: shell.previewCurrent()
+        onCurrentIndexChanged: Qt.callLater(shell.schedulePreview)
         WheelHandler {
           acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
           onWheel: event => {

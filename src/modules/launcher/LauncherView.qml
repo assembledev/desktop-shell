@@ -587,6 +587,13 @@ Scope {
     Rectangle {
       id: panel
 
+      // Hyprland ignores focus requests while this layer owns the keyboard.
+      // If it never received focus, onDismissed still handles the request.
+      Window.onActiveChanged: {
+        if (!Window.active && !root.open)
+          root.commitPendingFocus();
+      }
+
       // Center the full list once. Filtering only moves the bottom edge.
       readonly property int fixedHeight: 2 * content.anchors.margins + searchBox.implicitHeight
         + footer.implicitHeight + 2 * content.spacing
@@ -607,7 +614,8 @@ Scope {
       border.color: Theme.borderSubtle
       border.width: 1
       clip: true
-      opacity: surfaceTransition.progress
+      // Show results on the first frame; only the scrim fades in.
+      opacity: root.open ? 1 : surfaceTransition.progress
 
       MouseArea {
         anchors.fill: parent
