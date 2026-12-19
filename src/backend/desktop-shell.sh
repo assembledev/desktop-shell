@@ -275,15 +275,15 @@ case "${1:-help}" in
         [ "$#" -eq 3 ] && [ -n "$3" ] || usage network
         nmcli --wait 4 device wifi rescan ifname "$3"
         ;;
-      network:snapshot | network:ping | network:public-ip)
-        case "$2:$#" in
-          snapshot:2 | snapshot:3 | ping:2 | public-ip:2) ;;
-          *) usage network ;;
-        esac
+      network:snapshot)
+        [ "$#" -le 3 ] || usage network
+        exec desktop-shell-network-snapshot "${3:-link}"
+        ;;
+      network:ping | network:public-ip)
+        [ "$#" -eq 2 ] || usage network
         # shellcheck source=lib/network.sh
         source "$backend_dir/lib/network.sh"
         case "$2" in
-          snapshot) network_snapshot_json "${3:-link}" ;;
           ping) network_ping_json ;;
           public-ip) network_public_ip_json ;;
         esac

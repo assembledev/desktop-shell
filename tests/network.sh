@@ -10,56 +10,62 @@ mkdir -p "$DESKTOP_SHELL_SYS_ROOT/class/net/wlan0/statistics" "$DESKTOP_SHELL_SY
 printf '1000\n' >"$DESKTOP_SHELL_SYS_ROOT/class/net/wlan0/statistics/rx_bytes"
 printf '2000\n' >"$DESKTOP_SHELL_SYS_ROOT/class/net/wlan0/statistics/tx_bytes"
 printf '1000\n' >"$DESKTOP_SHELL_SYS_ROOT/class/net/eth0/speed"
-fixture_devices=$'wlan0:wifi:connected\neth0:ethernet:connected\nvpn0:tun:connected (externally)'
-fixture_routes='[{"dev":"wlan0","metric":100},{"dev":"eth0","metric":200},{"dev":"vpn0","metric":0}]'
-fixture_routes6='[]'
-fixture_nm_failure=0
-fixture_ping_status=0
-nmcli() {
-  [ "$fixture_nm_failure" -eq 0 ] || return 1
-  if [[ "$*" == *' device status' ]]; then
-    printf '%s\n' "$fixture_devices"
-  elif [[ "$*" == *' device show '* ]]; then
-    printf '%s\n' 'GENERAL.CONNECTION:Cafe: Lab' 'IP4.ADDRESS[1]:192.0.2.24/24' \
-      'IP4.GATEWAY:192.0.2.1' 'IP4.DNS[1]:192.0.2.53' 'IP6.ADDRESS[1]:2001:db8::24/64' \
-      'IP6.ADDRESS[2]:fe80::24/64' 'IP6.GATEWAY:fe80::1' 'IP6.DNS[1]:2001:db8::53'
-  else
-    return 2
-  fi
-}
-ip() {
-  if [ "$2" = -4 ]; then
-    printf '%s\n' "$fixture_routes"
-  else
-    printf '%s\n' "$fixture_routes6"
-  fi
-}
-iw() { printf 'freq: 5300.0\ntx bitrate: 866.7 MBit/s 80MHz\n'; }
-ping() {
-  [ "$*" = '-n -c 1 -W 1 -w 2 1.1.1.1' ] || return 2
-  if [ "$fixture_ping_status" -eq 0 ]; then printf '64 bytes: time=12.34 ms\n'; fi
-  return "$fixture_ping_status"
-}
-network_snapshot_json link | jq -e '.connected and .interface == "wlan0" and .type == "wifi" and .detailed == false and .rxBytes == null' >/dev/null
-network_snapshot_json details | jq -e '
+export PATH="$test_root:$PATH"
+export fixture_routes='[{"dev":"wlan0","metric":100},{"dev":"eth0","metric":200},{"dev":"vpn0","metric":0}]'
+export fixture_routes6='[]'
+export fixture_nm
+fixture_nm="$(jq -nc '
+  def props: with_entries(.value |= {data: .});
+  def address($addr): {address: $addr} | props;
+  {data: [{
+    "/wifi": {
+      "org.freedesktop.NetworkManager.Device": ({Interface:"wlan0", DeviceType:2, State:100,
+        Ip4Config:"/ip4", Ip6Config:"/ip6", ActiveConnection:"/active"} | props),
+      "org.freedesktop.NetworkManager.Device.Wireless": ({ActiveAccessPoint:"/ap", Bitrate:866700} | props)
+    },
+    "/active": {"org.freedesktop.NetworkManager.Connection.Active": ({Id:"Cafe: Lab"} | props)},
+    "/ap": {"org.freedesktop.NetworkManager.AccessPoint": ({Frequency:5300} | props)},
+    "/ip4": {"org.freedesktop.NetworkManager.IP4Config": ({Gateway:"192.0.2.1",
+      AddressData:[address("192.0.2.24")], NameserverData:[address("192.0.2.53")]} | props)},
+    "/ip6": {"org.freedesktop.NetworkManager.IP6Config": ({Gateway:"fe80::1",
+      AddressData:[address("2001:db8::24"),address("fe80::24")],
+      Nameservers:[[32,1,13,184,0,0,0,0,0,0,0,0,0,0,0,83]]} | props)},
+    "/eth": {"org.freedesktop.NetworkManager.Device": ({Interface:"eth0", DeviceType:1, State:100} | props)},
+    "/vpn": {"org.freedesktop.NetworkManager.Device": ({Interface:"vpn0", DeviceType:16, State:100} | props)}
+  }]}')"
+printf '#!%s\n[ -n "$fixture_nm" ] || exit 1\necho "$fixture_nm"\n' "$(command -v bash)" >"$test_root/busctl"
+printf '#!%s\nif [ "$2" = -4 ]; then echo "$fixture_routes"; else echo "$fixture_routes6"; fi\n' "$(command -v bash)" >"$test_root/ip"
+chmod +x "$test_root/busctl" "$test_root/ip"
+snapshot() { bash "$source_root/src/backend/desktop-shell.sh" network snapshot "$@"; }
+
+snapshot link | jq -e '.connected and .interface == "wlan0" and .type == "wifi" and .detailed == false and .rxBytes == null' >/dev/null
+snapshot details | jq -e '
   .connection == "Cafe: Lab" and .ipv4 == ["192.0.2.24"] and .ipv6 == ["2001:db8::24"]
   and .gateway == "192.0.2.1" and .gateway6 == "fe80::1"
   and .dns == ["192.0.2.53", "2001:db8::53"] and .frequencyMHz == 5300 and .linkMbps == 866.7
   and .rxBytes == 1000 and .txBytes == 2000' >/dev/null
 fixture_routes='[{"dev":"eth0","metric":10},{"dev":"wlan0","metric":100}]'
-network_snapshot_json details | jq -e '.type == "ethernet" and .interface == "eth0" and .linkMbps == 1000 and .rxBytes == null' >/dev/null
+snapshot details | jq -e '.type == "ethernet" and .interface == "eth0" and .linkMbps == 1000 and .rxBytes == null
+  and .ipv4 == [] and .ipv6 == [] and .dns == []' >/dev/null
 fixture_routes='[{"dev":"vpn0","metric":0}]'
 fixture_routes6='[{"dev":"wlan0","metric":100}]'
-network_snapshot_json link | jq -e '.interface == "wlan0"' >/dev/null
+snapshot link | jq -e '.interface == "wlan0"' >/dev/null
 fixture_routes='[{"dev":"eth0","metric":200}]'
-network_snapshot_json link | jq -e '.interface == "eth0"' >/dev/null
+snapshot link | jq -e '.interface == "eth0"' >/dev/null
 fixture_routes='[]'
 fixture_routes6='[]'
-network_snapshot_json link | jq -e '.type == "ethernet"' >/dev/null
-fixture_devices=$'vpn0:tun:connected (externally)\nwlan0:wifi:disconnected'
-network_snapshot_json details | jq -e '.available and (.connected | not) and .interface == "" and (has("ipv4") | not)' >/dev/null
-fixture_nm_failure=1
-network_snapshot_json details | jq -e '(.available | not) and (.connected | not)' >/dev/null
+snapshot link | jq -e '.type == "ethernet"' >/dev/null
+fixture_nm="$(jq -c 'del(.data[0]["/eth"]) | .data[0]["/wifi"]["org.freedesktop.NetworkManager.Device"].State.data = 30' <<<"$fixture_nm")"
+snapshot details | jq -e '.available and (.connected | not) and .interface == "" and (has("ipv4") | not)' >/dev/null
+fixture_nm=
+snapshot details | jq -e '(.available | not) and (.connected | not)' >/dev/null
+
+fixture_ping_status=0
+ping() {
+  [ "$*" = '-n -c 1 -W 1 -w 2 1.1.1.1' ] || return 2
+  if [ "$fixture_ping_status" -eq 0 ]; then printf '64 bytes: time=12.34 ms\n'; fi
+  return "$fixture_ping_status"
+}
 network_ping_json | jq -e '.target == "1.1.1.1" and .state == "reachable" and .milliseconds == 12.34' >/dev/null
 fixture_ping_status=1
 network_ping_json | jq -e '.state == "timeout" and .milliseconds == null' >/dev/null

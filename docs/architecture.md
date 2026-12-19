@@ -27,7 +27,7 @@ outlive a shell restart.
 | Entry points | `src/shell.qml`, `src/lock.qml`, `src/greeter.qml` |
 | UI and interaction | `src/modules/` |
 | CLI routing | `src/backend/desktop-shell.sh` |
-| Clipboard list conversion (`cliphist list` to JSON) | `src/backend/clipboard/` (Rust) |
+| Clipboard list conversion and network snapshots | `src/backend/clipboard.rs` and `src/backend/network.rs` (Rust) |
 | Device, session, and file operations | `src/backend/lib/` |
 | Compositor helpers | `src/hyprland/` |
 | Package and runtime dependencies | `nix/package.nix` |
@@ -162,9 +162,11 @@ The host pairing agent handles authentication, and the backend owns
 radio actions.
 
 The network popover follows physical uplink changes from NetworkManager and
-kernel route events. It watches IP configuration and reads interface counters
-while open, then stops the diagnostics when dismissed. VPN routes do not
-replace the displayed Wi-Fi or Ethernet link.
+kernel route events. One D-Bus snapshot provides device and connection details.
+The shell selects the Wi-Fi or Ethernet device with the lowest main-table
+default route metric, checking IPv4 before IPv6. VPN routes do not replace the
+displayed link. The popover watches IP configuration and reads interface
+counters while open, then stops the diagnostics when dismissed.
 
 `lib/commands.sh` exposes semantic JSON endpoints through the existing QML
 owners for audio, Wi-Fi, media, notifications, and profiles. Reads do not open

@@ -46,14 +46,19 @@ let
     mkdir -p "$out/share/desktop-shell"
     cp -R ${../src/hyprland} "$out/share/desktop-shell/hyprland"
   '';
-  clipboard = pkgs.rustPlatform.buildRustPackage {
-    pname = "desktop-shell-clipboard-list";
+  tools = pkgs.rustPlatform.buildRustPackage {
+    pname = "desktop-shell-tools";
     version = "0.1.0";
-    src = lib.cleanSourceWith {
-      src = ../src/backend/clipboard;
-      filter = path: _: baseNameOf path != "target";
+    src = lib.fileset.toSource {
+      root = ../src/backend;
+      fileset = lib.fileset.unions [
+        ../src/backend/Cargo.toml
+        ../src/backend/Cargo.lock
+        ../src/backend/clipboard.rs
+        ../src/backend/network.rs
+      ];
     };
-    cargoLock.lockFile = ../src/backend/clipboard/Cargo.lock;
+    cargoLock.lockFile = ../src/backend/Cargo.lock;
   };
   backend = lib.fileset.toSource {
     root = ../src/backend;
@@ -86,7 +91,6 @@ let
         inotify-tools
         iproute2
         iputils
-        iw
         jq
         libnotify
         networkmanager
@@ -102,7 +106,7 @@ let
       ]
       ++ [
         hyprlandPackage
-        clipboard
+        tools
       ];
     text = ''
       export LC_ALL=C.UTF-8
@@ -124,7 +128,7 @@ pkgs.symlinkJoin {
     hyprland
     defaultConfig
   ];
-  passthru = { inherit browserTabBridge clipboard qml; };
+  passthru = { inherit browserTabBridge tools qml; };
   meta = {
     description = "A keyboard-first Quickshell desktop shell for Hyprland";
     license = lib.licenses.gpl3Plus;

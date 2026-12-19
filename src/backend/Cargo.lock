@@ -3,7 +3,7 @@
 version = 4
 
 [[package]]
-name = "desktop-shell-clipboard-list"
+name = "desktop-shell-tools"
 version = "0.1.0"
 dependencies = [
  "serde",

@@ -41,7 +41,7 @@ in
         statix check --unrestricted .
         shellcheck -x --source-path=SCRIPTDIR src/backend/desktop-shell.sh
         find src/backend tests -name '*.sh' -exec shfmt -d -i 2 -ci {} +
-        rustfmt --edition 2021 --check src/backend/clipboard/src/main.rs
+        rustfmt --edition 2021 --check src/backend/*.rs
         if rg -n '[Tt]heme\.(foreground|text|muted|mutedAlt|blue|terminalBlue|green|yellow|orange|red|brightRed|purple)\b' \
           src/modules --glob '*.qml' --glob '!Theme.qml'; then
           echo 'shell components must use semantic theme roles' >&2
@@ -58,7 +58,7 @@ in
         jq
         util-linux
         cliphist
-        shell.clipboard
+        shell.tools
       ])
       ''
         export HOME="$TMPDIR/home" XDG_CONFIG_HOME="$TMPDIR/config" XDG_CACHE_HOME="$TMPDIR/cache"
