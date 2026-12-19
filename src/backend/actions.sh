@@ -192,18 +192,10 @@ action_system() {
   esac
 }
 
-action_brightness() {
+action_brightness_monitors() {
   source "$backend_dir/lib/hypr-environment.sh"
-  source "$backend_dir/lib/brightness.sh"
-  case "$1" in
-    backend) brightness_backend ;;
-    capabilities-json) brightness_capabilities_json ;;
-    get) brightness_get ;;
-    watch) brightness_watch ;;
-    set | up | down) brightness_set "$@" ;;
-    idle-dim) brightness_idle_dim ;;
-    idle-restore) brightness_idle_restore ;;
-  esac
+  ensure_hypr_env
+  exec hyprctl -j monitors
 }
 
 action_clipboard() {
@@ -318,57 +310,40 @@ action_recover_display() {
   exec "$DESKTOP_SHELL_EXECUTABLE" display "$@"
 }
 
-action_bluetooth() {
-  local address
-  source "$backend_dir/lib/bluetooth.sh"
-  case "$1" in
-    status-json)
-      bluetooth_status_json
-      ;;
-    devices-json)
-      bluetooth_devices_json
-      ;;
-    on)
-      bluetooth_power_on
-      bluetooth_private_mode
-      ;;
-    off)
-      bluetooth_private_mode
-      if bluetooth_has_rfkill; then
-        rfkill block bluetooth
-      else
-        bluetoothctl power off
-      fi
-      ;;
-    session)
-      bluetooth_pairing_session
-      ;;
-    session-close)
-      if bluetooth_status_json | jq -e '.enabled' >/dev/null; then
-        bluetooth_private_mode
-      fi
-      ;;
-    discover)
-      # Kept interactive so the owning QML process can stop discovery through
-      # the same D-Bus client before asking bluetoothctl to exit.
-      exec bluetoothctl
-      ;;
-    pair)
-      address="$2"
-      bluetooth_require_address "$address"
-      bluetoothctl pair "$address" || exit 1
-      bluetoothctl trust "$address" || exit 4
-      # Some devices connect during pairing. Avoid a second Connect call.
-      if ! bluetoothctl info "$address" | grep -Eq '^[[:space:]]*Connected: yes$'; then
-        bluetoothctl connect "$address" || exit 3
-      fi
-      ;;
-    connect | disconnect | remove)
-      address="$2"
-      bluetooth_require_address "$address"
-      bluetoothctl "$1" "$address"
-      ;;
-  esac
+# The pairing session owns visibility until close, EOF or termination.
+bluetooth_set_adapter_property() {
+  local property="$1" value="$2" output status
+
+  if output="$(timeout --signal=TERM --kill-after=0.2s 1s bluetoothctl "$property" "$value" 2>&1)"; then
+    return 0
+  else
+    status=$?
+  fi
+  printf 'desktop-shell: could not set Bluetooth %s %s (exit %s)\n' "$property" "$value" "$status" >&2
+  if [ -n "$output" ]; then
+    printf '%s\n' "$output" >&2
+  fi
+  return 1
+}
+
+action_bluetooth_private() {
+  local failed=0
+  bluetooth_set_adapter_property discoverable off || failed=1
+  bluetooth_set_adapter_property pairable off || failed=1
+  return "$failed"
+}
+
+action_bluetooth_session() {
+  trap 'trap - HUP INT TERM; action_bluetooth_private || exit 1' EXIT
+  trap 'exit 0' HUP INT TERM
+
+  bluetooth_set_adapter_property pairable on
+  bluetooth_set_adapter_property discoverable on
+  printf 'ready\n'
+
+  while IFS= read -r request; do
+    [ "$request" = close ] && break
+  done
 }
 
 # main.rs supplies a fixed handler name, followed by literal arguments.

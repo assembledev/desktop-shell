@@ -74,6 +74,7 @@ in
         if "$cli" definitely-not-a-command; then exit 1; fi
         bash ${./backend.sh} ${../.} ${shell}/share/desktop-shell/default-config.json
         python3 ${../.}/tests/display.py
+        python3 ${./hardware.py}
         python3 ${./network-controls.py}
       '';
 

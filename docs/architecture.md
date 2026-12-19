@@ -29,6 +29,7 @@ outlive a shell restart.
 | Command entry point | `src/backend/main.rs` |
 | Clipboard list conversion and network snapshots | `src/backend/clipboard.rs` and `src/backend/network.rs` (Rust) |
 | Network controls, Tailscale and Taildrop | `src/backend/providers.rs` and `src/backend/tailscale/` |
+| Brightness and Bluetooth | `src/backend/brightness.rs`, `src/backend/brightness/ddc.rs` and `src/backend/bluetooth.rs` |
 | Display layouts, profiles and rollback | `src/backend/display/` (Rust) |
 | Shell actions and session startup | `src/backend/actions.sh` and `src/backend/lib/` |
 | Compositor helpers | `src/hyprland/` |
@@ -174,8 +175,9 @@ upload by stopping the process that owns the socket.
 
 `BluetoothModel.qml` observes adapter and device changes through Quickshell.
 It owns the temporary pairing and discovery session during **Add device**.
-The host pairing agent handles authentication, and the backend owns
-radio actions.
+The host pairing agent handles authentication. The backend reads the CLI
+device list in one BlueZ query and controls the radio. A pairing session
+restores private mode on close, end of input or termination.
 
 The network popover follows physical uplink changes from NetworkManager and
 kernel route events. One D-Bus snapshot provides device and connection details.

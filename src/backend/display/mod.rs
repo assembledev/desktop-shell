@@ -7,12 +7,12 @@ use serde_json::{json, Value};
 use std::env;
 use std::fs::{self, File};
 use std::io::{ErrorKind, Read, Write};
-use std::os::unix::{fs::OpenOptionsExt, net::UnixStream};
+use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{self, Command};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-fn hypr(request: &str) -> Result<String> {
+pub fn hypr(request: &str) -> Result<String> {
     let path = PathBuf::from(env::var("XDG_RUNTIME_DIR")?)
         .join("hypr")
         .join(env::var("HYPRLAND_INSTANCE_SIGNATURE")?)
@@ -77,19 +77,7 @@ fn read<T: serde::de::DeserializeOwned>(path: &Path) -> Result<Option<T>> {
 }
 
 fn save(path: &Path, value: &impl Serialize) -> Result<()> {
-    let data = serde_json::to_vec(value)?;
-    fs::create_dir_all(path.parent().unwrap())?;
-    let tmp = path.with_extension(format!("tmp-{}", process::id()));
-    let mut file = File::options()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&tmp)?;
-    if let Err(e) = file.write_all(&data).and_then(|_| fs::rename(&tmp, path)) {
-        let _ = fs::remove_file(tmp);
-        return Err(e.into());
-    }
-    Ok(())
+    crate::write_atomic(path, &serde_json::to_vec(value)?)
 }
 
 #[derive(Deserialize, Serialize)]

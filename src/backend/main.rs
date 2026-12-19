@@ -1,3 +1,5 @@
+mod bluetooth;
+mod brightness;
 mod clipboard;
 mod display;
 mod network;
@@ -11,6 +13,56 @@ use std::{env, error::Error};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
+fn query<T: serde::de::DeserializeOwned>(program: &str, args: &[&str]) -> Option<T> {
+    let output = Command::new(program).args(args).output().ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    serde_json::from_slice(&output.stdout).ok()
+}
+
+fn managed_objects(service: &str, path: &str) -> serde_json::Value {
+    #[derive(serde::Deserialize)]
+    struct Reply {
+        data: (serde_json::Value,),
+    }
+    query::<Reply>(
+        "busctl",
+        &[
+            "--system",
+            "--timeout=2s",
+            "--auto-start=no",
+            "--json=short",
+            "call",
+            service,
+            path,
+            "org.freedesktop.DBus.ObjectManager",
+            "GetManagedObjects",
+        ],
+    )
+    .map(|reply| reply.data.0)
+    .unwrap_or_default()
+}
+
+fn write_atomic(path: &std::path::Path, data: &[u8]) -> Result<()> {
+    use std::fs::{self, File};
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+
+    fs::create_dir_all(path.parent().unwrap())?;
+    let tmp = path.with_extension(format!("tmp-{}", process::id()));
+    let mut file = File::options()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&tmp)?;
+    if let Err(e) = file.write_all(data).and_then(|_| fs::rename(&tmp, path)) {
+        let _ = fs::remove_file(tmp);
+        return Err(e.into());
+    }
+    Ok(())
+}
+
 fn invalid(message: &str) -> ! {
     eprintln!("desktop-shell: {message}");
     process::exit(2)
@@ -18,6 +70,16 @@ fn invalid(message: &str) -> ! {
 
 fn exec(command: &mut Command) -> Result<()> {
     Err(command.exec().into())
+}
+
+fn has_hypr_env() -> bool {
+    [
+        "XDG_RUNTIME_DIR",
+        "HYPRLAND_INSTANCE_SIGNATURE",
+        "WAYLAND_DISPLAY",
+    ]
+    .iter()
+    .all(|key| env::var_os(key).is_some_and(|s| !s.is_empty()))
 }
 
 fn run(raw: &[OsString]) -> Result<()> {
@@ -83,11 +145,7 @@ fn run(raw: &[OsString]) -> Result<()> {
         ["display"]
         | ["display", "status-json" | "restore" | "reset"]
         | ["display", "apply" | "keep" | "rollback", _] => {
-            let missing = |key| env::var_os(key).is_none_or(|v| v.is_empty());
-            if missing("XDG_RUNTIME_DIR")
-                || missing("HYPRLAND_INSTANCE_SIGNATURE")
-                || missing("WAYLAND_DISPLAY")
-            {
+            if !has_hypr_env() {
                 return action("recover_display", &args[1..]);
             }
             display::run(
@@ -130,15 +188,17 @@ fn run(raw: &[OsString]) -> Result<()> {
         ["tailscale", "send-file", id, _] => tailscale::send(id, &raw[3..], false),
         ["tailscale", "send", id, _, ..] => tailscale::send(id, &raw[3..], true),
         ["tailscale", "receive", name, _] => tailscale::receive(name, raw[3].as_ref()),
-        ["brightness"] => action("brightness", &["get"]),
-        ["brightness", "get" | "backend" | "capabilities-json" | "watch" | "up" | "down" | "idle-dim"
-        | "idle-restore" | "set"]
-        | ["brightness", "set", _] => action("brightness", &args[1..]),
-        ["bluetooth"] => action("bluetooth", &["status-json"]),
-        ["bluetooth", "status-json" | "devices-json" | "on" | "off" | "session" | "session-close"
-        | "discover"]
-        | ["bluetooth", "pair" | "connect" | "disconnect" | "remove", _] => {
-            action("bluetooth", &args[1..])
+        ["brightness"] => brightness::run("get", None),
+        ["brightness", op @ ("get" | "backend" | "capabilities-json" | "watch" | "up" | "down" | "idle-dim"
+        | "idle-restore" | "set")] => brightness::run(op, None),
+        ["brightness", "set", percent] => brightness::run("set", Some(percent)),
+        ["bluetooth"] | ["bluetooth", "status-json"] => bluetooth::status(),
+        ["bluetooth", "devices-json"] => bluetooth::devices(),
+        ["bluetooth", "discover"] => exec(&mut Command::new("bluetoothctl")),
+        ["bluetooth", "session"] => action("bluetooth_session", &[]),
+        ["bluetooth", op @ ("on" | "off" | "session-close")] => bluetooth::power(op),
+        ["bluetooth", op @ ("pair" | "connect" | "disconnect" | "remove"), address] => {
+            bluetooth::device(op, address)
         }
         ["volume", "up"] => exec(Command::new("pamixer").args(["-i", "2"])),
         ["volume", "down"] => exec(Command::new("pamixer").args(["-d", "2"])),

@@ -16,7 +16,7 @@ export DESKTOP_SHELL_DEFAULT_CONFIG="$default_config"
 export DESKTOP_SHELL_SYS_ROOT="$test_root/sys"
 export DESKTOP_SHELL_PROC_ROOT="$test_root/proc"
 export DESKTOP_SHELL_QML="$source_root/src"
-mkdir -p "$HOME" "$XDG_RUNTIME_DIR" "$DESKTOP_SHELL_SYS_ROOT/class/backlight" "$DESKTOP_SHELL_PROC_ROOT"
+mkdir -p "$HOME" "$XDG_RUNTIME_DIR" "$DESKTOP_SHELL_SYS_ROOT" "$DESKTOP_SHELL_PROC_ROOT"
 mkdir -p "$XDG_STATE_HOME/desktop-shell/preferences"
 printf '1\n' >"$XDG_STATE_HOME/desktop-shell/preferences/dnd"
 printf '1\n' >"$XDG_STATE_HOME/desktop-shell/preferences/focus"
@@ -34,10 +34,6 @@ export DESKTOP_SHELL_CONFIG="$profile_config"
 
 # shellcheck source=../src/backend/lib/common.sh
 source "$source_root/src/backend/lib/common.sh"
-# shellcheck source=../src/backend/lib/brightness.sh
-source "$source_root/src/backend/lib/brightness.sh"
-# shellcheck source=../src/backend/lib/bluetooth.sh
-source "$source_root/src/backend/lib/bluetooth.sh"
 
 test "$(cat "$XDG_STATE_HOME/desktop-shell/preferences/dnd")" = 1
 test "$(cat "$XDG_STATE_HOME/desktop-shell/preferences/focus")" = 1
@@ -86,113 +82,6 @@ SH
     test "$(cat "$current_wallpaper_file")" = "$wallpaper_image"
   done
   test ! -e "$wallpaper_sync_finished"
-)
-
-brightness_capabilities_json | jq -e '.supported == false and .backend == ""' >/dev/null
-
-backlight="$DESKTOP_SHELL_SYS_ROOT/class/backlight/test-backlight"
-mkdir -p "$backlight"
-printf '50\n' >"$backlight/brightness"
-printf '100\n' >"$backlight/max_brightness"
-brightness_capabilities_json | jq -e '.supported and .backend == "backlight" and .writable and .percent == 50' >/dev/null
-test "$(brightness_get)" = 50
-(
-  brightnessctl() { printf '%s\n' "$6" >"$backlight/brightness"; }
-  brightness_set up
-  test "$(brightness_get)" = 55
-  brightness_set set 3
-  brightness_set down
-  test "$(brightness_get)" = 0
-  test ! -e "$brightness_value_file"
-  brightness_set set 50
-)
-
-# Both normal cancellation and owner destruction must stop a quiet monitor.
-# Quickshell sends SIGKILL when it destroys a running Process during reload.
-for signal in TERM KILL; do
-  (
-    monitor_dir="$test_root/backlight-monitor-$signal"
-    mkdir -p "$monitor_dir/bin"
-    mkfifo "$monitor_dir/feed"
-    exec {monitor_feed}<>"$monitor_dir/feed"
-    export DESKTOP_SHELL_TEST_MONITOR_DIR="$monitor_dir"
-    printf '#!%s\n' "$(command -v bash)" >"$monitor_dir/bin/udevadm"
-    cat >>"$monitor_dir/bin/udevadm" <<'MONITOR'
-printf '%s\n' "$$" >"$DESKTOP_SHELL_TEST_MONITOR_DIR/pid"
-trap 'exit 0' HUP INT TERM
-while IFS= read -r _; do :; done <"$DESKTOP_SHELL_TEST_MONITOR_DIR/feed"
-MONITOR
-    chmod +x "$monitor_dir/bin/udevadm"
-    watcher_pid=
-    monitor_pid=
-    stop_monitor_fixture() {
-      trap - EXIT
-      [ -z "$watcher_pid" ] || kill "$watcher_pid" 2>/dev/null || true
-      [ -z "$monitor_pid" ] || kill "$monitor_pid" 2>/dev/null || true
-      [ -z "$watcher_pid" ] || wait "$watcher_pid" 2>/dev/null || true
-      exec {monitor_feed}>&-
-    }
-    trap stop_monitor_fixture EXIT
-    PATH="$monitor_dir/bin:$PATH" bash -euo pipefail -c '
-    source "$1/src/backend/lib/brightness.sh"
-    brightness_get() { printf "50\n"; }
-    brightness_watch_backlight
-  ' bash "$source_root" >"$monitor_dir/output" &
-    watcher_pid=$!
-    for ((attempt = 0; attempt < 200; attempt++)); do
-      [ ! -s "$monitor_dir/pid" ] || break
-      sleep 0.01
-    done
-    test -s "$monitor_dir/pid"
-    read -r monitor_pid <"$monitor_dir/pid"
-    kill -"$signal" "$watcher_pid"
-    wait "$watcher_pid" 2>/dev/null || true
-    watcher_pid=
-    for ((attempt = 0; attempt < 200; attempt++)); do
-      if ! kill -0 "$monitor_pid" 2>/dev/null; then break; fi
-      read -r _ _ monitor_state _ <"/proc/$monitor_pid/stat" || break
-      [ "$monitor_state" != Z ] || break
-      sleep 0.01
-    done
-    if kill -0 "$monitor_pid" 2>/dev/null && [ "${monitor_state:-}" != Z ]; then
-      printf '%s stopped watcher left its monitor running\n' "$signal" >&2
-      exit 1
-    fi
-    monitor_pid=
-  )
-done
-
-# Cached DDC targets follow focus without rescanning an unchanged output.
-(
-  function [() {
-    if [[ "$#" = 3 && "$1" = -c && "$2" = /dev/i2c-* ]]; then
-      return 0
-    fi
-    command [ "$@"
-  }
-  brightness_ddc_detect_records() {
-    printf 'scan\n' >>"$test_root/ddc-scans"
-    printf '7\tcard0-DP-1\n9\tcard0-DP-2\n'
-  }
-  brightness_focused_output() { printf '%s\n' "$focused_output"; }
-  focused_output=DP-1
-  test "$(brightness_ddc_target_bus)" = 7
-  focused_output=DP-2
-  test "$(brightness_ddc_target_bus)" = 9
-  test "$(brightness_ddc_target_bus)" = 9
-  test "$(wc -l <"$test_root/ddc-scans")" -eq 2
-  rm -f "$brightness_target_cache"
-)
-
-# DDC publishes its initial read before the UI starts watching the cache file.
-(
-  brightness_device_dir() { return 1; }
-  brightness_ddc_target_bus() { printf '999\n'; }
-  brightness_target_values() { printf 'ddc\t999\t40\t100\n'; }
-  brightness_capabilities_json | jq -e --arg path "$brightness_value_file" \
-    '.backend == "ddc" and .valuePath == $path' >/dev/null
-  test "$(brightness_get)" = 40
-  test "$(cat "$brightness_value_file")" = 40
 )
 
 test_bin="$test_root/bin"
@@ -562,180 +451,13 @@ DESKTOP_SHELL_CONFIG="$invalid_config" \
   PATH="$test_bin:$PATH" \
   "$DESKTOP_SHELL_EXECUTABLE" wait-ready
 
-fast_brightness="$({
-  DESKTOP_SHELL_CONFIG="$invalid_config" \
-    DESKTOP_SHELL_DEFAULT_CONFIG="$invalid_config" \
-    "$DESKTOP_SHELL_EXECUTABLE" brightness get
-})"
-test "$fast_brightness" = 50
-
 printf '#!%s\nexit 1\n' "$(command -v bash)" >"$test_bin/quickshell"
 chmod +x "$test_bin/quickshell"
-
-# Adapter polling parses one response, preserving aliases and absent adapters.
-bluetoothctl() {
-  test "$1" = show || return 1
-  printf '%s\n' 'Controller AA:BB:CC:DD:EE:FF Test [default]' \
-    $'\tPowered: yes' $'\tDiscoverable: no' $'\tPairable: yes' \
-    $'\tDiscovering: no' $'\tAlias: Desk: "Radio"' $'\tAlias: Ignore duplicate'
-}
-bluetooth_status_json | jq -e '. == {
-  available: true, enabled: true, discoverable: false, pairable: true,
-  discovering: false, controller: "AA:BB:CC:DD:EE:FF", alias: "Desk: \"Radio\""
-}' >/dev/null
-bluetoothctl() {
-  printf 'No default controller available\n'
-  return 1
-}
-bluetooth_status_json | jq -e '. == {
-  available: false, enabled: false, discoverable: false, pairable: false,
-  discovering: false, controller: "", alias: ""
-}' >/dev/null
-unset -f bluetoothctl
-
-# Parse each complete device response once, retaining aliases, missing values,
-# decimal/hex measurements, ordering, and discovery-list deduplication.
-bluetoothctl() {
-  case "$1 ${2:-}" in
-    devices*)
-      printf '%s\n' 'Device AA:BB:CC:DD:EE:01 One' 'Device AA:BB:CC:DD:EE:02 Two' 'Device AA:BB:CC:DD:EE:03 Three' 'Device AA:BB:CC:DD:EE:04 Gone'
-      ;;
-    'info AA:BB:CC:DD:EE:01')
-      printf '%s\n' 'Device AA:BB:CC:DD:EE:01' $'\tAlias: Headset: "Office"' $'\tName: Ignored' $'\tIcon: audio-headset' $'\tPaired: yes' $'\tTrusted: yes' $'\tConnected: yes' $'\tRSSI: 0xffffffc4 (-60)' $'\tBattery Percentage: 0x4b (75)'
-      ;;
-    'info AA:BB:CC:DD:EE:02')
-      printf '%s\n' $'\tName: Keyboard' $'\tPaired: yes' $'\tRSSI: -110'
-      ;;
-    'info AA:BB:CC:DD:EE:03')
-      printf '%s\n' $'\tConnected: no' $'\tRSSI: -30' $'\tBattery Percentage: 90'
-      ;;
-    *) return 0 ;;
-  esac
-}
-bluetooth_devices_json | jq -e '
-  length == 3 and
-  .[0] == {address: "AA:BB:CC:DD:EE:01", name: "Headset: \"Office\"", icon: "audio-headset", paired: true, trusted: true, connected: true, rssi: -60, signal: 80, battery: 75} and
-  .[1].name == "Keyboard" and .[1].signal == 0 and .[1].battery == null and
-  .[2].name == "AA:BB:CC:DD:EE:03" and .[2].signal == 100 and .[2].battery == 90
-' >/dev/null
-unset -f bluetoothctl
-
-bluetoothctl_args="$test_root/bluetoothctl-args"
-printf '#!%s\nprintf \"%%s\\n\" \"$*\" >>\"$DESKTOP_SHELL_TEST_BLUETOOTHCTL_ARGS\"\n' \
-  "$(command -v bash)" >"$test_bin/bluetoothctl"
-chmod +x "$test_bin/bluetoothctl"
-export DESKTOP_SHELL_TEST_BLUETOOTHCTL_ARGS="$bluetoothctl_args"
-PATH="$test_bin:$PATH" bluetooth_private_mode
-mapfile -t captured_bluetoothctl_args <"$bluetoothctl_args"
-test "${captured_bluetoothctl_args[0]}" = "discoverable off"
-test "${captured_bluetoothctl_args[1]}" = "pairable off"
-
-bluetooth_power_args="$test_root/bluetooth-power-args"
-export DESKTOP_SHELL_TEST_BLUETOOTHCTL_ARGS="$bluetooth_power_args"
-{
-  printf '#!%s\n' "$(command -v bash)"
-  cat <<'EOF'
-printf 'rfkill %s\n' "$*" >>"$DESKTOP_SHELL_TEST_BLUETOOTHCTL_ARGS"
-if [ "$1" = --noheadings ]; then
-  printf '1\n'
-fi
-EOF
-} >"$test_bin/rfkill"
-chmod +x "$test_bin/rfkill"
-# Unblocking may already have started BlueZ's asynchronous power-on.
-# A second power request while off-enabling fails with org.bluez.Error.Busy.
-cat >>"$test_bin/bluetoothctl" <<'EOF'
-case "$*" in
-  show)
-    state="$POWER_STATE"
-    if [ "$state" = off-enabling ] && [ "$(grep -c '^show$' "$DESKTOP_SHELL_TEST_BLUETOOTHCTL_ARGS")" -gt 1 ]; then
-      state=on
-    fi
-    printf '\tPowerState: %s\n' "$state"
-    ;;
-  'power on')
-    if [ "$POWER_STATE" = off-enabling ]; then
-      echo org.bluez.Error.Busy >&2
-      exit 1
-    fi
-    ;;
-esac
-EOF
-PATH="$test_bin:$PATH" "$DESKTOP_SHELL_EXECUTABLE" bluetooth off
-POWER_STATE=off-enabling PATH="$test_bin:$PATH" "$DESKTOP_SHELL_EXECUTABLE" bluetooth on
-diff -u <(printf '%s\n' \
-  'discoverable off' 'pairable off' 'rfkill --noheadings --output ID list bluetooth' 'rfkill block bluetooth' \
-  'rfkill --noheadings --output ID list bluetooth' 'rfkill unblock bluetooth' 'show' 'show' 'discoverable off' 'pairable off') \
-  "$bluetooth_power_args"
-
-# An unblocked adapter with automatic power-on disabled still needs a request.
-: >"$bluetooth_power_args"
-POWER_STATE=off PATH="$test_bin:$PATH" "$DESKTOP_SHELL_EXECUTABLE" bluetooth on
-diff -u <(printf '%s\n' 'rfkill --noheadings --output ID list bluetooth' 'rfkill unblock bluetooth' \
-  'show' 'power on' 'discoverable off' 'pairable off') "$bluetooth_power_args"
-
-printf '#!%s\nexit 0\n' "$(command -v bash)" >"$test_bin/rfkill"
-: >"$bluetooth_power_args"
-PATH="$test_bin:$PATH" "$DESKTOP_SHELL_EXECUTABLE" bluetooth off
-diff -u <(printf '%s\n' 'discoverable off' 'pairable off' 'power off') "$bluetooth_power_args"
-export DESKTOP_SHELL_TEST_BLUETOOTHCTL_ARGS="$bluetoothctl_args"
-
-: >"$bluetoothctl_args"
-test "$(printf 'close\n' | PATH="$test_bin:$PATH" bluetooth_pairing_session)" = ready
-mapfile -t captured_bluetoothctl_args <"$bluetoothctl_args"
-test "${captured_bluetoothctl_args[0]}" = "pairable on"
-test "${captured_bluetoothctl_args[1]}" = "discoverable on"
-test "${captured_bluetoothctl_args[2]}" = "discoverable off"
-test "${captured_bluetoothctl_args[3]}" = "pairable off"
-
-# Pair may already have connected the device. Preserve partial success when
-# the follow-up connection or trust operation fails.
-printf '#!%s\n' "$(command -v bash)" >"$test_bin/bluetoothctl"
-cat >>"$test_bin/bluetoothctl" <<'SH'
-printf '%s\n' "$*" >>"$DESKTOP_SHELL_TEST_BLUETOOTHCTL_ARGS"
-if [ "$1" = info ]; then printf '  Connected: %s\n' "$CONNECTED"; fi
-if [ "$1" = "$FAIL_STAGE" ]; then exit 1; fi
-SH
-address=00:11:22:33:44:55
-check_pair() {
-  local result=0
-  : >"$bluetoothctl_args"
-  CONNECTED="$1" FAIL_STAGE="$2" PATH="$test_bin:$PATH" \
-    "$DESKTOP_SHELL_EXECUTABLE" bluetooth pair "$address" || result=$?
-  test "$result" = "$3"
-  test "$(awk '{print $1}' "$bluetoothctl_args" | paste -sd ' ')" = "$4"
-}
-check_pair yes connect 0 "pair trust info"
-check_pair no none 0 "pair trust info connect"
-check_pair no connect 3 "pair trust info connect"
-check_pair no trust 4 "pair trust"
-check_pair no pair 1 "pair"
 
 printf '#!%s\nprintf "%%s\\n" "$@"\n' "$(command -v bash)" >"$test_bin/nmcli"
 chmod +x "$test_bin/nmcli"
 diff -u <(printf '%s\n' --wait 4 device wifi rescan ifname wlan0) \
   <(PATH="$test_bin:$PATH" "$DESKTOP_SHELL_EXECUTABLE" network rescan wlan0)
-
-# Cleanup must attempt both operations even under the command router's set -e.
-: >"$bluetoothctl_args"
-printf '#!%s\nprintf "%%s\\n" "$*" >>"$DESKTOP_SHELL_TEST_BLUETOOTHCTL_ARGS"\n[[ "$*" != "discoverable off" ]]\n' \
-  "$(command -v bash)" >"$test_bin/bluetoothctl"
-if printf 'close\n' | PATH="$test_bin:$PATH" "$DESKTOP_SHELL_EXECUTABLE" bluetooth session >/dev/null 2>&1; then
-  exit 1
-fi
-test "$(tail -n 2 "$bluetoothctl_args")" = $'discoverable off\npairable off'
-
-printf '#!%s\ntest "$1" = show || exit 1\nprintf "Powered: no\\n"\n' \
-  "$(command -v bash)" >"$test_bin/bluetoothctl"
-PATH="$test_bin:$PATH" "$DESKTOP_SHELL_EXECUTABLE" bluetooth session-close
-
-printf '#!%s\nprintf "Failed to set discoverable off: org.bluez.Error.Busy\\n"\nexit 1\n' \
-  "$(command -v bash)" >"$test_bin/bluetoothctl"
-if bluetooth_error="$(PATH="$test_bin:$PATH" bluetooth_set_adapter_property discoverable off 2>&1)"; then
-  printf 'Rejected Bluetooth property change unexpectedly succeeded\n' >&2
-  exit 1
-fi
-[[ "$bluetooth_error" == *org.bluez.Error.Busy* ]]
 
 PATH="$test_bin:$PATH" "$DESKTOP_SHELL_EXECUTABLE" direction l
 mapfile -t captured_hyprctl_args <"$hyprctl_args"

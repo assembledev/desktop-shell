@@ -328,7 +328,7 @@ For kernel backlights, `capabilities-json` includes the current `percent`
 
 For DDC/CI, `capabilities-json` includes `valuePath`, the atomically updated
 brightness cache. `get` initializes it; brightness writes update it. The UI
-watches this file for changes instead of polling it.
+and `brightness watch` follow file changes without polling.
 
 `idle-dim` and `idle-restore` are intended for an idle daemon. Restore returns
 to the exact value captured by the preceding dim operation.

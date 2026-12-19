@@ -1,16 +1,8 @@
+use crate::query;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::net::Ipv6Addr;
-use std::process::Command;
 use std::{env, fs};
-
-fn query<T: serde::de::DeserializeOwned>(program: &str, args: &[&str]) -> Option<T> {
-    let output = Command::new(program).args(args).output().ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    serde_json::from_slice(&output.stdout).ok()
-}
 
 #[derive(Deserialize)]
 struct Route {
@@ -124,20 +116,6 @@ fn snapshot(objects: &Value, details: bool) -> Value {
 }
 
 pub fn print_snapshot(details: bool) {
-    let reply: Value = query(
-        "busctl",
-        &[
-            "--system",
-            "--timeout=2s",
-            "--auto-start=no",
-            "--json=short",
-            "call",
-            "org.freedesktop.NetworkManager",
-            "/org/freedesktop",
-            "org.freedesktop.DBus.ObjectManager",
-            "GetManagedObjects",
-        ],
-    )
-    .unwrap_or_default();
-    println!("{}", snapshot(&reply["data"][0], details));
+    let objects = crate::managed_objects("org.freedesktop.NetworkManager", "/org/freedesktop");
+    println!("{}", snapshot(&objects, details));
 }
