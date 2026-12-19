@@ -261,15 +261,9 @@ fn watch(dir: &Path, target: &Target, mut last: u32) -> Result<()> {
 }
 
 pub fn run(op: &str, value: Option<&str>) -> Result<()> {
-    let dir = match env::var_os("XDG_RUNTIME_DIR").filter(|s| !s.is_empty()) {
-        Some(runtime) => PathBuf::from(runtime).join("desktop-shell"),
-        None => env::var_os("XDG_STATE_HOME")
-            .filter(|s| !s.is_empty())
-            .map(PathBuf::from)
-            .unwrap_or_else(|| {
-                PathBuf::from(env::var_os("HOME").unwrap_or_default()).join(".local/state")
-            })
-            .join("desktop-shell/runtime"),
+    let dir = match crate::config::env_path("XDG_RUNTIME_DIR") {
+        Some(runtime) => runtime.join("desktop-shell"),
+        None => crate::config::state_dir()?.join("runtime"),
     };
     match op {
         "capabilities-json" => {

@@ -1,11 +1,12 @@
+use crate::config::{self, Config};
 use crate::{exec, invalid, tailscale, Result};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::HashSet;
+use std::env;
 use std::os::unix::fs::PermissionsExt;
 use std::path::PathBuf;
 use std::process::{self, Command, Stdio};
-use std::{env, fs};
 
 enum Provider<'a> {
     Tailscale,
@@ -28,26 +29,6 @@ fn valid_id(id: &str) -> bool {
         && id
             .bytes()
             .all(|c| c.is_ascii_alphanumeric() || b"_.-".contains(&c))
-}
-
-fn config() -> Result<Value> {
-    let path = |name| {
-        env::var_os(name)
-            .filter(|s| !s.is_empty())
-            .map(PathBuf::from)
-    };
-    let config = path("DESKTOP_SHELL_CONFIG").or_else(|| {
-        path("XDG_CONFIG_HOME")
-            .or_else(|| path("HOME").map(|p| p.join(".config")))
-            .map(|p| p.join("desktop-shell/config.json"))
-    });
-    let bytes = match config.and_then(|p| fs::read(p).ok()) {
-        Some(bytes) => bytes,
-        None => {
-            fs::read(env::var_os("DESKTOP_SHELL_DEFAULT_CONFIG").ok_or("missing default config")?)?
-        }
-    };
-    Ok(serde_json::from_slice(&bytes)?)
 }
 
 fn command(value: &Value) -> Option<Command> {
@@ -168,7 +149,7 @@ pub fn service_state(unit: &str) -> Result<String> {
     }
 }
 
-fn tailscale_control(action: &str, integrations: &Value) -> Result<()> {
+fn tailscale_control(action: &str, config: &Config) -> Result<()> {
     let daemon = service_state("tailscaled.service")?;
     let state = if daemon == "active" {
         tailscale::status()?.state
@@ -185,7 +166,7 @@ fn tailscale_control(action: &str, integrations: &Value) -> Result<()> {
         "NeedsLogin" | "NeedsMachineAuth" | "NoState" | "Stopped" => ("20s", "up"),
         _ => return Err(format!("Tailscale is already transitioning: {state}").into()),
     };
-    let cli = integrations["tailscaleCommand"]
+    let cli = config.data["integrations"]["tailscaleCommand"]
         .as_str()
         .filter(|s| !s.is_empty())
         .unwrap_or("tailscale");
@@ -203,15 +184,7 @@ fn tailscale_control(action: &str, integrations: &Value) -> Result<()> {
         if !found {
             return Err("the Tailscale CLI is required to toggle this provider".into());
         }
-        let helper = integrations["privilegedHelper"]
-            .as_str()
-            .filter(|s| !s.is_empty())
-            .ok_or("privileged helper is not configured for this host")?;
-        if !Command::new("/run/wrappers/bin/sudo")
-            .args([helper, "tailscaled-start"])
-            .status()?
-            .success()
-        {
+        if !config.privileged("tailscaled-start")?.status()?.success() {
             return Err("could not start tailscaled".into());
         }
     }
@@ -219,9 +192,9 @@ fn tailscale_control(action: &str, integrations: &Value) -> Result<()> {
 }
 
 pub fn run(action: &str, id: &str, profile: Option<&str>) -> Result<()> {
-    let config = config()?;
-    let mut provider =
-        provider(&config, id).unwrap_or_else(|| invalid(&format!("invalid network control: {id}")));
+    let config = config::load()?;
+    let mut provider = provider(&config.data, id)
+        .unwrap_or_else(|| invalid(&format!("invalid network control: {id}")));
     if let Some(profile) = profile {
         return match &mut provider {
             Provider::Custom {
@@ -233,7 +206,7 @@ pub fn run(action: &str, id: &str, profile: Option<&str>) -> Result<()> {
         };
     }
     match &mut provider {
-        Provider::Tailscale => tailscale_control(action, &config["integrations"]),
+        Provider::Tailscale => tailscale_control(action, &config),
         Provider::Custom { status, toggle, .. } => {
             exec(if action == "status" { status } else { toggle })
         }

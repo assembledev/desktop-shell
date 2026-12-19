@@ -31,7 +31,9 @@ outlive a shell restart.
 | Network controls, Tailscale and Taildrop | `src/backend/providers.rs` and `src/backend/tailscale/` |
 | Brightness and Bluetooth | `src/backend/brightness.rs`, `src/backend/brightness/ddc.rs` and `src/backend/bluetooth.rs` |
 | Display layouts, profiles and rollback | `src/backend/display/` (Rust) |
-| Shell actions and session startup | `src/backend/actions.sh` and `src/backend/lib/` |
+| Configuration and Quickshell startup | `src/backend/config.rs` and `src/backend/startup.rs` |
+| Platform power profiles | `src/backend/power.rs` |
+| Shell actions | `src/backend/actions.sh` and `src/backend/lib/` |
 | Compositor helpers | `src/hyprland/` |
 | Package and runtime dependencies | `nix/package.nix` |
 | User configuration and services | `nix/home-manager-module.nix` |
@@ -199,11 +201,11 @@ setup, operator rights, secrets, and privileged helpers. See
 
 ## Configuration and packaging
 
-Home Manager serializes typed options into one JSON file. The backend resolves
-that file through `lib/config-environment.jq` and passes values as NUL-delimited
-data, without evaluating shell code. It merges partial themes with the palette
-from `nix/theme.nix`. The theme and shell configuration are singletons in each
-Quickshell process.
+Home Manager serializes typed options into one JSON file. Commands that need
+configuration read it once. Shell and lock startup merge partial themes with
+the palette from `nix/theme.nix` and pass environment values directly to
+Quickshell. The network controls and cheat sheet watch the configuration file
+for changes.
 
 `nix/package.nix` assembles the QML tree, backend, defaults, and Lua files. Its
 wrapper supplies runtime commands and immutable source paths. Backend commands

@@ -21,7 +21,7 @@ session_capabilities() {
 
 session_action() {
   case "${1:-}" in
-    lock) "$desktop_shell_executable" lock ;;
+    lock) lock_screen lock ;;
     sleep) systemctl suspend ;;
     capabilities) session_capabilities ;;
     hibernate)
@@ -34,85 +34,11 @@ session_action() {
   esac
 }
 
-power_status_json() {
-  profile_file="$system_sys_root/firmware/acpi/platform_profile"
-  choices_file="$system_sys_root/firmware/acpi/platform_profile_choices"
-  if [ -r "$profile_file" ] && [ -r "$choices_file" ]; then
-    profile="$(cat "$profile_file")"
-    choices="$(cat "$choices_file")"
-    writable=false
-    [ -n "$privileged_helper" ] && writable=true
-    printf '%s\n' "$choices" |
-      jq -R --arg profile "$profile" --argjson writable "$writable" \
-        '{supported: true, writable: $writable, profile: $profile, choices: (split(" ") | map(select(length > 0)))}'
-  else
-    jq -n '{supported: false, writable: false, profile: "", choices: []}'
-  fi
-}
-
-power_set_profile() {
-  profile="${1:-}"
-  case "$profile" in
-    "" | *[!A-Za-z0-9_-]*) return 2 ;;
-  esac
-
-  choices_file="$system_sys_root/firmware/acpi/platform_profile_choices"
-  [ -r "$choices_file" ] || return 1
-  tr ' ' '\n' <"$choices_file" | grep -Fx -- "$profile" >/dev/null || {
-    printf 'desktop-shell: unsupported platform profile: %s\n' "$profile" >&2
-    return 2
-  }
-  run_privileged platform-profile "$profile"
-}
-
-bar_ipc() {
-  method="$1"
-  case "$method" in
-    show) ipc_method=reveal ;;
-    hide) ipc_method=conceal ;;
-    *) ipc_method="$method" ;;
-  esac
-  quickshell ipc --path "${DESKTOP_SHELL_QML}"/shell.qml call desktopBar "$ipc_method" >/dev/null 2>&1
-}
-
-bar_show() {
-  bar_ipc show || true
-}
-
-bar_hide() {
-  bar_ipc hide || true
-}
-
-focus_restore() {
-  focus=0
-  [ -f "$preferences_state_dir/focus" ] && focus="$(cat "$preferences_state_dir/focus")"
-  if [ "$focus" = 1 ]; then
-    bar_hide
-  else
-    bar_show
-  fi
-}
-
 lock_ipc() {
   local method="$1"
   ensure_hypr_env || return
   timeout "${2:-$lock_confirmation_timeout_seconds}s" \
     quickshell ipc --path "${DESKTOP_SHELL_QML}"/lock.qml call screenLock "$method"
-}
-
-lock_env() {
-  export DESKTOP_SHELL_BACKEND="$desktop_shell_executable"
-  export DESKTOP_SHELL_DEFAULT_WALLPAPER="$default_wallpaper"
-  mkdir -p "$wallpaper_state_dir"
-  export DESKTOP_SHELL_WALLPAPER_FILE="$current_wallpaper_file"
-}
-
-lock_run() {
-  lock_env
-  ensure_hypr_env || return
-  exec quickshell \
-    --no-duplicate \
-    --path "${DESKTOP_SHELL_QML}"/lock.qml
 }
 
 lock_prepare_keyboard() {
@@ -144,7 +70,7 @@ lock_start() {
     "--setenv=DESKTOP_LOCK_RESTORE_KEYBOARD=$lock_restore_keyboard" \
     "--setenv=DESKTOP_LOCK_RESTORE_INDEX=$lock_restore_index" \
     --quiet \
-    "$desktop_shell_executable" lock-run >/dev/null
+    "$DESKTOP_SHELL_EXECUTABLE" lock-run >/dev/null
 }
 
 lock_wait_secure() {

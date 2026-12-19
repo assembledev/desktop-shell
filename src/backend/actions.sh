@@ -10,10 +10,6 @@ action_usage() {
   exit 2
 }
 
-load_config() {
-  source "$backend_dir/lib/common.sh"
-}
-
 desktop_shell_ipc() {
   quickshell ipc --path "${DESKTOP_SHELL_QML}/shell.qml" call "$@"
 }
@@ -87,46 +83,6 @@ desktop_shell_profile_wait_ready() {
   return 1
 }
 
-action_focus() {
-  load_config
-  source "$backend_dir/lib/session.sh"
-  case "${1:-restore}" in
-    on)
-      write_preference focus 1
-      bar_hide
-      ;;
-    off)
-      write_preference focus 0
-      bar_show
-      ;;
-    restore) focus_restore ;;
-  esac
-}
-
-action_run() {
-  load_config
-  # FileView can watch a missing snapshot only when its parent already exists.
-  install -d -m 0700 "${XDG_RUNTIME_DIR:?XDG_RUNTIME_DIR is not set}/desktop-shell"
-  mkdir -p "$preferences_state_dir" "$wallpaper_state_dir"
-  # Resolve cliphist's configured path once. The picker only watches it while open.
-  while IFS=$'\t' read -r field database; do
-    [[ "$field" == db-path && -n "$database" ]] || continue
-    [[ "$database" == /* ]] || database="$PWD/$database"
-    if [[ ! -d "${database%/*}/" ]]; then
-      (umask 077 && mkdir -p -- "${database%/*}/") || break
-    fi
-    export DESKTOP_SHELL_CLIPBOARD_DB="$database"
-    break
-  done < <(cliphist version 2>&1)
-  export DESKTOP_SHELL_BACKEND="$desktop_shell_executable"
-  export DESKTOP_SHELL_DEFAULT_WALLPAPER="$default_wallpaper"
-  export DESKTOP_SHELL_WALLPAPER_FILE="$current_wallpaper_file"
-  export DESKTOP_SHELL_PREFERENCES_DIR="$preferences_state_dir"
-  exec quickshell \
-    --log-rules 'quickshell.hyprland.ipc.events=false;quickshell.wayland.toplevelManagement=false' \
-    --path "${DESKTOP_SHELL_QML}/shell.qml"
-}
-
 action_help() {
   source "$backend_dir/lib/commands.sh"
   cli_help "${1:-}"
@@ -139,7 +95,7 @@ action_help_all() {
 
 action_doctor() {
   source "$backend_dir/lib/doctor.sh"
-  doctor
+  doctor "$@"
 }
 
 action_ipc() {
@@ -159,7 +115,9 @@ action_direction() {
 }
 
 action_wallpaper() {
-  load_config
+  local wallpaper_dir="${DESKTOP_SHELL_WALLPAPER_DIR:-}" default_wallpaper="${DESKTOP_SHELL_DEFAULT_WALLPAPER:-}"
+  local current_wallpaper_file="${DESKTOP_SHELL_WALLPAPER_FILE:-}" login_wallpaper_sync="${DESKTOP_SHELL_LOGIN_WALLPAPER_SYNC:-}"
+  local wallpaper_state_dir="${current_wallpaper_file%/*}"
   source "$backend_dir/lib/wallpaper.sh"
   case "$1" in
     apply) reload_wallpaper ;;
@@ -207,34 +165,15 @@ action_clipboard() {
   esac
 }
 
-action_config() {
-  load_config
-  case "${1:-path}" in
-    path) printf '%s\n' "$desktop_shell_config" ;;
-    show) jq . "$desktop_shell_config" ;;
-  esac
-}
-
-action_profiles() {
-  load_config
-  jq -c '.launcher.profiles // {}' "$desktop_shell_config"
-}
-
 action_apply_profile() {
   local profile_id="$1" started
-  load_config
-  if ! jq -e --arg profile "$profile_id" \
-    '.launcher.profiles[$profile].applications | type == "array" and length > 0' \
-    "$desktop_shell_config" >/dev/null; then
-    printf 'desktop-shell: unknown launch profile: %s\n' "$profile_id" >&2
-    exit 2
-  fi
   desktop_shell_profile_wait_ready "$profile_id"
   if [ "${2:-}" = --wait ]; then
     started="$(date +%s%3N)"
   fi
   action_call launcher applyProfile "$profile_id"
   if [ "${2:-}" = --wait ]; then
+    source "$backend_dir/lib/hypr-environment.sh"
     source "$backend_dir/lib/commands.sh"
     profile_wait "$profile_id" "$started"
   fi
@@ -247,21 +186,16 @@ action_profile_status() {
 }
 
 action_lock() {
-  if [ "$1" = lock-keyboard ]; then
-    source "$backend_dir/lib/hypr-environment.sh"
-  else
-    load_config
-  fi
+  source "$backend_dir/lib/hypr-environment.sh"
   source "$backend_dir/lib/session.sh"
   case "$1" in
-    lock) lock_screen "${2:-lock}" ;;
-    lock-run) lock_run ;;
+    lock) lock_screen "$2" ;;
     lock-keyboard) keyboard_set_layout "$3" "$4" ;;
   esac
 }
 
 action_session() {
-  case "$1" in lock | hibernate) load_config ;; esac
+  source "$backend_dir/lib/hypr-environment.sh"
   source "$backend_dir/lib/session.sh"
   session_action "$1"
 }
@@ -269,16 +203,6 @@ action_session() {
 action_vram() {
   source "$backend_dir/lib/metrics.sh"
   system_sys_root="${DESKTOP_SHELL_SYS_ROOT:-/sys}"
-  local config="${DESKTOP_SHELL_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/desktop-shell/config.json}"
-  if [ ! -r "$config" ]; then
-    config="${DESKTOP_SHELL_DEFAULT_CONFIG:?DESKTOP_SHELL_DEFAULT_CONFIG is not set}"
-  fi
-  DESKTOP_SHELL_BAR_SHOW_VRAM="$(jq -er '
-    if type != "object" then error("configuration must be an object")
-    elif .bar.showVram != null and (.bar.showVram | type) != "boolean" then
-      error("bar.showVram must be a boolean or null")
-    elif .bar.showVram == false then "0" else "1" end
-  ' "$config")"
   vram_json
 }
 
@@ -290,24 +214,14 @@ action_battery() {
   battery_analysis "$1"
 }
 
-action_power() {
-  load_config
-  source "$backend_dir/lib/session.sh"
-  if [ "$#" -eq 0 ]; then
-    power_status_json
-  else
-    power_set_profile "$1"
-  fi
-}
-
 action_notification_sound() {
   pw-play "${DESKTOP_SHELL_NOTIFICATION_SOUND}" >/dev/null 2>&1 || true
 }
 
-action_recover_display() {
+action_recover_hypr() {
   source "$backend_dir/lib/hypr-environment.sh"
   ensure_hypr_env
-  exec "$DESKTOP_SHELL_EXECUTABLE" display "$@"
+  exec "$DESKTOP_SHELL_EXECUTABLE" "$@"
 }
 
 # The pairing session owns visibility until close, EOF or termination.

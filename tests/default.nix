@@ -73,6 +73,7 @@ in
         "$cli" clipboard list-json | jq -e '.[0].label == "clipboard test"'
         if "$cli" definitely-not-a-command; then exit 1; fi
         bash ${./backend.sh} ${../.} ${shell}/share/desktop-shell/default-config.json
+        python3 ${./config.py} ${shell}/share/desktop-shell/default-config.json
         python3 ${../.}/tests/display.py
         python3 ${./hardware.py}
         python3 ${./network-controls.py}
@@ -108,7 +109,7 @@ in
         web-ext lint --source-dir ${../browser-extension/extension} \
           --self-hosted --warnings-as-errors --no-config-discovery --no-input --boring
         node ${./browser-tab-bridge.js} ${../.}
-        python3 ${./native/browser-tabs-startup.py} ${../.}
+        DESKTOP_SHELL_EXECUTABLE=${shell.backend}/bin/desktop-shell python3 ${./native/browser-tabs-startup.py} ${../.}
         unzip -q ${packages.browser-extension-unsigned} -d unsigned
         unzip -q ${packages.browser-extension} -d signed
         test -s signed/META-INF/mozilla.rsa

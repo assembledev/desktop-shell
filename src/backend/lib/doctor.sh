@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 
-# Read-only diagnostics are usable before common.sh initializes runtime state.
 doctor_probe() {
   timeout --kill-after=1s 3s "$@" 2>/dev/null
 }
@@ -60,17 +59,12 @@ doctor_browser_tabs() {
 doctor() {
   # shellcheck source=hypr-environment.sh
   source "${BASH_SOURCE[0]%/*}/hypr-environment.sh"
-  local failures=0 config_valid=false command reply browser_enabled desktop_shell_config
-  desktop_shell_config="${DESKTOP_SHELL_CONFIG:-${XDG_CONFIG_HOME:-$HOME/.config}/desktop-shell/config.json}"
-  if [ ! -r "$desktop_shell_config" ]; then
-    desktop_shell_config="${DESKTOP_SHELL_DEFAULT_CONFIG:-}"
-  fi
-  if jq -je --slurpfile defaults "${DESKTOP_SHELL_DEFAULT_CONFIG:-/dev/null}" -f "${BASH_SOURCE[0]%/*}/config-environment.jq" "$desktop_shell_config" >/dev/null 2>&1; then
-    printf 'config: ok (%s)\n' "$desktop_shell_config"
-    config_valid=true
+  local failures=0 command reply browser_enabled="$2"
+  if [ "$browser_enabled" = invalid ]; then
+    printf 'config: invalid (%s)\n' "$1"
+    failures=1
   else
-    printf 'config: invalid (%s)\n' "$desktop_shell_config"
-    failures=$((failures + 1))
+    printf 'config: ok (%s)\n' "$1"
   fi
   for command in quickshell hyprctl jq systemctl timeout; do
     if command -v "$command" >/dev/null 2>&1; then
@@ -96,8 +90,7 @@ doctor() {
     reply="$(doctor_probe quickshell ipc --path "$DESKTOP_SHELL_QML/shell.qml" call desktopShell ping)" &&
     [ "$reply" = true ]; then
     printf 'shell-ipc: ready\n'
-    if [ "$config_valid" = true ]; then
-      browser_enabled="$(jq -r '.browserTabs.enable // false | if . then "true" else "false" end' "$desktop_shell_config")"
+    if [ "$browser_enabled" != invalid ]; then
       if ! doctor_browser_tabs "$browser_enabled"; then failures=$((failures + 1)); fi
     else
       printf 'browser-tabs: not checked (invalid configuration)\n'

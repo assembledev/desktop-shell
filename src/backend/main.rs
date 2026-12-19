@@ -1,15 +1,18 @@
 mod bluetooth;
 mod brightness;
 mod clipboard;
+mod config;
 mod display;
 mod network;
+mod power;
 mod providers;
+mod startup;
 mod tailscale;
 
 use std::ffi::OsString;
 use std::os::unix::process::CommandExt;
 use std::process::{self, Command};
-use std::{env, error::Error};
+use std::{env, error::Error, fs};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
@@ -82,6 +85,28 @@ fn has_hypr_env() -> bool {
     .all(|key| env::var_os(key).is_some_and(|s| !s.is_empty()))
 }
 
+fn focus(op: &str) -> Result<()> {
+    let path = config::state_dir()?.join("preferences/focus");
+    let hidden = match op {
+        "restore" => fs::read_to_string(path).is_ok_and(|s| s.trim() == "1"),
+        _ => {
+            write_atomic(&path, if op == "on" { b"1\n" } else { b"0\n" })?;
+            op == "on"
+        }
+    };
+    let _ = Command::new("quickshell")
+        .args([
+            "ipc",
+            "--path",
+            &format!("{}/shell.qml", env::var("DESKTOP_SHELL_QML")?),
+            "call",
+            "desktopBar",
+            if hidden { "conceal" } else { "reveal" },
+        ])
+        .output();
+    Ok(())
+}
+
 fn run(raw: &[OsString]) -> Result<()> {
     let mut shell = Command::new("bash");
     shell.arg(env::var("DESKTOP_SHELL_ACTIONS")?);
@@ -95,11 +120,19 @@ fn run(raw: &[OsString]) -> Result<()> {
         [topic, "-h" | "--help"] => action("help", &[topic]),
         ["help" | "-h" | "--help", ..] if args.len() <= 2 => action("help", &args[1..]),
         ["help-all"] => action("help_all", &[]),
-        ["doctor"] => action("doctor", &[]),
+        ["doctor"] => match config::load() {
+            Ok(c) => exec(
+                shell
+                    .arg("doctor")
+                    .arg(c.path)
+                    .arg(c.browser_tabs.to_string()),
+            ),
+            Err(e) => exec(shell.arg("doctor").arg(e.to_string()).arg("invalid")),
+        },
         [op @ ("start" | "stop" | "restart")] => {
             exec(Command::new("systemctl").args(["--user", op, "desktop-shell.service"]))
         }
-        ["start", "--foreground"] | ["run"] => action("run", &[]),
+        ["start", "--foreground"] | ["run"] => startup::run(false),
         ["status"] => action("status", &[]),
         ["wait-ready"] => action("wait_ready", &[]),
         ["logs"] => exec(Command::new("journalctl").args([
@@ -146,7 +179,7 @@ fn run(raw: &[OsString]) -> Result<()> {
         | ["display", "status-json" | "restore" | "reset"]
         | ["display", "apply" | "keep" | "rollback", _] => {
             if !has_hypr_env() {
-                return action("recover_display", &args[1..]);
+                return action("recover_hypr", &args);
             }
             display::run(
                 args.get(1).unwrap_or(&"status-json"),
@@ -208,26 +241,52 @@ fn run(raw: &[OsString]) -> Result<()> {
         ["bar", "show"] => action("call", &["desktopBar", "reveal"]),
         ["bar", "hide"] => action("call", &["desktopBar", "conceal"]),
         ["bar", "calendar"] => action("call", &["calendar", "toggle"]),
-        ["bar", "session", op @ ("lock" | "hibernate" | "sleep" | "capabilities" | "restart" | "shutdown")] => {
+        ["bar", "session", op @ ("sleep" | "capabilities" | "restart" | "shutdown")] => {
             action("session", &[op])
         }
-        ["bar", "vram-json"] => action("vram", &[]),
+        ["bar", "vram-json"] => {
+            shell.env(
+                "DESKTOP_SHELL_BAR_SHOW_VRAM",
+                config::bit(config::load()?.show_vram),
+            );
+            exec(shell.arg("vram"))
+        }
         ["bar", "battery-analysis", sample] => action("battery", &[sample]),
-        ["bar", "restore"] | ["focus"] => action("focus", &["restore"]),
-        ["focus", op @ ("on" | "off" | "restore")] => action("focus", &[op]),
-        ["lock"]
-        | ["lock", "lock" | "status" | "focus"]
-        | ["lock-run"]
-        | ["lock-keyboard", "set", _, _] => action("lock", &args),
-        ["power"] | ["power", "status-json"] => action("power", &[]),
-        ["power", "set", profile] => action("power", &[profile]),
+        ["bar", "restore"] | ["focus"] => focus("restore"),
+        ["focus", op @ ("on" | "off" | "restore")] => focus(op),
+        ["lock"] | ["lock", "lock"] | ["bar", "session", "lock" | "hibernate"] => {
+            shell.env(
+                "DESKTOP_SHELL_LOCK_KEYBOARD_INDEX",
+                config::load()?.keyboard_index(),
+            );
+            exec(shell.args(["session", args.last().unwrap()]))
+        }
+        ["lock", "status" | "focus"] | ["lock-keyboard", "set", _, _] => action("lock", &args),
+        ["lock-run"] if !has_hypr_env() => action("recover_hypr", &args),
+        ["lock-run"] => startup::run(true),
+        ["power"] | ["power", "status-json"] => power::run(None),
+        ["power", "set", profile] => power::run(Some(profile)),
         ["system", op @ ("status-json" | "watch")] => action("system", &[op]),
-        ["config"] | ["config", "path" | "show"] => action("config", &args[1..]),
+        ["config"] | ["config", "path"] => {
+            println!("{}", config::load()?.path.display());
+            Ok(())
+        }
+        ["config", "show"] => {
+            println!("{:#}", config::load()?.data);
+            Ok(())
+        }
         ["apply" | "current" | "list-json"] | ["preview" | "set", _] => {
+            if args[0] != "preview" {
+                config::load()?.wallpaper(&mut shell)?;
+            }
             exec(shell.arg("wallpaper").args(raw))
         }
-        ["profile"] | ["profile", "list-json"] => action("profiles", &[]),
-        ["profile", "apply", _] | ["profile", "apply", _, "--wait"] => {
+        ["profile"] | ["profile", "list-json"] => {
+            println!("{}", config::load()?.profile_json());
+            Ok(())
+        }
+        ["profile", "apply", id] | ["profile", "apply", id, "--wait"] => {
+            config::load()?.check_profile(id);
             action("apply_profile", &args[2..])
         }
         ["profile", "status-json", id] if !id.is_empty() => action("profile_status", &[id]),

@@ -35,6 +35,8 @@ ShellRoot {
 ''' + file_view + "\n}\n")
     env = {"PATH": os.environ["PATH"], "LANG": "C.UTF-8", "QT_QPA_PLATFORM": "offscreen",
            "HOME": str(root / "home"), "XDG_RUNTIME_DIR": str(root / "runtime"),
+           "DESKTOP_SHELL_EXECUTABLE": os.environ["DESKTOP_SHELL_EXECUTABLE"],
+           "DESKTOP_SHELL_ACTIONS": str(source / "src/backend/actions.sh"),
            "DESKTOP_SHELL_CONFIG": str(root / "config.json"), "DESKTOP_SHELL_QML": str(root),
            "DBUS_SESSION_BUS_ADDRESS": "unix:path=" + str(root / "no-bus"),
            "DBUS_SYSTEM_BUS_ADDRESS": "unix:path=" + str(root / "no-bus")}
@@ -50,7 +52,7 @@ ShellRoot {
         return process
 
     def start_shell():
-        process = launch(["bash", str(source / "src/backend/actions.sh"), "run"])
+        process = launch([env["DESKTOP_SHELL_EXECUTABLE"], "run"])
         events, output = queue.Queue(), []
 
         def read_output():

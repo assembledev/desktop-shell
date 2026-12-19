@@ -163,11 +163,7 @@ impl Pending {
 pub fn run(action: &str, arg: &str) -> Result<()> {
     let runtime = PathBuf::from(env::var("XDG_RUNTIME_DIR")?).join("desktop-shell");
     let pending_path = runtime.join("display-pending.json");
-    let state = match env::var_os("XDG_STATE_HOME") {
-        Some(path) if !path.is_empty() => PathBuf::from(path),
-        _ => PathBuf::from(env::var("HOME")?).join(".local/state"),
-    };
-    let file = state.join("desktop-shell/displays/profiles.json");
+    let file = crate::config::state_dir()?.join("displays/profiles.json");
     if action == "status-json" {
         let profiles = profiles(&file)?;
         let snapshot = snapshot()?;

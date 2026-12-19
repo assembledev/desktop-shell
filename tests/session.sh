@@ -43,7 +43,7 @@ test "$lock_restore_keyboard:$lock_restore_index" = :0
 # A transient lock service must keep the requesting session's connection even
 # when the systemd user manager still points at an exited compositor.
 (
-  desktop_shell_executable=desktop-shell
+  DESKTOP_SHELL_EXECUTABLE=desktop-shell
   export XDG_RUNTIME_DIR="$test_root/runtime"
   export WAYLAND_DISPLAY=wayland-live
   export HYPRLAND_INSTANCE_SIGNATURE=live-instance

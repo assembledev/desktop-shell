@@ -32,18 +32,11 @@ jq \
   "$default_config" >"$profile_config"
 export DESKTOP_SHELL_CONFIG="$profile_config"
 
-# shellcheck source=../src/backend/lib/common.sh
-source "$source_root/src/backend/lib/common.sh"
-
-test "$(cat "$XDG_STATE_HOME/desktop-shell/preferences/dnd")" = 1
-test "$(cat "$XDG_STATE_HOME/desktop-shell/preferences/focus")" = 1
-write_preference focus 0
-test "$(cat "$XDG_STATE_HOME/desktop-shell/preferences/focus")" = 0
-
 # A rejected selection or a transient preview must leave the saved path alone.
 (
   # shellcheck source=../src/backend/lib/wallpaper.sh
   source "$source_root/src/backend/lib/wallpaper.sh"
+  wallpaper_state_dir="$test_root"
   wallpaper_calls="$test_root/wallpaper-calls"
   current_wallpaper_file="$test_root/current-wallpaper"
   login_wallpaper_sync=
@@ -110,46 +103,10 @@ if [ "$jq_calls" -ne 0 ]; then
 fi
 rm "$test_bin/jq"
 
-# Config strings remain literal, including whitespace and shell syntax.
 config_fixture="$test_root/config-fixture.json"
-export DESKTOP_SHELL_TEST_LITERAL=$'quotes " \' `false` $(false) \\ tabs\tand\nnewlines\n'
-jq --arg literal "$DESKTOP_SHELL_TEST_LITERAL" \
-  '.output = $literal | .browserTabs.displayName = $literal |
-   .integrations.recordingStateFile = "capture/state" | .bar.showVram = false |
-   .lock.keyboardLayoutIndex = 0' \
-  "$profile_config" >"$config_fixture"
-DESKTOP_SHELL_CONFIG="$config_fixture" bash -eu -s -- "$source_root" <<'EOF'
-source "$1/src/backend/lib/common.sh"
-test "$DESKTOP_SHELL_OUTPUT" = "$DESKTOP_SHELL_TEST_LITERAL"
-test "$DESKTOP_SHELL_BROWSER_NAME" = "$DESKTOP_SHELL_TEST_LITERAL"
-test "$DESKTOP_SHELL_RECORDING_STATE" = "$XDG_RUNTIME_DIR/capture/state"
-test "$DESKTOP_SHELL_BAR_SHOW_VRAM" = 0
-test "$DESKTOP_SHELL_LOCK_KEYBOARD_INDEX" = 0
-bash -eu -c 'test "$DESKTOP_SHELL_OUTPUT" = "$DESKTOP_SHELL_TEST_LITERAL"'
-EOF
-
-printf '{}\n' >"$config_fixture"
-DESKTOP_SHELL_CONFIG="$config_fixture" bash -eu -s -- "$source_root" <<'EOF'
-source "$1/src/backend/lib/common.sh"
-jq -e --argjson items "$DESKTOP_SHELL_WORKSPACES_JSON" '.workspaces.items == $items' "$DESKTOP_SHELL_DEFAULT_CONFIG" >/dev/null
-test "$DESKTOP_SHELL_KEYBOARD_LABELS_JSON" = '["EN"]'
-jq -e --argjson theme "$DESKTOP_SHELL_THEME_JSON" '.theme == $theme' "$DESKTOP_SHELL_DEFAULT_CONFIG" >/dev/null
-test "$DESKTOP_SHELL_BAR_COMPACT" = 0
-test "$DESKTOP_SHELL_BAR_SHOW_VRAM" = 1
-test "$DESKTOP_SHELL_OUTPUT" = ""
-test "$DESKTOP_SHELL_LOCK_KEYBOARD_INDEX" = ""
-test "$wallpaper_dir" = "$HOME/Wallpapers"
-test "$default_wallpaper" = "$HOME/Wallpapers/wallpaper.jpg"
-EOF
-
-for invalid_json in '{' '[]' 'null' '' '{"output":"a\u0000b"}'; do
-  printf '%s' "$invalid_json" >"$config_fixture"
-  if DESKTOP_SHELL_CONFIG="$config_fixture" \
-    "$DESKTOP_SHELL_EXECUTABLE" config show >/dev/null 2>&1; then
-    printf 'backend must reject invalid configuration\n' >&2
-    exit 1
-  fi
-done
+PATH="$test_bin:$PATH" "$DESKTOP_SHELL_EXECUTABLE" focus off
+test "$(cat "$XDG_STATE_HOME/desktop-shell/preferences/focus")" = 0
+test "$(cat "$XDG_STATE_HOME/desktop-shell/preferences/dnd")" = 1
 
 # Service inspection and recovery must survive invalid config without setting
 # up wallpaper, persistent state, or runtime device backends.
@@ -474,5 +431,3 @@ bash "$source_root/tests/commands.sh" "$source_root" "$2"
 bash "$source_root/tests/network.sh" "$source_root"
 
 bash "$source_root/tests/hypr-environment.sh" "$source_root"
-
-bash "$source_root/tests/config-booleans.sh" "$source_root"
