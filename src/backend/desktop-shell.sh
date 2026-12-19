@@ -304,8 +304,6 @@ case "${1:-help}" in
         desktop_shell_ipc_call tailscale "$2"
         ;;
       *)
-        # shellcheck source=lib/commands.sh
-        source "$backend_dir/lib/commands.sh"
         # shellcheck source=lib/tailscale.sh
         source "$backend_dir/lib/tailscale.sh"
         shift

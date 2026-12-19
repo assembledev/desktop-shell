@@ -37,10 +37,10 @@ tailscale_api() {
     *) return 1 ;;
   esac
 }
-tailscale_snapshot_json | jq -e '.connected and (.peers|length == 4) and (.files|length == 0) and .inboxAvailable and ([.peers[] | select(.canSend)]|length == 1) and (.peers[] | select(.id == "tagged").connection == "idle") and (.peers[] | select(.id == "offline").connection == "offline") and (.peers[] | select(.id == "peer-relay").connection == "peer-relay")' >/dev/null
-tailscale_snapshot_json | jq -e '(.peers[] | select(.id == "tagged").tags) == ["tag:server","tag:backup"] and (.peers[] | select(.id == "eligible").tags) == []' >/dev/null
+tailscale_command status-json | jq -e '.connected and (.peers|length == 4) and (.files|length == 0) and .inboxAvailable and ([.peers[] | select(.canSend)]|length == 1) and (.peers[] | select(.id == "tagged").connection == "idle") and (.peers[] | select(.id == "offline").connection == "offline") and (.peers[] | select(.id == "peer-relay").connection == "peer-relay")' >/dev/null
+tailscale_command status-json | jq -e '(.peers[] | select(.id == "tagged").tags) == ["tag:server","tag:backup"] and (.peers[] | select(.id == "eligible").tags) == []' >/dev/null
 rm "$test_root/inbox-called"
-tailscale_snapshot_json false | jq -e '.available and (.inboxAvailable | not)' >/dev/null
+tailscale_command peers-json | jq -e '.available and (.inboxAvailable | not)' >/dev/null
 test ! -e "$test_root/inbox-called"
 tailscale_ping_json eligible | jq -e '.state == "reachable" and .connection == "relay" and .milliseconds == 12' >/dev/null
 printf '{"Err":"","LatencySeconds":0.001,"Endpoint":"192.0.2.1:12","PeerRelay":"192.0.2.2:12:vni:1"}' >"$test_root/ping"
@@ -50,7 +50,7 @@ tailscale_ping_json eligible | jq -e '.state == "timeout" and .connection == "un
 tailscale_ping_json offline | jq -e '.state == "offline"' >/dev/null
 if tailscale_ping_json missing >/dev/null 2>&1; then exit 1; fi
 printf '[{"Name":"../odd name #.txt","Size":9}]' >"$test_root/files"
-tailscale_snapshot_json | jq -e '.files[0].name == "../odd name #.txt"' >/dev/null
+tailscale_command status-json | jq -e '.files[0].name == "../odd name #.txt"' >/dev/null
 # The untrusted inbox name is URL-encoded, never used as a destination path.
 tailscale_receive_file '../odd name #.txt' "$test_root/saved" | jq -e '.saved and .inboxRemoved' >/dev/null
 cmp "$test_root/source" "$test_root/saved"
@@ -78,7 +78,8 @@ if tailscale_receive_file wrong-size "$test_root/saved" >/dev/null 2>&1; then ex
 test "$(cat "$test_root/saved")" = 'previous contents'
 test ! -e "$test_root/deleted"
 test "$(find "$test_root" -name '.taildrop.*' | wc -l)" -eq 0
-tailscale_file_info "$test_root/source" | jq -e '.[0].size == 9' >/dev/null
+tailscale_command file-info "$test_root/source" "$test_root/files" | jq -e '
+  map(.name) == ["source","files"] and .[0].size == 9 and .[1].size > 9' >/dev/null
 if tailscale_file_info "$test_root/source" "$test_root/missing" >/dev/null 2>&1; then exit 1; fi
 # Send executes curl directly only after fresh eligibility. Capture its argv.
 mkdir "$test_root/bin"
@@ -110,12 +111,12 @@ test ! -e "$SEND_ARGUMENTS"
 jq -n '{BackendState:"Running", Self:{ID:"self", HostName:"local"}, Peer:
   ([range(0;3000) | {key:(tostring), value:{ID:(tostring), HostName:("peer-" + tostring), Online:true}}] | from_entries)}' >"$test_root/status"
 test "$(wc -c <"$test_root/status")" -gt 131072
-tailscale_snapshot_json false | jq -e '.available and (.peers | length == 3000)' >/dev/null
+tailscale_command peers-json | jq -e '.available and (.peers | length == 3000)' >/dev/null
 jq -n '[range(0;5000) | {Name:("file-" + tostring + ".txt"), Size:1}]' >"$test_root/files"
 test "$(wc -c <"$test_root/files")" -gt 131072
-tailscale_snapshot_json | jq -e '.inboxAvailable and (.files | length == 5000)' >/dev/null
+tailscale_command status-json | jq -e '.inboxAvailable and (.files | length == 5000)' >/dev/null
 printf '{"BackendState":"Stopped","Self":{},"Peer":{}}' >"$test_root/status"
-tailscale_snapshot_json | jq -e '(.connected|not) and (.peers|length == 0)' >/dev/null
+tailscale_command status-json | jq -e '(.connected|not) and (.peers|length == 0)' >/dev/null
 printf 'invalid' >"$test_root/status"
-tailscale_snapshot_json | jq -e '(.available|not) and (.connected|not) and (.peers|length == 0)' >/dev/null
+tailscale_command status-json | jq -e '(.available|not) and (.connected|not) and (.peers|length == 0)' >/dev/null
 printf 'tailscale backend tests passed\n'

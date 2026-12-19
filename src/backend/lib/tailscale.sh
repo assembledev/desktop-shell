@@ -8,47 +8,33 @@ tailscale_api() {
     "$@"
 }
 
-tailscale_status_json() {
-  tailscale_api http://local-tailscaled.sock/localapi/v0/status
-}
+# Read and project the daemon response in one pass. A failed transfer must
+# invalidate the result even if the body looked like complete JSON.
+tailscale_status() (
+  set -o pipefail
+  tailscale_api http://local-tailscaled.sock/localapi/v0/status |
+    jq -L "${BASH_SOURCE[0]%/*}" -escr "$@"
+)
 
 tailscale_snapshot_json() {
-  local include_inbox="${1:-true}" include_control="${2:-false}" status files='null' inbox_available=false
-  if ! status="$(tailscale_status_json 2>/dev/null)" || ! jq -e 'type == "object" and (.BackendState | type == "string")' >/dev/null 2>&1 <<<"$status"; then
+  local action="$1" snapshot files
+  if ! snapshot="$(tailscale_status --arg action "$action" 'include "tailscale"; snapshot($action == "control-status-json")' 2>/dev/null)"; then
     local unavailable='{"available":false,"connected":false,"state":"Unavailable","peers":[],"files":[],"inboxAvailable":false}'
-    if [ "$include_control" = true ]; then
+    if [ "$action" = control-status-json ]; then
       tailscale_unavailable_snapshot_json "$unavailable"
     else
       printf '%s\n' "$unavailable"
     fi
     return
   fi
-  if [ "$include_inbox" = true ] && files="$(tailscale_api http://local-tailscaled.sock/localapi/v0/files/ 2>/dev/null)" && jq -e 'type == "array" or . == null' >/dev/null <<<"$files"; then
-    inbox_available=true
-  else
-    files='null'
+  # Only the standalone status command needs the inbox. The panel watches it separately.
+  if [ "$action" = status-json ] && files="$(tailscale_api http://local-tailscaled.sock/localapi/v0/files/ 2>/dev/null)" &&
+    jq -esc 'select(length == 2 and (.[1] == null or (.[1] | type == "array"))) |
+      .[0] + {files: [.[1][]? | {name: .Name, size: .Size}], inboxAvailable: true}
+    ' <<<"$snapshot"$'\n'"$files" 2>/dev/null; then
+    return
   fi
-  jq -L "${BASH_SOURCE[0]%/*}" -sc --argjson inbox "$inbox_available" --argjson control "$include_control" '
-    include "tailscale-control";
-    .[0] as $status | .[1] as $files |
-    def peer:
-      {id: .ID, name: (if (.DNSName // "") != "" then (.DNSName | split(".")[0]) else .HostName end),
-       hostname: (.HostName // ""), dnsName: ((.DNSName // "") | rtrimstr(".")), os: (.OS // ""),
-       addresses: (.TailscaleIPs // []), tags: (.Tags // []), online: (.Online == true), lastSeen: (.LastSeen // ""),
-       expired: (.Expired == true), canSend: (.TaildropTarget == 1),
-       connection: (if .Online != true then "offline" elif .Active != true then "idle"
-         elif (.PeerRelay // "") != "" then "peer-relay" elif (.CurAddr // "") != "" then "direct"
-         elif (.Relay // "") != "" then "relay" else "unknown" end), relay: (.Relay // "")};
-    ($status.BackendState == "Running") as $connected |
-    {available: true, connected: $connected, state: $status.BackendState,
-     self: ($status.Self | peer),
-     peers: (if $connected then [$status.Peer[]? | select(.ShareeNode != true) | peer]
-       | sort_by([if .online then 0 else 1 end, (.name | ascii_downcase), .id]) else [] end),
-     files: [($files // [])[] | {name: .Name, size: .Size}], inboxAvailable: $inbox} as $peers |
-    if $control then
-      {control: (try ($status.BackendState | control_status) catch {error:.}), peers: $peers}
-    else $peers end
-  ' <<<"$status"$'\n'"$files"
+  printf '%s\n' "$snapshot"
 }
 
 # The model owns the waiting connection directly, so disabling it cancels curl
@@ -62,28 +48,21 @@ tailscale_inbox_json() {
     "http://local-tailscaled.sock/localapi/v0/files/?waitsec=$wait_seconds"
 }
 
-tailscale_peer_json() {
-  local id="$1"
-  tailscale_status_json | jq -ce --arg id "$id" '
-    select(.BackendState == "Running") | .Peer[]? | select(.ID == $id and .ShareeNode != true)
-  '
-}
-
 tailscale_ping_json() {
-  local peer ip response code=0
-  peer="$(tailscale_peer_json "$1")" || return 1
-  if ! jq -e '.Online == true' >/dev/null <<<"$peer"; then
+  local ip response code=0
+  ip="$(tailscale_status --arg id "$1" '
+    include "tailscale"; target($id) | if .Online == true then .TailscaleIPs[0] else "" end
+  ')" || return 1
+  if [ -z "$ip" ]; then
     printf '{"state":"offline","milliseconds":null,"connection":"offline"}\n'
     return
   fi
-  ip="$(jq -er '.TailscaleIPs[0]' <<<"$peer")" || return 1
   response="$(tailscale_api --max-time 3 --request POST --get --data-urlencode "ip=$ip" --data-urlencode type=disco http://local-tailscaled.sock/localapi/v0/ping 2>/dev/null)" || code=$?
-  if [ "$code" -ne 0 ] || ! jq -e 'type == "object"' >/dev/null 2>&1 <<<"$response"; then
-    jq -nc --argjson code "$code" '{state: (if $code == 28 then "timeout" else "unavailable" end), milliseconds:null, connection:"unknown"}'
-    return
-  fi
-  jq -c '
-    if (.Err // "") != "" or (.LatencySeconds | type) != "number" then
+  jq -Rsc --argjson code "$code" '
+    (try fromjson catch null) |
+    if $code != 0 or type != "object" then
+      {state: (if $code == 28 then "timeout" else "unavailable" end), milliseconds:null, connection:"unknown"}
+    elif (.Err // "") != "" or (.LatencySeconds | type) != "number" then
       {state:"timeout",milliseconds:null,connection:"unknown"}
     else {state:"reachable", milliseconds:(.LatencySeconds * 1000),
       connection:(if (.PeerRelay // "") != "" then "peer-relay" elif (.Endpoint // "") != "" then "direct"
@@ -94,33 +73,33 @@ tailscale_ping_json() {
 # One file per process lets the shell cancel the actual upload, not a wrapper.
 # Eligibility is rechecked at send time, including changes since the panel opened.
 tailscale_send_file() {
-  local peer id="$1" file="$2" name
+  local id="$1" file="$2" destination
   case "$file" in /*) ;; *) file="$PWD/$file" ;; esac
   [ -f "$file" ] && [ -r "$file" ] || {
     printf 'Choose a readable regular file\n' >&2
     return 2
   }
-  peer="$(tailscale_peer_json "$id")" || return 1
-  jq -e '.TaildropTarget == 1' >/dev/null <<<"$peer" || {
+  destination="$(tailscale_status --arg id "$id" --arg name "${file##*/}" '
+    include "tailscale"; target($id) | select(.TaildropTarget == 1) | @uri "\($id)/\($name)"
+  ')" || {
     printf 'Device cannot receive files\n' >&2
     return 1
   }
-  name="$(printf '%s' "${file##*/}" | jq -sRr '@uri')"
-  id="$(printf '%s' "$id" | jq -sRr '@uri')"
   exec curl --disable --noproxy '*' --silent --show-error --fail \
     --connect-timeout 3 --max-time 3600 \
     --unix-socket "${DESKTOP_SHELL_TAILSCALE_SOCKET:-/var/run/tailscale/tailscaled.sock}" \
-    --upload-file "$file" "http://local-tailscaled.sock/localapi/v0/file-put/$id/$name"
+    --upload-file "$file" "http://local-tailscaled.sock/localapi/v0/file-put/$destination"
 }
 
 tailscale_file_info() (
   set -o pipefail
-  local file size
+  local file
   for file in "$@"; do
     [ -f "$file" ] && [ -r "$file" ] || return 2
-    size="$(stat -Lc '%s' -- "$file")" || return 1
-    jq -nc --arg path "$file" --arg name "${file##*/}" --argjson size "$size" '{path:$path,name:$name,size:$size}'
-  done | jq -s .
+  done
+  stat -Lc '%s' -- "$@" | jq -nc --args '
+    [$ARGS.positional[] | {path: ., name: (split("/") | last), size: input}]
+  ' -- "$@"
 )
 
 # The chooser owns overwrite confirmation. Publish the complete file atomically,
@@ -148,7 +127,7 @@ tailscale_receive_file() (
 )
 
 tailscale_control_state() {
-  local daemon_state="$1" query_local_api="${2:-true}" status
+  local daemon_state="$1" query_local_api="${2:-true}" state
   case "$daemon_state" in
     inactive)
       printf 'Stopped\n'
@@ -172,16 +151,16 @@ tailscale_control_state() {
       return 1
       ;;
   esac
-  if [ "$query_local_api" != true ] || ! status="$(tailscale_status_json 2>/dev/null)" ||
-    ! jq -er 'select(type == "object") | .BackendState | select(type == "string")' <<<"$status"; then
+  if [ "$query_local_api" != true ] || ! state="$(tailscale_status 'include "tailscale"; status.BackendState' 2>/dev/null)"; then
     printf 'desktop-shell: Tailscale LocalAPI status is unavailable\n' >&2
     return 1
   fi
+  printf '%s\n' "$state"
 }
 
 tailscale_control_status_json() {
   jq -L "${BASH_SOURCE[0]%/*}" -nc --arg state "$1" \
-    'include "tailscale-control"; $state | try control_status catch (. + "\n" | halt_error(1))'
+    'include "tailscale"; $state | try control_status catch (. + "\n" | halt_error(1))'
 }
 
 tailscale_control_command() {
@@ -240,9 +219,7 @@ tailscale_command() {
   local action="${1:-status-json}" id file
   if [ "$#" -gt 0 ]; then shift; fi
   case "$action:$#" in
-    status-json:0) tailscale_snapshot_json ;;
-    peers-json:0) tailscale_snapshot_json false ;;
-    control-status-json:0) tailscale_snapshot_json false true ;;
+    status-json:0 | peers-json:0 | control-status-json:0) tailscale_snapshot_json "$action" ;;
     inbox-json:1) tailscale_inbox_json "$1" ;;
     ping:1) tailscale_ping_json "$1" ;;
     file-info:*) [ "$#" -gt 0 ] && tailscale_file_info "$@" ;;
@@ -257,6 +234,6 @@ tailscale_command() {
         jq -nc --arg path "$file" '{sent:true,path:$path}'
       done
       ;;
-    *) cli_usage_error tailscale ;;
+    *) usage tailscale ;;
   esac
 }
