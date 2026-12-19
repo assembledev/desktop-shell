@@ -3,6 +3,16 @@ local directory = debug.getinfo(1, "S").source:sub(2):match("(.*/)")
 local desktopShell = {
   windowPopout = dofile(directory .. "window-popout.lua"),
   workspaceMode = dofile(directory .. "workspace-mode.lua"),
+  shortcut = function(event, fallback)
+    -- The wallpaper stays mapped on every output, even when the bar is hidden.
+    for _, layer in ipairs(hl.get_layers({ namespace = "quickshell:wallpaper" })) do
+      if layer.mapped then
+        hl.dispatch(hl.dsp.event("desktop-shell:" .. event))
+        return
+      end
+    end
+    hl.dispatch(hl.dsp.exec_cmd(fallback))
+  end,
   notifications = {
     activateOldest = function()
       local monitor = hl.get_active_monitor()
