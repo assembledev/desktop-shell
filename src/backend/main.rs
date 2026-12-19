@@ -236,6 +236,7 @@ fn run(raw: &[OsString]) -> Result<()> {
         ["wifi", op @ ("connect" | "disconnect"), ssid] if !ssid.is_empty() => {
             request(&["wifi", "command", op, ssid])
         }
+        ["media", "show"] => request(&["media", "showTrack"]),
         ["media", op @ ("play" | "pause" | "toggle" | "stop" | "next" | "previous"), ..]
             if args.len() <= 3 =>
         {

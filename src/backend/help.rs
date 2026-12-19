@@ -58,8 +58,9 @@ Use a backlight or DDC/CI. Idle actions are for the idle daemon. Example: deskto
 Pairing also trusts and connects. Example: desktop-shell center bluetooth"),
     ("display", "display [status|apply JSON|keep TOKEN|rollback TOKEN|restore|reset]
 Unconfirmed changes revert after 20 seconds. Example: desktop-shell display status"),
-    ("media", "media [status]
+    ("media", "media [status|show]
        desktop-shell media <play|pause|toggle|stop|next|previous> [PLAYER]
+show repeats the Now Playing popup without changing playback.
 Use the active player or a full MPRIS bus name. Example: desktop-shell media pause"),
     ("wifi", "wifi [status|on|off|scan|connect SSID|disconnect SSID]
 Scan for 15 seconds. Connect saved networks only; off may disconnect this machine.

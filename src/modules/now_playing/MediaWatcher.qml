@@ -30,6 +30,13 @@ Scope {
     function status(): string {
       return JSON.stringify(MediaCommands.snapshot(root.players, root.selectedPlayer(), root.durationFor));
     }
+    function showTrack(): string {
+      const player = root.displayPlayer;
+      if (!player || player.playbackState === MprisPlaybackState.Stopped)
+        return JSON.stringify({ error: { code: "not-found", message: "No current track" } });
+      root.announced(root.currentTrack);
+      return JSON.stringify({ accepted: true, player: player.dbusName, action: "show" });
+    }
     function command(action: string, player: string): string {
       return JSON.stringify(root.control(action, player));
     }

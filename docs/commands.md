@@ -248,9 +248,14 @@ A disabled, blocked, busy or unavailable adapter produces a clear error.
 
 ```console
 $ desktop-shell media status
+$ desktop-shell media show
 $ desktop-shell media pause
 $ desktop-shell media next org.mpris.MediaPlayer2.example
 ```
+
+`show` repeats the [Now Playing popup](user-guide.md#use-the-bar-and-control-center)
+for the current track without changing playback. It restarts the usual timer
+and respects Do Not Disturb and open panels. It fails if there is no current track.
 
 Controls are `play`, `pause`, `toggle`, `stop`, `next`, and `previous`. The
 optional player is its exact MPRIS D-Bus name; omission selects the same active
