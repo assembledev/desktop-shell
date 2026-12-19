@@ -44,11 +44,7 @@ fn snapshot(objects: &Value, details: bool) -> Value {
     let Some(all) = objects.as_object() else {
         return json!({"available": false, "connected": false, "interface": "", "type": ""});
     };
-    // Only rank activated physical devices, not VPNs. Prefer IPv4 defaults,
-    // then IPv6, then devices without a default. Ethernet breaks metric ties.
-    let routes = ["-4", "-6"]
-        .map(|family| query("ip", &["-j", family, "route", "show", "default"]).unwrap_or_default());
-    let uplink = all
+    let devices: Vec<_> = all
         .values()
         .filter_map(|obj| {
             let device = &obj["org.freedesktop.NetworkManager.Device"];
@@ -63,6 +59,18 @@ fn snapshot(objects: &Value, details: bool) -> Value {
             };
             Some((iface, kind, device, obj))
         })
+        .collect();
+    // Only consult the routing table if multiple physical links are active.
+    // Prefer IPv4 defaults, then IPv6. Ethernet breaks metric ties.
+    let routes = if devices.len() > 1 {
+        ["-4", "-6"].map(|family| {
+            query("ip", &["-j", family, "route", "show", "default"]).unwrap_or_default()
+        })
+    } else {
+        Default::default()
+    };
+    let uplink = devices
+        .into_iter()
         .min_by_key(|(iface, kind, ..)| (route_rank(iface, &routes), *kind, *iface));
     let Some((iface, kind, device, obj)) = uplink else {
         return json!({"available": true, "connected": false, "interface": "", "type": ""});

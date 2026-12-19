@@ -54,7 +54,7 @@ Scope {
     if (sample.running)
       return;
     sample.revision = snapshotRevision;
-    sample.exec(["timeout", "--kill-after=1s", "5s", backend, "network", "snapshot", detailsActive ? "details" : "link"]);
+    sample.exec(["timeout", "--kill-after=1s", "5s", "desktop-shell-network-snapshot", detailsActive ? "details" : "link"]);
   }
 
   function resetCounters() {
