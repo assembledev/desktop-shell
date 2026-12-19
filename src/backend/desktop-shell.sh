@@ -569,17 +569,10 @@ case "${1:-help}" in
       status-json:1 | status-json:2 | apply:3 | keep:3 | rollback:3 | restore:2 | reset:2) ;;
       *) usage display ;;
     esac
-    load_config
-    # shellcheck source=lib/display.sh
-    source "$backend_dir/lib/display.sh"
-    case "$action" in
-      status-json) display_status_json ;;
-      apply) display_apply_request "$3" ;;
-      keep) display_keep "$3" ;;
-      rollback) display_rollback "$3" ;;
-      restore) display_restore_profile ;;
-      reset) display_reset ;;
-    esac
+    # shellcheck source=lib/hypr-environment.sh
+    source "$backend_dir/lib/hypr-environment.sh"
+    ensure_hypr_env
+    exec desktop-shell-display "$action" "${@:3}"
     ;;
   volume)
     case "${2:-}:$#" in

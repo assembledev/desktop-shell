@@ -28,7 +28,8 @@ outlive a shell restart.
 | UI and interaction | `src/modules/` |
 | CLI routing | `src/backend/desktop-shell.sh` |
 | Clipboard list conversion and network snapshots | `src/backend/clipboard.rs` and `src/backend/network.rs` (Rust) |
-| Device, session, and file operations | `src/backend/lib/` |
+| Display layouts, profiles and rollback | `src/backend/display/` (Rust) |
+| Other device, session, and file operations | `src/backend/lib/` |
 | Compositor helpers | `src/hyprland/` |
 | Package and runtime dependencies | `nix/package.nix` |
 | User configuration and services | `nix/home-manager-module.nix` |
@@ -80,6 +81,13 @@ center closes.
 `ControlCenter.qml` coordinates panel navigation. Its audio, Bluetooth,
 brightness, display and Wi-Fi models live across page changes. The settings
 pages load on demand.
+
+`DisplayModel.qml` reads monitor state when the page opens and immediately
+after a layout operation. The display helper uses Hyprland's request socket
+and serializes changes with a runtime lock. It arms a systemd user timer
+before applying a test layout, so rollback survives the shell exiting.
+**Keep** verifies the connected displays and their live settings before
+saving the profile by physical identity, not connector name.
 
 `RamState.qml` reads `/proc/meminfo` asynchronously inside Quickshell. It
 publishes `MemTotal - MemAvailable` every five seconds while at least one

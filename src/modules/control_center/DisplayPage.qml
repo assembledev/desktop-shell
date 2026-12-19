@@ -212,7 +212,7 @@ Flickable {
                   Layout.fillHeight: true
                   enabled: Boolean(modelData.available)
                   label: modelData.label
-                  active: root.displays.displayCurrentPreset() === modelData.id
+                  active: root.displays.displayCurrentPreset === modelData.id
                   checkable: true
                   checked: active
                   Accessible.role: Accessible.RadioButton

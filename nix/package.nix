@@ -55,6 +55,7 @@ let
         ../src/backend/Cargo.toml
         ../src/backend/Cargo.lock
         ../src/backend/clipboard.rs
+        ../src/backend/display
         ../src/backend/network.rs
       ];
     };

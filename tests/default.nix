@@ -41,7 +41,7 @@ in
         statix check --unrestricted .
         shellcheck -x --source-path=SCRIPTDIR src/backend/desktop-shell.sh
         find src/backend tests -name '*.sh' -exec shfmt -d -i 2 -ci {} +
-        rustfmt --edition 2021 --check src/backend/*.rs
+        rustfmt --edition 2021 --check src/backend/*.rs src/backend/display/main.rs
         if rg -n '[Tt]heme\.(foreground|text|muted|mutedAlt|blue|terminalBlue|green|yellow|orange|red|brightRed|purple)\b' \
           src/modules --glob '*.qml' --glob '!Theme.qml'; then
           echo 'shell components must use semantic theme roles' >&2
@@ -56,6 +56,7 @@ in
         gawk
         inotify-tools
         jq
+        python3
         util-linux
         cliphist
         shell.tools
@@ -71,6 +72,7 @@ in
         "$cli" clipboard list-json | jq -e '.[0].label == "clipboard test"'
         if "$cli" definitely-not-a-command; then exit 1; fi
         bash ${./backend.sh} ${../.} ${shell}/share/desktop-shell/default-config.json
+        python3 ${../.}/tests/display.py
       '';
 
   hyprland = check "hyprland" [ pkgs.lua5_4 ] ''
