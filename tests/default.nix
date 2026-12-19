@@ -70,7 +70,7 @@ in
         "$cli" help | grep -F 'restart'
         "$cli" config show | jq -e '(.workspaces.items | length) == 5 and .keyboard.layoutLabels == ["EN"]'
         printf 'clipboard test' | cliphist store
-        "$cli" clipboard list-json | jq -e '.[0].label == "clipboard test"'
+        "$cli" clipboard list | jq -e '.[0].label == "clipboard test"'
         if "$cli" definitely-not-a-command; then exit 1; fi
         bash ${./backend.sh} ${../.} ${shell}/share/desktop-shell/default-config.json
         python3 ${./config.py} ${shell}/share/desktop-shell/default-config.json

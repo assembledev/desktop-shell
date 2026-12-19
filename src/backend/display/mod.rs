@@ -164,7 +164,7 @@ pub fn run(action: &str, arg: &str) -> Result<()> {
     let runtime = PathBuf::from(env::var("XDG_RUNTIME_DIR")?).join("desktop-shell");
     let pending_path = runtime.join("display-pending.json");
     let file = crate::config::state_dir()?.join("displays/profiles.json");
-    if action == "status-json" {
+    if action == "status" {
         let profiles = profiles(&file)?;
         let snapshot = snapshot()?;
         let available = profiles

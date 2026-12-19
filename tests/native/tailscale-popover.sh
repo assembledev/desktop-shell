@@ -12,12 +12,13 @@ sed -i "s@currentFolder: StandardPaths.standardLocations(StandardPaths.HomeLocat
 printf '#!%s\n' "$(command -v bash)" >"$test_root/backend"
 cat >>"$test_root/backend" <<'SH'
 set -eu
+if [ "$1" = internal ]; then shift; fi
 case "$2" in
   file-info)
     file="$3"
     jq -nc --arg path "$file" --argjson size "$(stat -c '%s' -- "$file")" '[{path:$path,name:"example.txt",size:$size}]'
     ;;
-  send-file) exec sleep 0.5 ;;
+  send) exec sleep 0.5 ;;
   *) exit 2 ;;
 esac
 SH

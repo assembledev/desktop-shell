@@ -47,7 +47,7 @@ Scope {
     }
     if (sample.running) { refreshPending = true; return; }
     refreshPending = false;
-    sample.exec(["timeout", "--kill-after=1s", "10s", backend, "tailscale", "peers-json"]);
+    sample.exec(["timeout", "--kill-after=1s", "10s", backend, "internal", "tailscale", "peers"]);
   }
   function updatePeers(next) {
     now = Date.now();
@@ -61,7 +61,7 @@ Scope {
     inboxTimer.stop();
     inbox.requestEpoch = inboxEpoch;
     inbox.waitSeconds = knownInbox !== null && data.inboxAvailable === true && data.files.length === 0 ? 3600 : 0;
-    inbox.exec([backend, "tailscale", "inbox-json", String(inbox.waitSeconds)]);
+    inbox.exec([backend, "internal", "tailscale", "inbox", String(inbox.waitSeconds)]);
   }
   function refreshProbe() {
     if (!probeKey || ping.running) return;

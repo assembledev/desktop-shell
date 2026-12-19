@@ -9,8 +9,9 @@ printf '#!%s\n' "$(command -v bash)" >"$test_root/backend"
 cat >>"$test_root/backend" <<'SH'
 set -eu
 if [ "$1" = scenario ]; then printf '%s' "$2" >"$TEST_SCENARIO.next"; mv "$TEST_SCENARIO.next" "$TEST_SCENARIO"; exit; fi
+if [ "$1" = internal ]; then shift; fi
 case "$2" in
-  control-status-json)
+  control-status)
     state="$(cat "$TEST_SCENARIO")"
     case "$state" in
       initial) printf '{"available":true,"connected":true,"state":"Running","inboxAvailable":true,"peers":[{"id":"a","name":"A","online":true,"canSend":true,"addresses":["100.64.0.2"],"connection":"idle"},{"id":"b","name":"B","online":true,"canSend":true,"addresses":["100.64.0.3"],"connection":"idle"}],"files":[]}' ;;
@@ -18,12 +19,12 @@ case "$2" in
       removed | short-wait) printf '{"available":true,"connected":true,"state":"Running","peers":[],"files":[]}' ;;
     esac | jq -c '{control: {text:"Tail", active:.connected}, peers:.}'
     ;;
-  inbox-json) exec python3 "$TEST_INBOX_FIXTURE" "$3" ;;
+  inbox) exec python3 "$TEST_INBOX_FIXTURE" "$3" ;;
   ping)
     sleep 0.5
     if [ "$3" = a ]; then printf '{"state":"reachable","milliseconds":1,"connection":"direct"}'; else printf '{"state":"reachable","milliseconds":22,"connection":"peer-relay"}'; fi
     ;;
-  peers-json | status)
+  peers | status)
     printf '%s\n' "$*" >>"$TEST_UNEXPECTED_STATUS_READS"
     exit 2
     ;;

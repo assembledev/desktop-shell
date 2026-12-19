@@ -78,6 +78,9 @@ ShellRoot {
   IpcHandler {
     target: "desktopShell"
     function ping(): bool { return true; }
+    function identity(): string {
+      return JSON.stringify({ version: Quickshell.env("DESKTOP_SHELL_VERSION"), build: Quickshell.env("DESKTOP_SHELL_BACKEND") });
+    }
   }
 
   BarState {

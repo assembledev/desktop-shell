@@ -278,7 +278,7 @@ test "${captured_fast_ipc_args[5]}" = open
 
 # Malformed arity is rejected before config loading or IPC dispatch.
 rm -f "$fast_ipc_args"
-for route in 'open extra' 'launcher toggle extra' 'ipc list extra' 'clipboard list-json extra' 'display status-json extra'; do
+for route in 'center open extra' 'launcher toggle extra' 'debug ipc list extra' 'clipboard list extra' 'display status extra'; do
   read -ra args <<<"$route"
   for rejected_config in "$config_fixture" "$invalid_config"; do
     status=0
@@ -329,14 +329,14 @@ clipboard_cli() {
   DESKTOP_SHELL_CONFIG="$invalid_config" DESKTOP_SHELL_DEFAULT_CONFIG="$invalid_config" \
     PATH="$test_bin:$PATH" "$DESKTOP_SHELL_EXECUTABLE" clipboard "$@"
 }
-clipboard_cli list-json | jq -e '
+clipboard_cli list | jq -e '
   . == [
     {entryId:"101",label:"Text with <markup> and a tab\tinside",kind:"text",dimensions:"",size:"",image:false},
     {entryId:"102",label:"[[ binary data 12 KiB png 640x480 ]]",kind:"png",dimensions:"640x480",size:"12 KiB",image:true}
   ]
 ' >/dev/null
-test "$(DESKTOP_SHELL_TEST_CLIPBOARD_LIST_STATUS=empty clipboard_cli list-json)" = '[]'
-if DESKTOP_SHELL_TEST_CLIPBOARD_LIST_STATUS=busy clipboard_cli list-json 2>/dev/null; then
+test "$(DESKTOP_SHELL_TEST_CLIPBOARD_LIST_STATUS=empty clipboard_cli list)" = '[]'
+if DESKTOP_SHELL_TEST_CLIPBOARD_LIST_STATUS=busy clipboard_cli list 2>/dev/null; then
   printf 'clipboard list must report database errors\n' >&2
   exit 1
 fi
@@ -347,7 +347,7 @@ export DESKTOP_SHELL_TEST_CLIPBOARD_DELETE="$test_root/deleted"
 clipboard_cli copy 101
 test "$(cat "$DESKTOP_SHELL_TEST_COPY_OUTPUT")" = 'clipboard fixture'
 test -f "$DESKTOP_SHELL_TEST_COPY_DONE"
-test "$(clipboard_cli preview 101 png | base64 -d)" = 'clipboard fixture'
+test "$(PATH="$test_bin:$PATH" "$DESKTOP_SHELL_EXECUTABLE" internal clipboard preview 101 png | base64 -d)" = 'clipboard fixture'
 clipboard_cli delete 102
 test "$(cat "$DESKTOP_SHELL_TEST_CLIPBOARD_DELETE")" = 102
 rm "$DESKTOP_SHELL_TEST_COPY_DONE"
@@ -363,7 +363,7 @@ fi
 test -z "$(find "$XDG_RUNTIME_DIR" -maxdepth 1 -name 'desktop-shell-copy.*' -print)"
 
 profile_ipc_args="$test_root/profile-ipc-args"
-printf '#!%s\nif [ "${6:-}" = profileReady ]; then printf "true\\n"; else printf "%%s\\n" "$@" >"$DESKTOP_SHELL_TEST_PROFILE_IPC_ARGS"; fi\n' \
+printf '#!%s\nprintf "%%s\\n" "$@" >"$DESKTOP_SHELL_TEST_PROFILE_IPC_ARGS"; echo true\n' \
   "$(command -v bash)" >"$test_bin/quickshell"
 chmod +x "$test_bin/quickshell"
 DESKTOP_SHELL_TEST_PROFILE_IPC_ARGS="$profile_ipc_args" \
@@ -375,7 +375,7 @@ test "${captured_profile_ipc_args[3]}" = call
 test "${captured_profile_ipc_args[4]}" = launcher
 test "${captured_profile_ipc_args[5]}" = applyProfile
 test "${captured_profile_ipc_args[6]}" = test-profile
-"$DESKTOP_SHELL_EXECUTABLE" profile list-json |
+"$DESKTOP_SHELL_EXECUTABLE" profile list |
   jq -e '.["test-profile"] == {
     "label":"Test profile",
     "icon":"applications-other",
@@ -395,15 +395,10 @@ chmod +x "$test_bin/quickshell"
 DESKTOP_SHELL_CONFIG="$invalid_config" \
   DESKTOP_SHELL_DEFAULT_CONFIG="$invalid_config" \
   PATH="$test_bin:$PATH" \
-  "$DESKTOP_SHELL_EXECUTABLE" wait-ready
+  "$DESKTOP_SHELL_EXECUTABLE" internal wait-ready
 
 printf '#!%s\nexit 1\n' "$(command -v bash)" >"$test_bin/quickshell"
 chmod +x "$test_bin/quickshell"
-
-printf '#!%s\nprintf "%%s\\n" "$@"\n' "$(command -v bash)" >"$test_bin/nmcli"
-chmod +x "$test_bin/nmcli"
-diff -u <(printf '%s\n' --wait 4 device wifi rescan ifname wlan0) \
-  <(PATH="$test_bin:$PATH" "$DESKTOP_SHELL_EXECUTABLE" network rescan wlan0)
 
 PATH="$test_bin:$PATH" "$DESKTOP_SHELL_EXECUTABLE" direction l
 mapfile -t captured_hyprctl_args <"$hyprctl_args"
@@ -415,7 +410,7 @@ bash "$source_root/tests/system-status.sh" "$source_root"
 bash "$source_root/tests/telemetry.sh" "$source_root"
 bash "$source_root/tests/session.sh" "$source_root"
 
-bash "$source_root/tests/commands.sh" "$source_root" "$2"
+bash "$source_root/tests/commands.sh" "$2"
 
 bash "$source_root/tests/network.sh" "$source_root"
 

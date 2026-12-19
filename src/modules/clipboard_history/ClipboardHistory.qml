@@ -217,7 +217,7 @@ Scope {
   Process {
     id: listProc
     property int revision: 0
-    command: [root.backend, "clipboard", "list-json"]
+    command: [root.backend, "clipboard", "list"]
     stdout: StdioCollector {
       onStreamFinished: {
         if (listProc.revision !== root.openRevision)
@@ -593,7 +593,7 @@ Scope {
 
                     Process {
                       running: root.open && item.previewVisible && !preview.finished
-                      command: [root.backend, "clipboard", "preview", item.entryId, item.kind]
+                      command: [root.backend, "internal", "clipboard", "preview", item.entryId, item.kind]
                       stdout: StdioCollector { id: previewOutput }
                       onExited: function(code) {
                         if (code === 0 && previewOutput.text)

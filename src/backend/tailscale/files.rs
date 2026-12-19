@@ -53,7 +53,7 @@ pub fn file_info(paths: &[OsString]) -> Result<()> {
     Ok(())
 }
 
-pub fn send(id: &str, paths: &[OsString], report: bool) -> Result<()> {
+pub fn send(id: &str, paths: &[OsString]) -> Result<()> {
     for path in paths.iter().map(Path::new) {
         let (file, name) = open(path);
         if target(id)?.taildrop_target != 1 {
@@ -65,9 +65,7 @@ pub fn send(id: &str, paths: &[OsString], report: bool) -> Result<()> {
             api::escape(name.as_encoded_bytes())
         );
         api::request("PUT", &url, 3600, Some(file), io::sink())?;
-        if report {
-            println!("{}", json!({"sent":true,"path":path.to_string_lossy()}));
-        }
+        println!("{}", json!({"sent":true,"path":path.to_string_lossy()}));
     }
     Ok(())
 }

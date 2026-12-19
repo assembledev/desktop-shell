@@ -25,7 +25,7 @@ with tempfile.TemporaryDirectory(prefix="resource-telemetry-") as directory:
         f"#!{sys.executable}\n"
         + """import json, os, pathlib, sys, time
 root = pathlib.Path(os.environ["GPU_FIXTURE_ROOT"])
-assert sys.argv[1:] == ["bar", "vram-json"]
+assert sys.argv[1:] == ["internal", "bar", "vram"]
 with (root/"calls").open("a") as f: f.write("call\\n")
 time.sleep(float((root/"delay").read_text()))
 print((root/"gpu-data").read_text())

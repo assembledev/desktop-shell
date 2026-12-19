@@ -44,6 +44,7 @@ Scope {
         root.applyFilter(root.selectedEntryId(), root.selectedWindowAddress(), root.selectedTabKey());
     }
   }
+  readonly property alias profiles: profileController
   ProfileController {
     id: profileController
     applications: root.apps
@@ -68,7 +69,6 @@ Scope {
     }
   }
 
-  property string backend: Quickshell.env("DESKTOP_SHELL_BACKEND")
   property bool open: false
   property string mode: "launch"
   property var windows: []
@@ -235,18 +235,6 @@ Scope {
     return Number.isFinite(id) ? ShellConfig.workspaceLabel(id) : "?";
   }
 
-  function profileStatus(profileId, refresh) {
-    return profileController.commandStatus(profileId, refresh);
-  }
-
-  function profileReady(profileId) {
-    return profileController.profileReady(profileId);
-  }
-
-  function applyProfile(profileId) {
-    return profileController.applyProfile(profileId);
-  }
-
   readonly property var browserEntry: {
     for (const app of apps) {
       if (desktopId(app) === LauncherSearch.normalize(browserEntryId))
@@ -391,8 +379,7 @@ Scope {
       hyprland.focusWindow(String(target.address || ""));
     } else if (target?.kind === "tab") {
       Quickshell.execDetached([
-        backend,
-        "browser-tabs",
+        Quickshell.env("DESKTOP_SHELL_BROWSER_BRIDGE"),
         "activate",
         String(target.session || ""),
         String(target.tabId),
@@ -405,7 +392,7 @@ Scope {
     const profileId = pendingProfileApplyId;
     pendingProfileApplyId = "";
     if (profileId.length > 0)
-      applyProfile(profileId);
+      profileController.applyProfile(profileId);
   }
 
   function launchApp(item) {
@@ -428,7 +415,7 @@ Scope {
 
     if (mode === "launch" && item.kind === "profile") {
       const profileId = String(item.profileId || "");
-      if (!profileReady(profileId)) {
+      if (!profileController.profileReady(profileId)) {
         closeLauncher();
         return;
       }

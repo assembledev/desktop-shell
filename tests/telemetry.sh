@@ -130,7 +130,7 @@ printf '%s\n' '{"bar":{"showVram":false,"workspaceIcons":false}}' >"$config_file
 rm -f "$TEST_GPU_CALLS"
 DESKTOP_SHELL_CONFIG="$config_file" XDG_STATE_HOME="$cli_state" \
   DESKTOP_SHELL_SYS_ROOT="$system_sys_root" DESKTOP_SHELL_PROC_ROOT="$test_root/missing-proc" \
-  "$DESKTOP_SHELL_EXECUTABLE" bar vram-json >"$test_root/vram.json"
+  "$DESKTOP_SHELL_EXECUTABLE" internal bar vram >"$test_root/vram.json"
 "$TEST_JQ" -e '.hasVram == false' "$test_root/vram.json" >/dev/null
 test ! -e "$cli_state"
 test ! -e "$TEST_GPU_CALLS"
@@ -139,6 +139,6 @@ test ! -e "$TEST_GPU_CALLS"
 printf '{broken' >"$config_file"
 DESKTOP_SHELL_CONFIG="$config_file" XDG_STATE_HOME="$cli_state" \
   DESKTOP_SHELL_SYS_ROOT="$system_sys_root" DESKTOP_SHELL_PROC_ROOT="$system_proc_root" \
-  "$DESKTOP_SHELL_EXECUTABLE" bar battery-analysis \
+  "$DESKTOP_SHELL_EXECUTABLE" internal bar battery-analysis \
   '{"now":5000,"continuous":false,"status":"Discharging","energyUwh":40000000}' >"$test_root/cli-battery.json"
 "$TEST_JQ" -e '.bootWh == 0 and .bootSeconds == 0' "$test_root/cli-battery.json" >/dev/null

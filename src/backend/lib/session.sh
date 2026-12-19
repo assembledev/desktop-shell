@@ -28,7 +28,7 @@ session_action() {
       # Lock confirmation is required even if the desktop idle daemon is absent.
       lock_screen lock && systemctl hibernate
       ;;
-    restart) systemctl reboot ;;
+    reboot) systemctl reboot ;;
     shutdown) systemctl poweroff ;;
     *) return 2 ;;
   esac
@@ -70,7 +70,7 @@ lock_start() {
     "--setenv=DESKTOP_LOCK_RESTORE_KEYBOARD=$lock_restore_keyboard" \
     "--setenv=DESKTOP_LOCK_RESTORE_INDEX=$lock_restore_index" \
     --quiet \
-    "$DESKTOP_SHELL_EXECUTABLE" lock-run >/dev/null
+    "$DESKTOP_SHELL_EXECUTABLE" internal lock-run >/dev/null
 }
 
 lock_wait_secure() {

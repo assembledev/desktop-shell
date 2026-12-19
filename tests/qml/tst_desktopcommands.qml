@@ -67,7 +67,8 @@ TestCase {
     const api = service();
     verify(Audio.command(api, "mute", "input", "off").accepted);
     verify(!api.defaultAudioSource.audio.muted);
-    verify(Audio.command(api, "mute", "input", "toggle").muted);
+    verify(Audio.command(api, "mute", "input", "toggle").accepted);
+    verify(api.defaultAudioSource.audio.muted);
     compare(Audio.command(api, "mute", "input", "garbage").error.code, "invalid-argument");
     compare(Audio.command(api, "default", "3", "input").error.code, "invalid-argument");
     compare(Audio.command(api, "default", "mic", "output").error.code, "invalid-argument");
@@ -75,7 +76,11 @@ TestCase {
     compare(api.preferredDefaultAudioSource, api.defaultAudioSource);
     api.defaultAudioSource.ready = false;
     verify(!Audio.snapshot(api).ready);
-    compare(Audio.command(api, "volume", "input", "50").error.code, "not-ready");
+    let write;
+    verify(Audio.command(api, "volume", "input", "50", (node, apply) => { write = apply; }).accepted);
+    api.defaultAudioSource.ready = true;
+    write();
+    compare(api.defaultAudioSource.audio.volume, 0.5);
     api.nodes.values = [];
     compare(Audio.command(api, "mute", "3", "off").error.code, "not-found");
   }

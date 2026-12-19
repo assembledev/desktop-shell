@@ -79,6 +79,9 @@ with tempfile.TemporaryDirectory() as work:
     assert run(control, "status", "tailscale").decode() == f"<{literal}><><last>"
     marker = root / "unexpected"
     bad = dict(custom, statusCommand=["touch", str(marker)])
+    configure(bad)
+    assert json.loads(run(control, "list")) == [
+        dict(id="tailscale", label="tailscale", operations=["status", "toggle", "select"])]
     for changes in (dict(toggleCommand=[]), dict(selectCommand=["a", None]),
                     dict(unit="demo.service"), dict(toggleCommand=["a", "\0"])):
         configure(dict(bad, **changes))
@@ -107,7 +110,7 @@ with tempfile.TemporaryDirectory() as work:
     ts = "tailscale"
     configure({"id": ts})
     env["SERVICE"] = "active"
-    data = json.loads(run(ts, "control-status-json"))
+    data = json.loads(run("internal", ts, "control-status"))
     assert requests == [("GET", "status", b"")] and data["control"]["active"]
     pc, phone = data["peers"]["peers"]
     assert pc["name"] == "desk" and pc["connection"] == "direct" and pc["canSend"]
@@ -124,14 +127,14 @@ with tempfile.TemporaryDirectory() as work:
         run(control, "toggle", ts, code=1)
     status["BackendState"] = "Running"
     api.short = True
-    assert json.loads(run(ts, "control-status-json", code=1))["control"] is None
+    assert json.loads(run("internal", ts, "control-status", code=1))["control"] is None
     env["SERVICE"] = "inactive"
-    assert json.loads(run(ts, "control-status-json"))["control"]["tooltip"] == "Tailscale is stopped"
+    assert json.loads(run("internal", ts, "control-status"))["control"]["tooltip"] == "Tailscale is stopped"
     run(control, "toggle", ts, code=1)  # No privileged helper.
     api.short = False
 
-    assert json.loads(run(ts, "status-json"))["files"] == [{"name": name, "size": 4}]
-    assert json.loads(run(ts, "inbox-json", "0")) is None
+    assert json.loads(run(ts, "status"))["files"] == [{"name": name, "size": 4}]
+    assert json.loads(run("internal", ts, "inbox", "0")) is None
     saved = root / "line\nname #"
     saved.write_bytes(b"old")
     files[0]["Size"] = 9
@@ -141,7 +144,7 @@ with tempfile.TemporaryDirectory() as work:
     files[0]["Size"] = 4
     assert json.loads(run(ts, "receive", name, saved))["inboxRemoved"]
     assert saved.read_bytes() == b"data" and requests[-1] == ("DELETE", download, b"")
-    assert json.loads(run(ts, "file-info", saved))[0]["size"] == 4
+    assert json.loads(run("internal", ts, "file-info", saved))[0]["size"] == 4
     result = run(ts, "send", "pc", saved, saved, code=1)
     assert json.loads(result) == {"sent": True, "path": str(saved)}
     assert [r for r in requests if r[0] == "PUT"] == [("PUT", "file-put/pc/line%0Aname%20%23", b"data")]

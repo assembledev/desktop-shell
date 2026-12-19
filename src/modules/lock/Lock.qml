@@ -23,7 +23,6 @@ Scope {
     precision: SystemClock.Seconds
   }
 
-  property string backend: Quickshell.env("DESKTOP_SHELL_BACKEND")
   property string password: ""
   property string message: ""
   property bool failed: false
@@ -43,8 +42,8 @@ Scope {
 
   function setLockKeyboardLayout(index) {
     const name = String(restoreKeyboardName || "");
-    if (name.length > 0)
-      lockKeyboardProc.exec([root.backend, "lock-keyboard", "set", name, String(index)]);
+    if (name.length > 0 && Number.isInteger(index) && index >= 0)
+      lockKeyboardProc.exec(["hyprctl", "switchxkblayout", "--", name, String(index)]);
   }
 
   function appendPassword(text) {

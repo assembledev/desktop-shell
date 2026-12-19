@@ -198,6 +198,31 @@ fn tailscale_control(action: &str, integrations: &Value) -> Result<()> {
     exec(timeout(duration).args([cli, op]))
 }
 
+pub fn list() -> Result<()> {
+    let config = config::load()?;
+    let mut controls = Vec::new();
+    if let Some(items) = config.data["bar"]["networkControls"].as_array() {
+        for item in items {
+            let id = item["id"].as_str().unwrap_or_default();
+            let provider = provider(&config.data, id)
+                .unwrap_or_else(|| invalid(&format!("invalid network control: {id}")));
+            let mut operations = vec!["status", "toggle"];
+            if matches!(
+                provider,
+                Provider::Custom {
+                    select: Some(_),
+                    ..
+                }
+            ) {
+                operations.push("select");
+            }
+            controls.push(json!({"id":id,"label":item["label"].as_str().unwrap_or(id),"operations":operations}));
+        }
+    }
+    println!("{}", Value::Array(controls));
+    Ok(())
+}
+
 pub fn run(action: &str, id: &str, profile: Option<&str>) -> Result<()> {
     let config = config::load()?;
     let mut provider = provider(&config.data, id)

@@ -38,7 +38,7 @@ Scope {
 
   function runAction(action) {
     open = false;
-    Quickshell.execDetached(action === "lock" ? [backend, "lock"] : [backend, "bar", "session", action]);
+    Quickshell.execDetached(action === "lock" ? [backend, "lock"] : [backend, "internal", "session", action]);
   }
 
   function movePowerFocus(direction) {
@@ -156,7 +156,7 @@ Scope {
               iconText: ""
               label: "Restart"
               accent: Theme.warning
-              onClicked: root.runAction("restart")
+              onClicked: root.runAction("reboot")
             }
 
             PowerMenuAction {

@@ -2,12 +2,10 @@ import QtQuick
 import Quickshell
 import Quickshell.Networking
 import Quickshell.Io
-import "Backend.js" as Backend
 
 Scope {
   id: root
 
-  required property string backend
   property bool scannerActive: false
   property bool commandScanActive: false
   property var scannerDevice: null
@@ -200,7 +198,7 @@ Scope {
       return;
     refreshFeedback.stop();
     refreshMessage = "Requesting refresh…";
-    refresh.exec(Backend.command(backend, ["network", "rescan", device.name]));
+    refresh.exec(["timeout", "--kill-after=1s", "6s", "nmcli", "--wait", "4", "device", "wifi", "rescan", "ifname", device.name]);
   }
 
   Process {

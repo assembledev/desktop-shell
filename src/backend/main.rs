@@ -3,6 +3,8 @@ mod brightness;
 mod clipboard;
 mod config;
 mod display;
+mod help;
+mod ipc;
 mod network;
 mod providers;
 mod startup;
@@ -84,22 +86,6 @@ fn has_hypr_env() -> bool {
     .all(|key| env::var_os(key).is_some_and(|s| !s.is_empty()))
 }
 
-fn focus(hidden: bool) -> Result<()> {
-    let path = config::state_dir()?.join("preferences/focus");
-    write_atomic(&path, if hidden { b"1\n" } else { b"0\n" })?;
-    let _ = Command::new("quickshell")
-        .args([
-            "ipc",
-            "--path",
-            &format!("{}/shell.qml", env::var("DESKTOP_SHELL_QML")?),
-            "call",
-            "desktopBar",
-            if hidden { "conceal" } else { "reveal" },
-        ])
-        .output();
-    Ok(())
-}
-
 fn run(raw: &[OsString]) -> Result<()> {
     let mut shell = Command::new("bash");
     shell.arg(env::var("DESKTOP_SHELL_ACTIONS")?);
@@ -108,11 +94,25 @@ fn run(raw: &[OsString]) -> Result<()> {
     // Match command names as text, but pass file paths through unchanged.
     let words: Vec<_> = raw.iter().map(|s| s.to_string_lossy()).collect();
     let args: Vec<&str> = words.iter().map(|s| s.as_ref()).collect();
+    let mut request = |params: &[&str]| {
+        if !has_hypr_env() {
+            return action("recover_hypr", &args);
+        }
+        ipc::request(params)
+    };
     match args.as_slice() {
-        [] => action("help", &[]),
-        [topic, "-h" | "--help"] => action("help", &[topic]),
-        ["help" | "-h" | "--help", ..] if args.len() <= 2 => action("help", &args[1..]),
-        ["help-all"] => action("help_all", &[]),
+        [] | ["help" | "-h" | "--help"] => Ok(help::show("")),
+        ["help-all"] => Ok(help::show("help-all")),
+        ["debug", "lock-preview", "--help" | "-h"] => Ok(help::show("debug")),
+        [topic, "-h" | "--help"] | ["help" | "-h" | "--help", topic] => Ok(help::show(topic)),
+        ["--version"] => {
+            println!(
+                "desktop-shell {} ({})",
+                env!("CARGO_PKG_VERSION"),
+                env::var("DESKTOP_SHELL_EXECUTABLE")?
+            );
+            Ok(())
+        }
         ["doctor"] => match config::load() {
             Ok(c) => exec(
                 shell
@@ -125,9 +125,9 @@ fn run(raw: &[OsString]) -> Result<()> {
         [op @ ("start" | "stop" | "restart")] => {
             exec(Command::new("systemctl").args(["--user", op, "desktop-shell.service"]))
         }
-        ["start", "--foreground"] | ["run"] => startup::run(false),
+        ["start", "--foreground"] => startup::run(false),
         ["status"] => action("status", &[]),
-        ["wait-ready"] => action("wait_ready", &[]),
+        ["status", "--json"] => ipc::status(),
         ["logs"] => exec(Command::new("journalctl").args([
             "--user-unit",
             "desktop-shell.service",
@@ -141,27 +141,43 @@ fn run(raw: &[OsString]) -> Result<()> {
             "--follow",
         ])),
 
-        ["ipc", "list"] => action("ipc", &["show"]),
-        ["ipc", "call", target, method, ..] if !target.is_empty() && !method.is_empty() => {
-            action("ipc", &args[1..])
+        ["debug", "ipc", "list"] => action("ipc", &["show"]),
+        ["debug", "ipc", "call", target, method, ..]
+            if !target.is_empty() && !method.is_empty() =>
+        {
+            action("ipc", &args[2..])
         }
-        [op @ ("open" | "close" | "toggle")] => action("call", &["controlCenter", op]),
-        ["wifi-page"] => action("call", &["controlCenter", "wifiPage"]),
-        ["audio-page"] => action("call", &["controlCenter", "audioPage"]),
-        ["bluetooth-page"] => action("call", &["controlCenter", "bluetoothPage"]),
-        ["display-page"] => action("call", &["controlCenter", "displayPage"]),
-        ["pick"] => action("call", &["wallpaperPicker", "pick"]),
-        ["wallpaper-close"] => action("call", &["wallpaperPicker", "close"]),
-        [target @ ("cheatsheet" | "launcher")] => action("call", &[target, "toggle"]),
-        ["launcher", "focus"]
-        | ["launcher" | "cheatsheet" | "network" | "tailscale", "open" | "close" | "toggle"] => {
+        ["debug", "browser-tabs", "state-path"] => {
+            println!(
+                "{}/desktop-shell/browser-tabs.json",
+                env::var("XDG_RUNTIME_DIR")?
+            );
+            Ok(())
+        }
+        ["center", "close"] => ipc::close("controlCenter", "close"),
+        ["center", op @ ("open" | "toggle")] => action("call", &["controlCenter", op]),
+        ["center", page @ ("wifi" | "audio" | "bluetooth" | "display")] => {
+            action("call", &["controlCenter", &format!("{page}Page")])
+        }
+        ["wallpaper", "open"] => action("call", &["wallpaperPicker", "pick"]),
+        ["wallpaper", "close"] => ipc::close("wallpaperPicker", "close"),
+        ["launcher", "focus"] => action("call", &args),
+        [target @ ("launcher" | "cheatsheet" | "network" | "tailscale" | "calendar"), "close"] => {
+            ipc::close(target, "close")
+        }
+        ["launcher" | "cheatsheet" | "network" | "tailscale" | "calendar", "open" | "toggle"] => {
             action("call", &args)
         }
-        ["lock-preview"] => action("call", &["lockPreview", "toggle"]),
-        ["lock-preview", op @ ("open" | "close" | "toggle")] => {
-            action("call", &["lockPreview", op])
+        ["power-menu", "open"] => action("call", &["desktopBar", "powerOpen"]),
+        ["power-menu", "toggle"] => action("call", &["desktopBar", "powerToggle"]),
+        ["power-menu", "close"] => ipc::close("desktopBar", "powerClose"),
+        ["debug", "lock-preview", "close"] => ipc::close("lockPreview", "close"),
+        ["debug", "lock-preview", op @ ("open" | "toggle")] => action("call", &["lockPreview", op]),
+        ["debug", "lock-preview"] => Ok(help::show("debug")),
+        [name @ ("launcher" | "clipboard" | "cheatsheet" | "alttab" | "calendar" | "power-menu"
+        | "center" | "wallpaper" | "debug" | "network-control" | "bar" | "focus")] => {
+            Ok(help::show(name))
         }
-        ["alttab"] => action("call", &["windowSwitcher", "alttab", "next"]),
         ["alttab", op @ ("next" | "prev" | "left" | "right" | "up" | "down")] => {
             action("call", &["windowSwitcher", "alttab", op])
         }
@@ -169,94 +185,103 @@ fn run(raw: &[OsString]) -> Result<()> {
         ["direction", dir @ ("l" | "r" | "u" | "d")] => action("direction", &[dir]),
 
         ["display"]
-        | ["display", "status-json" | "restore" | "reset"]
+        | ["display", "status" | "restore" | "reset"]
         | ["display", "apply" | "keep" | "rollback", _] => {
             if !has_hypr_env() {
                 return action("recover_hypr", &args);
             }
-            display::run(
-                args.get(1).unwrap_or(&"status-json"),
-                args.get(2).unwrap_or(&""),
-            )
+            display::run(args.get(1).unwrap_or(&"status"), args.get(2).unwrap_or(&""))
         }
-        ["clipboard"] => action("call", &["clipboardHistory", "toggle"]),
-        ["clipboard", op @ ("open" | "close" | "toggle")] => {
-            action("call", &["clipboardHistory", op])
-        }
-        ["clipboard", "list-json"] => Ok(clipboard::list()?),
+        ["clipboard", "close"] => ipc::close("clipboardHistory", "close"),
+        ["clipboard", op @ ("open" | "toggle")] => action("call", &["clipboardHistory", op]),
+        ["clipboard", "list"] => Ok(clipboard::list()?),
         ["clipboard", "wipe"] => exec(Command::new("cliphist").arg("wipe")),
-        ["clipboard", "copy" | "delete", _] | ["clipboard", "preview", _, _] => {
-            action("clipboard", &args[1..])
-        }
+        ["clipboard", "copy" | "delete", _] => action("clipboard", &args[1..]),
 
-        ["network", "snapshot"] | ["network", "snapshot", "link"] => {
-            Ok(network::print_snapshot(false))
-        }
-        ["network", "snapshot", "details"] => Ok(network::print_snapshot(true)),
-        ["network", "rescan", device] if !device.is_empty() => exec(
-            Command::new("nmcli")
-                .args(["--wait", "4", "device", "wifi", "rescan", "ifname", device]),
-        ),
-        ["network", op @ ("ping" | "public-ip")] => action("network", &[op]),
         ["network-control", "status" | "toggle", _] | ["network-control", "select", _, _] => {
             providers::run(args[1], args[2], args.get(3).copied())
         }
-        ["audio" | "wifi" | "media" | "dnd" | "notifications", ..]
-        | ["network"]
-        | ["network", "status-json"] => action("runtime", &args),
-        ["tailscale"] => tailscale::snapshot("status-json"),
-        ["tailscale", action @ ("status-json" | "peers-json" | "control-status-json")] => {
-            tailscale::snapshot(action)
+        ["network-control", "list"] => providers::list(),
+        [domain @ ("audio" | "wifi" | "media" | "notifications" | "network")]
+        | [domain @ ("audio" | "wifi" | "media" | "notifications" | "network"), "status"] => {
+            request(&[domain, "status"])
         }
-        ["tailscale", "inbox-json", wait @ ("0" | "3600")] => tailscale::watch(wait),
+        ["audio", "volume", value] | ["audio", "volume", value, _] => {
+            if !value.starts_with(|c: char| c.is_ascii_digit())
+                || !value.bytes().all(|c| c.is_ascii_digit() || c == b'.')
+                || !value.parse::<f64>().is_ok_and(|v| v <= 150.0)
+            {
+                invalid("volume must be a percentage from 0 to 150");
+            }
+            request(&[
+                "audio",
+                "command",
+                "volume",
+                args.get(3).unwrap_or(&"output"),
+                value,
+            ])
+        }
+        ["audio", "mute", value @ ("on" | "off" | "toggle")]
+        | ["audio", "mute", value @ ("on" | "off" | "toggle"), _] => request(&[
+            "audio",
+            "command",
+            "mute",
+            args.get(3).unwrap_or(&"output"),
+            value,
+        ]),
+        ["audio", "default", kind @ ("input" | "output"), target] if !target.is_empty() => {
+            request(&["audio", "command", "default", target, kind])
+        }
+        ["wifi", op @ ("on" | "off" | "scan")] => request(&["wifi", "command", op, ""]),
+        ["wifi", op @ ("connect" | "disconnect"), ssid] if !ssid.is_empty() => {
+            request(&["wifi", "command", op, ssid])
+        }
+        ["media", op @ ("play" | "pause" | "toggle" | "stop" | "next" | "previous"), ..]
+            if args.len() <= 3 =>
+        {
+            request(&["media", "command", op, args.get(2).unwrap_or(&"active")])
+        }
+        ["dnd"] | ["dnd", "status"] => request(&["notifications", "status"]),
+        ["dnd", "toggle"] => request(&["notifications", "toggleDnd"]),
+        ["dnd", op @ ("on" | "off")] => request(&[
+            "notifications",
+            "setDnd",
+            if *op == "on" { "true" } else { "false" },
+        ]),
+        ["notifications", "list" | "clear"] => request(&args),
+        ["notifications", "dismiss", id] if !id.is_empty() => request(&args),
+        ["tailscale"] | ["tailscale", "status"] => tailscale::snapshot("status"),
         ["tailscale", "ping", id] => tailscale::ping(id),
-        ["tailscale", "file-info", _, ..] => tailscale::file_info(&raw[2..]),
-        ["tailscale", "send-file", id, _] => tailscale::send(id, &raw[3..], false),
-        ["tailscale", "send", id, _, ..] => tailscale::send(id, &raw[3..], true),
+        ["tailscale", "send", id, _, ..] => tailscale::send(id, &raw[3..]),
         ["tailscale", "receive", name, _] => tailscale::receive(name, raw[3].as_ref()),
         ["brightness"] => brightness::run("get", None),
-        ["brightness", op @ ("get" | "capabilities-json" | "watch" | "up" | "down" | "idle-dim"
-        | "idle-restore")] => brightness::run(op, None),
+        ["brightness", op @ ("get" | "capabilities" | "up" | "down" | "idle-dim" | "idle-restore")] => {
+            brightness::run(op, None)
+        }
         ["brightness", "set", percent] => brightness::run("set", Some(percent)),
 
-        ["bluetooth", "discover"] => exec(&mut Command::new("bluetoothctl")),
-        ["bluetooth", "session"] => action("bluetooth_session", &[]),
-        ["bluetooth", op @ ("on" | "off" | "session-close")] => bluetooth::power(op),
+        ["bluetooth", op @ ("on" | "off")] => bluetooth::power(op),
         ["bluetooth", op @ ("pair" | "connect" | "disconnect" | "remove"), address] => {
             bluetooth::device(op, address)
         }
         ["volume", "up"] => exec(Command::new("pamixer").args(["-i", "2"])),
         ["volume", "down"] => exec(Command::new("pamixer").args(["-d", "2"])),
         ["volume", "mute"] => exec(Command::new("pamixer").arg("-t")),
-        ["sound", "notification"] => action("notification_sound", &[]),
 
         ["bar", "show"] => action("call", &["desktopBar", "reveal"]),
         ["bar", "hide"] => action("call", &["desktopBar", "conceal"]),
-        ["bar", "calendar"] => action("call", &["calendar", "toggle"]),
-        ["bar", "session", op @ ("sleep" | "capabilities" | "restart" | "shutdown")] => {
-            action("session", &[op])
-        }
-        ["bar", "vram-json"] => {
-            shell.env(
-                "DESKTOP_SHELL_BAR_SHOW_VRAM",
-                config::bit(config::load()?.show_vram),
-            );
-            exec(shell.arg("vram"))
-        }
-        ["bar", "battery-analysis", sample] => action("battery", &[sample]),
-        ["focus", "on"] => focus(true),
-        ["focus", "off"] => focus(false),
-        ["lock"] | ["bar", "session", "hibernate"] => {
+        ["focus", "on"] => ipc::focus(Some(true)),
+        ["focus", "off"] => ipc::focus(Some(false)),
+        ["focus", "status"] => ipc::focus(None),
+        ["lock"] | ["internal", "session", "hibernate"] => {
             shell.env(
                 "DESKTOP_SHELL_LOCK_KEYBOARD_INDEX",
                 config::load()?.keyboard_index(),
             );
             exec(shell.args(["session", args.last().unwrap()]))
         }
-        ["lock", "status" | "focus"] | ["lock-keyboard", "set", _, _] => action("lock", &args),
-        ["lock-run"] if !has_hypr_env() => action("recover_hypr", &args),
-        ["lock-run"] => startup::run(true),
-        ["system", op @ ("status-json" | "watch")] => action("system", &[op]),
+        ["lock", "status" | "focus"] => action("lock", &args[1..]),
+        ["system", "status"] => action("system", &["status"]),
         ["config"] | ["config", "path"] => {
             println!("{}", config::load()?.path.display());
             Ok(())
@@ -265,34 +290,46 @@ fn run(raw: &[OsString]) -> Result<()> {
             println!("{:#}", config::load()?.data);
             Ok(())
         }
-        ["apply" | "current" | "list-json"] | ["preview" | "set", _] => {
-            if args[0] != "preview" {
+        ["wallpaper", "reload" | "current" | "list"] | ["wallpaper", "preview" | "set", _] => {
+            if args[1] != "preview" {
                 config::load()?.wallpaper(&mut shell)?;
             }
-            exec(shell.arg("wallpaper").args(raw))
+            exec(shell.arg("wallpaper").args(&raw[1..]))
         }
-        ["profile"] | ["profile", "list-json"] => {
+        ["profile"] | ["profile", "list"] => {
             println!("{}", config::load()?.profile_json());
             Ok(())
         }
-        ["profile", "apply", id] | ["profile", "apply", id, "--wait"] => {
-            config::load()?.check_profile(id);
-            action("apply_profile", &args[2..])
+        ["profile", "apply", id] => ipc::apply_profile(id),
+        ["profile", "status", id] if !id.is_empty() => request(&["launcher", "profileStatus", id]),
+
+        ["internal", "wait-ready"] => action("wait_ready", &[]),
+        ["internal", "lock-run"] if !has_hypr_env() => action("recover_hypr", &args),
+        ["internal", "lock-run"] => startup::run(true),
+        ["internal", "session", op @ ("sleep" | "capabilities" | "reboot" | "shutdown")] => {
+            action("session", &[op])
         }
-        ["profile", "status-json", id] if !id.is_empty() => action("profile_status", &[id]),
-        ["browser-tabs", "activate", _, _, _] => exec(
-            Command::new(env::var("DESKTOP_SHELL_BROWSER_BRIDGE")?)
-                .arg("activate")
-                .args(&args[2..]),
-        ),
-        ["browser-tabs", "state-path"] => {
-            println!(
-                "{}/desktop-shell/browser-tabs.json",
-                env::var("XDG_RUNTIME_DIR")?
+        ["internal", "bar", "vram"] => {
+            shell.env(
+                "DESKTOP_SHELL_BAR_SHOW_VRAM",
+                config::bit(config::load()?.show_vram),
             );
-            Ok(())
+            exec(shell.arg("vram"))
         }
-        [topic, ..] => action("usage", &[topic]),
+        ["internal", "bar", "battery-analysis", sample] => action("battery", &[sample]),
+        ["internal", "brightness", "watch"] => brightness::run("watch", None),
+        ["internal", "system", "watch"] => action("system", &["watch"]),
+        ["internal", "bluetooth", "session"] => action("bluetooth_session", &[]),
+        ["internal", "bluetooth", "session-close"] => bluetooth::power("session-close"),
+        ["internal", "clipboard", "preview", _, _] => action("clipboard", &args[2..]),
+        ["internal", "network", "snapshot", "link" | "details"] => {
+            Ok(network::print_snapshot(args[3] == "details"))
+        }
+        ["internal", "network", op @ ("ping" | "public-ip")] => action("network", &[op]),
+        ["internal", "tailscale", op @ ("peers" | "control-status")] => tailscale::snapshot(op),
+        ["internal", "tailscale", "inbox", wait @ ("0" | "3600")] => tailscale::watch(wait),
+        ["internal", "tailscale", "file-info", _, ..] => tailscale::file_info(&raw[3..]),
+        [topic, ..] => help::usage(topic),
     }
 }
 

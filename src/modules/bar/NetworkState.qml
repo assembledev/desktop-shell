@@ -207,7 +207,7 @@ Item {
           statusError = "";
           statusProcess.epoch = transitionEpoch;
           statusProcess.withPeers = sharedTailscale;
-          statusProcess.exec(sharedTailscale ? [network.backend, "tailscale", "control-status-json"]
+          statusProcess.exec(sharedTailscale ? [network.backend, "internal", "tailscale", "control-status"]
             : [network.backend, "network-control", "status", modelData.id]);
         }
 

@@ -186,7 +186,7 @@ Scope {
   Process {
     id: listProc
 
-    command: [shell.backend, "list-json"]
+    command: [shell.backend, "wallpaper", "list"]
 
     stdout: StdioCollector {
       onStreamFinished: {
@@ -223,7 +223,7 @@ Scope {
   Process {
     id: applyProc
     property string errorOutput: ""
-    command: [shell.backend, "set", shell.applyPath]
+    command: [shell.backend, "wallpaper", "set", shell.applyPath]
     onStarted: errorOutput = ""
     stderr: StdioCollector { onStreamFinished: applyProc.errorOutput = text }
     onRunningChanged: {

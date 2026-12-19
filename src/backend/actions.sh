@@ -4,12 +4,6 @@ set -eu
 
 backend_dir="${BASH_SOURCE[0]%/*}"
 
-action_usage() {
-  source "$backend_dir/lib/commands.sh"
-  cli_usage_error "$1"
-  exit 2
-}
-
 desktop_shell_ipc() {
   quickshell ipc --path "${DESKTOP_SHELL_QML}/shell.qml" call "$@"
 }
@@ -60,39 +54,6 @@ action_wait_ready() {
   return 1
 }
 
-desktop_shell_profile_wait_ready() {
-  profile_id="$1"
-  attempt=0
-  service_started=0
-  while [ "$attempt" -lt 50 ]; do
-    if state="$(
-      quickshell ipc --path "${DESKTOP_SHELL_QML}/shell.qml" call launcher profileReady "$profile_id" 2>/dev/null
-    )"; then
-      if [ "$state" = true ]; then
-        return 0
-      fi
-    elif [ "$service_started" -eq 0 ]; then
-      systemctl --user start desktop-shell.service
-      service_started=1
-    fi
-    sleep 0.1
-    attempt=$((attempt + 1))
-  done
-
-  printf 'desktop-shell: desktop entries did not become ready for profile: %s\n' "$profile_id" >&2
-  return 1
-}
-
-action_help() {
-  source "$backend_dir/lib/commands.sh"
-  cli_help "${1:-}"
-}
-
-action_help_all() {
-  source "$backend_dir/lib/commands.sh"
-  cli_help_all
-}
-
 action_doctor() {
   source "$backend_dir/lib/doctor.sh"
   doctor "$@"
@@ -120,18 +81,12 @@ action_wallpaper() {
   local wallpaper_state_dir="${current_wallpaper_file%/*}"
   source "$backend_dir/lib/wallpaper.sh"
   case "$1" in
-    apply) reload_wallpaper ;;
+    reload) reload_wallpaper ;;
     current) read_current_wallpaper ;;
-    list-json) list_wallpapers_json ;;
+    list) list_wallpapers_json ;;
     preview) preview_wallpaper "$2" ;;
     set) apply_wallpaper "$2" ;;
   esac
-}
-
-action_runtime() {
-  source "$backend_dir/lib/hypr-environment.sh"
-  source "$backend_dir/lib/commands.sh"
-  runtime_command "$@"
 }
 
 action_network() {
@@ -145,7 +100,7 @@ action_network() {
 action_system() {
   source "$backend_dir/lib/system-status.sh"
   case "$1" in
-    status-json) system_status_json ;;
+    status) system_status_json ;;
     watch) system_status_watch ;;
   esac
 }
@@ -165,33 +120,10 @@ action_clipboard() {
   esac
 }
 
-action_apply_profile() {
-  local profile_id="$1" started
-  desktop_shell_profile_wait_ready "$profile_id"
-  if [ "${2:-}" = --wait ]; then
-    started="$(date +%s%3N)"
-  fi
-  action_call launcher applyProfile "$profile_id"
-  if [ "${2:-}" = --wait ]; then
-    source "$backend_dir/lib/hypr-environment.sh"
-    source "$backend_dir/lib/commands.sh"
-    profile_wait "$profile_id" "$started"
-  fi
-}
-
-action_profile_status() {
-  source "$backend_dir/lib/hypr-environment.sh"
-  source "$backend_dir/lib/commands.sh"
-  profile_snapshot "$1"
-}
-
 action_lock() {
   source "$backend_dir/lib/hypr-environment.sh"
   source "$backend_dir/lib/session.sh"
-  case "$1" in
-    lock) lock_screen "$2" ;;
-    lock-keyboard) keyboard_set_layout "$3" "$4" ;;
-  esac
+  lock_screen "$1"
 }
 
 action_session() {
@@ -212,10 +144,6 @@ action_battery() {
   system_proc_root="${DESKTOP_SHELL_PROC_ROOT:-/proc}"
   mkdir -p "$desktop_shell_state_dir"
   battery_analysis "$1"
-}
-
-action_notification_sound() {
-  pw-play "${DESKTOP_SHELL_NOTIFICATION_SOUND}" >/dev/null 2>&1 || true
 }
 
 action_recover_hypr() {

@@ -119,7 +119,7 @@ Scope {
       return;
 
     bluetoothSessionClosing = false;
-    bluetoothSessionProc.exec([backend, "bluetooth", "session"]);
+    bluetoothSessionProc.exec([backend, "internal", "bluetooth", "session"]);
   }
 
   function endBluetoothSession() {
@@ -293,7 +293,7 @@ Scope {
 
   Process {
     id: bluetoothDiscoveryProc
-    command: [backend, "bluetooth", "discover"]
+    command: ["bluetoothctl"]
     stdinEnabled: true
     onStarted: bluetoothDiscoveryProc.write("scan on\n")
     stdout: SplitParser {

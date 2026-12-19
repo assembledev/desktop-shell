@@ -83,7 +83,7 @@ with tempfile.TemporaryDirectory() as tmp:
     profiles.parent.mkdir(parents=True)
     for bad in ["broken", '{"version":2,"profiles":[]}']:
         profiles.write_text(bad)
-        for action in ["status-json", "restore"]:
+        for action in ["status", "restore"]:
             display(action, error="display profiles")
         assert profiles.read_text() == bad
     profiles.unlink()

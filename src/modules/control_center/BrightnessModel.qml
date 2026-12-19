@@ -162,7 +162,7 @@ Scope {
     property string output: ""
     property bool requested: false
     property bool refreshPending: false
-    command: [backend, "brightness", "capabilities-json"]
+    command: [backend, "brightness", "capabilities"]
     stdout: StdioCollector {
       onStreamFinished: brightnessBackendProc.output = text
     }
@@ -180,7 +180,7 @@ Scope {
 
   Process {
     id: brightnessWatchProc
-    command: [backend, "brightness", "watch"]
+    command: [backend, "internal", "brightness", "watch"]
     stdout: SplitParser {
       splitMarker: "\n"
       onRead: function (data) {

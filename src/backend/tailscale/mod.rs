@@ -150,11 +150,11 @@ pub fn control(state: &str) -> Result<Value> {
 pub fn snapshot(action: &str) -> Result<()> {
     let status = status();
     let peers = match &status {
-        Ok(s) => s.snapshot(action == "status-json"),
+        Ok(s) => s.snapshot(action == "status"),
         Err(_) => json!({"available":false,"connected":false,"state":"Unavailable","peers":[],
                           "files":[],"inboxAvailable":false}),
     };
-    if action != "control-status-json" {
+    if action != "control-status" {
         println!("{peers}");
         return Ok(());
     }

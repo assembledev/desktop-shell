@@ -21,7 +21,7 @@ cat >>"$test_root/backend" <<'BACKEND'
 set -eu
 test "$1" = clipboard
 case "$2" in
-  list-json)
+  list)
     printf 'list\n' >>"$TEST_LIST_LOG"
     generation="$(wc -l <"$TEST_LIST_LOG")"
     printf '[{"entryId":"fixture","label":"Example","kind":"text","dimensions":"","image":false,"size":7,"generation":%s}]\n' "$generation"

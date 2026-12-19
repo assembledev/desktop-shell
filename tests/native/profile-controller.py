@@ -27,7 +27,7 @@ with tempfile.TemporaryDirectory(prefix="profile-controller-test-") as temporary
 import QtQuick
 QtObject {
   property var clients: []
-  property var toplevels: ({values: clients})
+  property var toplevels: ({values: clients.map(c => ({lastIpcObject: c}))})
   property var activeToplevel: null
   property var launches: []
   signal rawEvent(var event)
@@ -76,7 +76,6 @@ TestCase {
     Hyprland.clients = [];
     Hyprland.launches = [];
     controller.launchLeases = ({});
-    controller.lastApplyResults = ({});
     finished.clear();
   }
   function startSwitch() {
@@ -98,6 +97,8 @@ TestCase {
     verify(finished.signalArguments[1][1]);
     verify(finished.signalArguments[2][1]);
     compare(Hyprland.clients[0].workspace.id, 6);
+    verify(controller.commandStatus("c").converged);
+    verify(!controller.commandStatus("a").converged);
     compare(Hyprland.launches.length, 2);
     compare(Hyprland.launches[1].id, "other.desktop");
     compare(controller.activeProfileId, "");

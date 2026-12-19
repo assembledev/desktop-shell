@@ -49,7 +49,7 @@ with tempfile.TemporaryDirectory() as tmp:
     value = device / "brightness"
     value.write_text("501\n")
     stub("brightnessctl", 'test "$4" = lcd; echo "$6" > "$XDG_RUNTIME_DIR/class/backlight/lcd/brightness"')
-    assert json.loads(run(light, "capabilities-json")) == dict(
+    assert json.loads(run(light, "capabilities")) == dict(
         supported=True, backend="backlight", writable=True, percent=50)
     run(light, "idle-dim")
     run(light, "idle-dim")
@@ -66,7 +66,7 @@ with tempfile.TemporaryDirectory() as tmp:
     # Quickshell may destroy the watcher with SIGKILL while udev is quiet.
     stub("udevadm", 'echo "$$" > "$XDG_RUNTIME_DIR/pid"; exec sleep 15')
     for sig in (signal.SIGTERM, signal.SIGKILL):
-        with subprocess.Popen([cli, light, "watch"], stdout=subprocess.PIPE, env=env) as proc:
+        with subprocess.Popen([cli, "internal", light, "watch"], stdout=subprocess.PIPE, env=env) as proc:
             try:
                 assert proc.stdout.readline() == b"0\n"
                 for _ in range(100):
@@ -101,12 +101,12 @@ with tempfile.TemporaryDirectory() as tmp:
       *) exit 1 ;;
     esac''')
     focus = "DP-1"
-    assert json.loads(run(light, "capabilities-json"))["valuePath"] == str(state / "brightness-value")
+    assert json.loads(run(light, "capabilities"))["valuePath"] == str(state / "brightness-value")
     assert run(light) == "35"
     focus = "DP-2"
     assert run(light) == "45" and int((state / "brightness-value").read_text()) == 45
     focus = "unknown"
-    assert not json.loads(run(light, "capabilities-json"))["supported"]
+    assert not json.loads(run(light, "capabilities"))["supported"]
 
     bt = "bluetooth"
     address = "00:11:22:33:44:55"
@@ -122,17 +122,17 @@ if [ "$(grep -c query "$LOG")" -ge 2 ]; then echo "${BUS/off-enabling/on}"; else
     stub("rfkill", 'echo "$*" >> "$LOG"; if [ "$1" = --noheadings ]; then echo 1; fi')
     stub("bluetoothctl", 'echo "$*" >> "$LOG"; test "$1" != "$FAIL"')
     private = ["discoverable off", "pairable off"]
-    run(bt, "session-close")
+    run("internal", bt, "session-close")
     assert log.read_text().splitlines() == ["query", *private]
     run(bt, "off")
     assert log.read_text().splitlines()[-4:] == [*private, "--noheadings --output ID list bluetooth", "block bluetooth"]
     log.write_text("")
     run(bt, "on")
     assert log.read_text().splitlines()[1:] == ["unblock bluetooth", "query", "query", *private]
-    assert run(bt, "session", input="close\n") == "ready"
+    assert run("internal", bt, "session", input="close\n") == "ready"
     assert log.read_text().splitlines()[-4:] == ["pairable on", "discoverable on", *private]
     env["FAIL"] = "discoverable"
-    run(bt, "session", input="", code=1)
+    run("internal", bt, "session", input="", code=1)
     assert log.read_text().splitlines()[-2:] == private
     run(bt, "pair", address + "\n", code=2)
     for connected, fail, code in [(True, "connect", 0), (False, "connect", 3), (False, "trust", 4), (False, "pair", 1)]:
@@ -141,5 +141,5 @@ if [ "$(grep -c query "$LOG")" -ge 2 ]; then echo "${BUS/off-enabling/on}"; else
         run(bt, "pair", address, code=code)
     env["BUS"] = '{"data":[{}]}'
     log.write_text("")
-    run(bt, "session-close")
+    run("internal", bt, "session-close")
     assert log.read_text().splitlines() == ["query"]

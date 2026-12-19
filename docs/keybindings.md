@@ -10,9 +10,9 @@ The shell's Lua integration supplies contextual popup Escape handling.
 | Key | Command or event | Action |
 | --- | --- | --- |
 | `Alt+Space` | `desktop-shell launcher toggle` | Open the launcher |
-| `Super+N` | `desktop-shell toggle` | Toggle the control center |
+| `Super+N` | `desktop-shell center toggle` | Toggle the control center |
 | `Super+V` | `desktop-shell clipboard open` | Open clipboard history |
-| `Super+W` | `desktop-shell pick` | Open the wallpaper picker |
+| `Super+W` | `desktop-shell wallpaper open` | Open the wallpaper picker |
 | `Super+/` | `desktop-shell cheatsheet toggle` | Open the keybinding reference |
 | `Super+L` | `desktop-shell lock` | Lock the session |
 | `Alt+Tab` | `desktop-shell:window-switcher:next` | Select the next window |
@@ -41,7 +41,7 @@ Otherwise it runs the fallback command. Panel commands start the shell if
 needed. Volume keys adjust the default output by two percentage points
 and preserve mute. Alt-Arrow falls back to directional focus in Hyprland.
 
-Media events target the active player in `desktop-shell media status-json`.
+Media events target the active player in `desktop-shell media status`.
 For playback without the shell, install `playerctl` and use a fallback such as
 `desktopShell.shortcut("media:toggle", "playerctl play-pause")` in the binding
 callback. Alt-Tab requires the running shell.
@@ -59,9 +59,9 @@ local function shortcut(event, command)
 end
 
 hl.bind("ALT + SPACE", shortcut("launcher:toggle", "launcher toggle"))
-hl.bind("SUPER + N", shortcut("control-center:toggle", "toggle"))
+hl.bind("SUPER + N", shortcut("control-center:toggle", "center toggle"))
 hl.bind("SUPER + V", shortcut("clipboard-history:open", "clipboard open"))
-hl.bind("SUPER + W", shortcut("wallpaper:open", "pick"))
+hl.bind("SUPER + W", shortcut("wallpaper:open", "wallpaper open"))
 hl.bind("SUPER + slash", shortcut("cheatsheet:toggle", "cheatsheet toggle"))
 hl.bind("SUPER + L", shell("lock"))
 

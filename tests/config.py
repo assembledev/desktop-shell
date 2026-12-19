@@ -40,7 +40,7 @@ print(json.dumps({k.removeprefix("DESKTOP_SHELL_"): v for k,v in os.environ.item
     assert run("config") == str(config)
     defaults = json.loads(default.read_text())
     config.write_text(json.dumps({"bar": {"compact": None, "workspaceIcons": None}, "browserTabs": {"enable": None}}))
-    values = json.loads(run("run"))
+    values = json.loads(run("start", "--foreground"))
     assert values["CLIPBOARD_DB"] == str(root / "cache/cliphist/db")
     assert (root / "cache/cliphist").is_dir()
     assert json.loads(values["WORKSPACES_JSON"]) == defaults["workspaces"]["items"]
@@ -52,7 +52,7 @@ print(json.dumps({k.removeprefix("DESKTOP_SHELL_"): v for k,v in os.environ.item
     config.write_text(json.dumps(dict(output=literal, browserTabs=dict(displayName=literal, enable=True),
         bar=dict(compact=True, showVram=False, workspaceIcons=False), theme=dict(textPrimary="#abcdef"),
         integrations=dict(recordingStateFile="capture/state"))))
-    values = json.loads(run("lock-run"))
+    values = json.loads(run("internal", "lock-run"))
     assert values["OUTPUT"] == values["BROWSER_NAME"] == literal
     assert values["RECORDING_STATE"] == str(root / "capture/state")
     assert json.loads(values["THEME_JSON"]) == defaults["theme"] | {"textPrimary": "#abcdef"}
@@ -65,4 +65,4 @@ print(json.dumps({k.removeprefix("DESKTOP_SHELL_"): v for k,v in os.environ.item
             assert field in run("config", "show", fail=True)
     for raw in ("{", "[]", "null", "", '{"bar":[]}', '{"wallpaper":false}', '{"output":"a\\u0000b"}'):
         config.write_text(raw)
-        run("run", fail=True)
+        run("start", "--foreground", fail=True)

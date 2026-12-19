@@ -49,7 +49,6 @@ Scope {
   }
   WifiModel {
     id: wifiModel
-    backend: root.backend
     scannerActive: root.open && root.page === "wifi"
   }
 
@@ -71,7 +70,6 @@ Scope {
   }
   NotificationModel {
     id: notificationModel
-    backend: root.backend
     preferencesDir: root.preferencesDir
     active: root.open
     activeTasks: root.taskHost?.activeTasks || ({})
@@ -260,7 +258,7 @@ Scope {
       return;
     }
     systemStatusProc.refreshPending = false;
-    systemStatusProc.exec(Backend.command(backend, ["system", "status-json"]));
+    systemStatusProc.exec(Backend.command(backend, ["system", "status"]));
   }
 
   onPageChanged: {
@@ -312,7 +310,7 @@ Scope {
   }
 
   Process {
-    command: [root.backend, "system", "watch"]
+    command: [root.backend, "internal", "system", "watch"]
     running: root.backend.length > 0
     stdout: SplitParser { onRead: Qt.callLater(root.refreshSystemInfo) }
     stderr: SplitParser {

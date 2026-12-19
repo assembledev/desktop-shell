@@ -266,7 +266,7 @@ pub fn run(op: &str, value: Option<&str>) -> Result<()> {
         None => crate::config::state_dir()?.join("runtime"),
     };
     match op {
-        "capabilities-json" => {
+        "capabilities" => {
             let data = match Target::detect(&dir) {
                 Ok(target) => target.capabilities(&dir),
                 Err(_) => json!({"supported":false,"backend":"","writable":false}),

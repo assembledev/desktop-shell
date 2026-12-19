@@ -195,7 +195,7 @@ Scope {
 
   Process {
     id: status
-    command: ["timeout", "--kill-after=1s", "4s", root.backend, "display", "status-json"]
+    command: ["timeout", "--kill-after=1s", "4s", root.backend, "display", "status"]
     stdout: StdioCollector { id: snapshotOutput }
     stderr: StdioCollector { id: snapshotError }
     onExited: function (exitCode) {

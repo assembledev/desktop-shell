@@ -52,7 +52,7 @@ ShellRoot {
         return process
 
     def start_shell():
-        process = launch([env["DESKTOP_SHELL_EXECUTABLE"], "run"])
+        process = launch([env["DESKTOP_SHELL_EXECUTABLE"], "start", "--foreground"])
         events, output = queue.Queue(), []
 
         def read_output():

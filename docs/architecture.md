@@ -6,7 +6,7 @@ to the runtime. Hyprland is the compositor integration.
 
 ## Processes and lifecycle
 
-`desktop-shell.service` runs `desktop-shell run`, which starts `src/shell.qml`.
+`desktop-shell.service` runs `desktop-shell start --foreground`, which starts `src/shell.qml`.
 That process owns bars, the launcher and switcher, the control center and
 notification server, clipboard and wallpaper pickers, and media notifications.
 Its systemd lifetime follows the configured graphical-session target.
@@ -39,10 +39,10 @@ outlive a shell restart.
 | System PAM and greeter | `nix/nixos-module.nix` |
 | Browser bridge | `browser-extension/`, `nix/browser-tab-bridge.nix` |
 
-QML and terminal callers use the same `desktop-shell` commands. The Rust
-executable handles display layouts, clipboard listing and network snapshots
-directly. For shell actions it replaces itself with Bash, so cancellation and
-exit status still belong to the invoked command.
+The Rust executable validates commands and handles structured data. It
+replaces itself with Bash for shell actions. QML calls packaged tools directly
+when no shell logic is needed. The service and QML use private `internal`
+commands for tasks such as startup checks, subscriptions and device sessions.
 
 Keep presentation and interaction state in QML. Use the backend for device
 commands, file operations, environment discovery, and validated display
@@ -63,8 +63,8 @@ the usage file and merges launches that arrive during its initial read.
 
 `ProfileController.qml` launches and places profile applications. It serializes
 moves using compositor events and uses standard desktop-entry metadata for
-window identity. The CLI's profile inspection takes a separate snapshot;
-launch acceptance and verified placement are distinct results.
+window identity. Profile status uses the current Hyprland window model.
+Launch acceptance and placement are distinct results.
 An apply that encounters an earlier launch still opening retains its workspace
 targets and waits within that launch's reservation deadline before proceeding.
 
@@ -179,8 +179,8 @@ upload by stopping the process that owns the socket.
 
 `BluetoothModel.qml` observes adapter and device changes through Quickshell.
 It owns the temporary pairing and discovery session during **Add device**.
-The host pairing agent handles authentication. The backend reads the CLI
-device list in one BlueZ query and controls the radio. A pairing session
+The host pairing agent handles authentication. The backend controls
+the radio and runs pairing and connection commands. A pairing session
 restores private mode on close, end of input or termination.
 
 The network popover follows physical uplink changes from NetworkManager and
@@ -190,8 +190,7 @@ default route metric, checking IPv4 before IPv6. VPN routes do not replace the
 displayed link. The popover watches IP configuration and reads interface
 counters while open, then stops the diagnostics when dismissed.
 
-`lib/commands.sh` exposes semantic JSON endpoints through the existing QML
-owners for audio, Wi-Fi, media, notifications, and profiles. Reads do not open
+`src/backend/ipc.rs` requests JSON directly from the QML models for audio, Wi-Fi, media, notifications, and profiles. Reads do not open
 panels or start the service. Producers, consumers, tests, and documentation
 share these contracts; change them together.
 

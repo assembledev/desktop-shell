@@ -30,6 +30,7 @@ pub fn run(lock: bool) -> Result<()> {
     let qml = PathBuf::from(env::var("DESKTOP_SHELL_QML")?);
     let mut cmd = Command::new("quickshell");
     config.ui(&mut cmd, &runtime)?;
+    cmd.env("DESKTOP_SHELL_VERSION", env!("CARGO_PKG_VERSION"));
     cmd.env(
         "DESKTOP_SHELL_BACKEND",
         env::var("DESKTOP_SHELL_EXECUTABLE")?,
