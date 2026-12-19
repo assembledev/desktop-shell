@@ -168,26 +168,17 @@ Scope {
     expandedNotificationGroups = next;
   }
 
-  function notificationActions(actions) {
-    return (actions || []).filter(function (action) {
-      const label = String(action?.text || "").trim();
-      return action && label.length > 0 && action.invoke;
-    });
-  }
-
   function visibleNotificationActions(notification) {
-    return notificationActions(notification?.actions).filter(function (action) {
-      return String(action?.identifier || "") !== "default";
+    return (notification?.actions || []).filter(function (action) {
+      return action?.invoke && action.identifier !== "default" && actionLabel(action).length > 0;
     });
   }
 
   function defaultNotificationAction(notification) {
-    const actions = notificationActions(notification?.actions);
-    for (let i = 0; i < actions.length; i++) {
-      if (String(actions[i]?.identifier || "") === "default")
-        return actions[i];
-    }
-    return null;
+    // The card itself is the target, so the default action needs no button label.
+    return (notification?.actions || []).find(function (action) {
+      return action?.identifier === "default" && action.invoke;
+    }) || null;
   }
 
   function actionLabel(action) {
