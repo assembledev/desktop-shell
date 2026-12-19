@@ -124,8 +124,18 @@ backlight="$DESKTOP_SHELL_SYS_ROOT/class/backlight/test-backlight"
 mkdir -p "$backlight"
 printf '50\n' >"$backlight/brightness"
 printf '100\n' >"$backlight/max_brightness"
-brightness_capabilities_json | jq -e '.supported == true and .backend == "backlight" and .writable == true' >/dev/null
+brightness_capabilities_json | jq -e '.supported and .backend == "backlight" and .writable and .percent == 50' >/dev/null
 test "$(brightness_get)" = 50
+(
+  brightnessctl() { printf '%s\n' "$6" >"$backlight/brightness"; }
+  brightness_set up
+  test "$(brightness_get)" = 55
+  brightness_set set 3
+  brightness_set down
+  test "$(brightness_get)" = 0
+  test ! -e "$brightness_value_file"
+  brightness_set set 50
+)
 
 # Both normal cancellation and owner destruction must stop a quiet monitor.
 # Quickshell sends SIGKILL when it destroys a running Process during reload.

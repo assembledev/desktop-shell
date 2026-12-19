@@ -12,9 +12,10 @@ brightness_target_cache="$brightness_runtime_dir/brightness-target"
 brightness_idle_state="$brightness_runtime_dir/brightness-idle"
 brightness_value_file="$brightness_runtime_dir/brightness-value"
 brightness_lock_file="$brightness_runtime_dir/brightness.lock"
-mkdir -p "$brightness_runtime_dir"
+[ -d "$brightness_runtime_dir" ] || mkdir -p "$brightness_runtime_dir"
 
 brightness_device_dir() {
+  local device
   for device in "$system_sys_root"/class/backlight/*; do
     if [ -r "$device/max_brightness" ] && { [ -r "$device/actual_brightness" ] || [ -r "$device/brightness" ]; }; then
       printf '%s\n' "$device"
@@ -25,17 +26,11 @@ brightness_device_dir() {
 }
 
 brightness_backlight_values() {
-  device="${1:-}"
-  if [ -z "$device" ]; then
-    device="$(brightness_device_dir)" || return 1
-  fi
-  current_file="$device/brightness"
+  local device="$1" current_file="$1/brightness" current max
   [ -r "$current_file" ] || current_file="$device/actual_brightness"
   IFS= read -r current <"$current_file" || return 1
   IFS= read -r max <"$device/max_brightness" || return 1
-  case "$current:$max" in
-    *[!0-9:]* | :* | *: | *:0) return 1 ;;
-  esac
+  [[ "$current" =~ ^[0-9]+$ && "$max" =~ ^[1-9][0-9]*$ ]] || return 1
   printf 'backlight\t%s\t%s\t%s\n' "$device" "$current" "$max"
 }
 
@@ -48,7 +43,7 @@ brightness_focused_output() {
 }
 
 brightness_backlight_writable() {
-  device="$1"
+  local device="$1" current
   [ -w "$device/brightness" ] && return 0
 
   # brightnessctl can write through logind even when sysfs is intentionally
@@ -199,16 +194,18 @@ brightness_backend() {
 }
 
 brightness_capabilities_json() {
+  local device writable=false values current max percent=null bus
   if device="$(brightness_device_dir)"; then
-    writable=false
     brightness_backlight_writable "$device" && writable=true
-    jq -nc --arg backend backlight --argjson writable "$writable" \
-      '{supported: true, backend: $backend, writable: $writable}'
+    if values="$(brightness_backlight_values "$device")"; then
+      IFS=$'\t' read -r _ _ current max <<<"$values"
+      percent="$(brightness_percent "$current" "$max")"
+    fi
+    printf '{"supported":true,"backend":"backlight","writable":%s,"percent":%s}\n' "$writable" "$percent"
     return 0
   fi
 
   if bus="$(brightness_ddc_target_bus 2>/dev/null)"; then
-    writable=false
     [ -w "/dev/i2c-$bus" ] && writable=true
     jq -nc --arg backend ddc --argjson writable "$writable" \
       --arg valuePath "$brightness_value_file" \
@@ -216,30 +213,27 @@ brightness_capabilities_json() {
     return 0
   fi
 
-  jq -nc '{supported: false, backend: "", writable: false}'
+  printf '{"supported":false,"backend":"","writable":false}\n'
 }
 
 brightness_percent() {
-  current="$1"
-  max="$2"
+  local current="$1" max="$2"
   printf '%s\n' "$(((current * 100 + max / 2) / max))"
 }
 
-brightness_publish() {
-  value="$1"
-  value_tmp="$brightness_value_file.$$"
-  printf '%s\n' "$value" >"$value_tmp"
+brightness_publish_ddc() {
+  [ "$1" = ddc ] || return 0
+  local value_tmp="$brightness_value_file.$$"
+  brightness_percent "$2" "$3" >"$value_tmp" || return 1
   mv -f "$value_tmp" "$brightness_value_file"
 }
 
 brightness_get() {
+  local values backend current max
   values="$(brightness_target_values)" || return 1
   IFS=$'\t' read -r backend _ current max <<<"$values"
-  percent="$(brightness_percent "$current" "$max")"
-  if [ "$backend" = ddc ]; then
-    brightness_publish "$percent"
-  fi
-  printf '%s\n' "$percent"
+  brightness_publish_ddc "$backend" "$current" "$max" || return 1
+  brightness_percent "$current" "$max"
 }
 
 brightness_set_raw() {
@@ -274,39 +268,19 @@ brightness_idle_restore_locked() {
 
   brightness_set_raw "$backend" "$target" "$current" || return 1
   rm -f "$brightness_idle_state"
-  brightness_publish "$(brightness_percent "$current" "$max")"
-}
-
-brightness_set_percent_locked() {
-  percent="$1"
-  case "$percent" in
-    '' | *[!0-9]*) return 2 ;;
-  esac
-  if [ "$percent" -lt 0 ] || [ "$percent" -gt 100 ]; then
-    return 2
-  fi
-
-  brightness_idle_restore_locked || return 1
-  values="$(brightness_target_values)" || return 1
-  IFS=$'\t' read -r backend target _ max <<<"$values"
-  raw="$(((percent * max + 50) / 100))"
-  if [ "$percent" -gt 0 ] && [ "$raw" -eq 0 ]; then
-    raw=1
-  fi
-  brightness_set_raw "$backend" "$target" "$raw" || return 1
-  brightness_publish "$(brightness_percent "$raw" "$max")"
+  brightness_publish_ddc "$backend" "$current" "$max"
 }
 
 brightness_set() {
-  exec 9>"$brightness_lock_file"
-  flock 9
-  brightness_set_percent_locked "$1"
-}
-
-brightness_adjust() {
-  delta="$1"
-  case "$delta" in
-    -5 | 5) ;;
+  local action="$1" percent="${2:-50}" delta=0 values backend target current max raw
+  case "$action" in
+    set)
+      [[ "$percent" =~ ^[0-9]+$ ]] || return 2
+      [ "$percent" -le 100 ] || return 2
+      percent=$((10#$percent))
+      ;;
+    up) delta=5 ;;
+    down) delta=-5 ;;
     *) return 2 ;;
   esac
   exec 9>"$brightness_lock_file"
@@ -314,16 +288,18 @@ brightness_adjust() {
   brightness_idle_restore_locked || return 1
   values="$(brightness_target_values)" || return 1
   IFS=$'\t' read -r backend target current max <<<"$values"
-  percent="$(brightness_percent "$current" "$max")"
-  percent=$((percent + delta))
-  [ "$percent" -ge 0 ] || percent=0
-  [ "$percent" -le 100 ] || percent=100
+  if [ "$delta" -ne 0 ]; then
+    percent="$(brightness_percent "$current" "$max")"
+    percent=$((percent + delta))
+    [ "$percent" -ge 0 ] || percent=0
+    [ "$percent" -le 100 ] || percent=100
+  fi
   raw="$(((percent * max + 50) / 100))"
   if [ "$percent" -gt 0 ] && [ "$raw" -eq 0 ]; then
     raw=1
   fi
   brightness_set_raw "$backend" "$target" "$raw" || return 1
-  brightness_publish "$(brightness_percent "$raw" "$max")"
+  brightness_publish_ddc "$backend" "$raw" "$max"
 }
 
 brightness_idle_dim() {
@@ -345,7 +321,7 @@ brightness_idle_dim() {
     rm -f "$brightness_idle_state"
     return 1
   fi
-  brightness_publish "$(brightness_percent "$dimmed" "$max")"
+  brightness_publish_ddc "$backend" "$dimmed" "$max"
 }
 
 brightness_idle_restore() {
@@ -388,7 +364,6 @@ brightness_watch_backlight() {
 
 brightness_watch_ddc() {
   last="$(brightness_get)" || return 1
-  brightness_publish "$last"
   printf '%s\n' "$last"
 
   while sleep 0.25; do

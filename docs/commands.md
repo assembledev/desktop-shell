@@ -323,10 +323,12 @@ $ desktop-shell brightness up
 $ desktop-shell brightness down
 ```
 
+For kernel backlights, `capabilities-json` includes the current `percent`
+(or `null` if the read failed). The UI follows udev change events.
+
 For DDC/CI, `capabilities-json` includes `valuePath`, the atomically updated
 brightness cache. `get` initializes it; brightness writes update it. The UI
-watches this file for changes instead of polling it. Kernel backlights use
-udev change events.
+watches this file for changes instead of polling it.
 
 `idle-dim` and `idle-restore` are intended for an idle daemon. Restore returns
 to the exact value captured by the preceding dim operation.

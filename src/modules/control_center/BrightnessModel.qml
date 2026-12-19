@@ -59,7 +59,12 @@ Scope {
       brightnessWatchProc.running = false;
     }
     if (supported) {
-      refreshBrightness();
+      if (backend === "backlight" && Number.isFinite(capabilities.percent) && !brightnessBusy) {
+        brightnessReadError = "";
+        updateBrightness(capabilities.percent);
+      } else {
+        refreshBrightness();
+      }
       if (backend === "backlight" && !brightnessWatchProc.running)
         brightnessWatchProc.running = true;
     }

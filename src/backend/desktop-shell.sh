@@ -338,9 +338,7 @@ case "${1:-help}" in
       capabilities-json) brightness_capabilities_json ;;
       get) brightness_get ;;
       watch) brightness_watch ;;
-      set) brightness_set "${3:-50}" ;;
-      up) brightness_adjust 5 ;;
-      down) brightness_adjust -5 ;;
+      set | up | down) brightness_set "${@:2}" ;;
       idle-dim) brightness_idle_dim ;;
       idle-restore) brightness_idle_restore ;;
     esac
