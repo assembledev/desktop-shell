@@ -6,6 +6,8 @@ QtObject {
   property bool requested: false
   property bool presented: false
   property real progress: 0
+  // Show panel content on the first frame; only the scrim fades in.
+  readonly property real panelOpacity: requested ? 1 : progress
   property bool animationEnabled: true
   property int enterRole: MotionNumberAnimation.SurfaceEnter
   property real exitSpeedMultiplier: 1

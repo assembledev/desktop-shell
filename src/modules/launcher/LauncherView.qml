@@ -20,6 +20,7 @@ Scope {
     pendingFocusTarget = null;
     pendingProfileApplyId = "";
     closeLauncher();
+    surfaceTransition.snapDismissed();
     if (taskHost)
       taskHost.releaseTask(root);
   }
@@ -614,8 +615,7 @@ Scope {
       border.color: Theme.borderSubtle
       border.width: 1
       clip: true
-      // Show results on the first frame; only the scrim fades in.
-      opacity: root.open ? 1 : surfaceTransition.progress
+      opacity: surfaceTransition.panelOpacity
 
       MouseArea {
         anchors.fill: parent

@@ -20,6 +20,7 @@ Scope {
       close();
     else
       cancel();
+    surfaceTransition.snapDismissed();
   }
   onOpenChanged: { if (!open && taskHost) taskHost.releaseTask(shell); }
 

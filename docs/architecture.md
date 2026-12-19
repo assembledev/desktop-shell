@@ -134,6 +134,9 @@ grab; closing releases input immediately even while the card fades. External
 choosers suspend the grab and hide the content without unmapping the layer,
 then restore the original input intent on return. Without the native grab,
 the layer retains its output-local dismissal area and keyboard-focus policy.
+When another task takes over an output, the launcher, cheat sheet and pickers
+unmap immediately so their exit cannot interrupt the incoming focus grab.
+
 Per-output views present their assigned notifications and OSD items without
 duplicating models or polling. The notification model reads the per-output
 task map to decide which popups to present or retire. This leaves sound and

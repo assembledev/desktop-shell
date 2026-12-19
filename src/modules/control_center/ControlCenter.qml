@@ -421,57 +421,55 @@ Scope {
         enabled: root.open
         onClicked: root.open = false
       }
+    }
+
+    Rectangle {
+      id: panel
+      opacity: mainSurfaceTransition.panelOpacity
+      width: Math.min(436, parent.width)
+      height: parent.height
+      anchors.right: parent.right
+      anchors.top: parent.top
+      anchors.bottom: parent.bottom
+      color: Theme.surface
+      clip: true
 
       Rectangle {
-        id: panel
-        width: Math.min(436, parent.width)
-        height: parent.height
-        anchors.right: parent.right
+        anchors.left: parent.left
         anchors.top: parent.top
         anchors.bottom: parent.bottom
-        color: Theme.surface
-        border.color: "transparent"
-        border.width: 0
-        radius: 0
-        clip: true
+        width: 1
+        color: Theme.borderMuted
+      }
 
-        Rectangle {
-          anchors.left: parent.left
-          anchors.top: parent.top
-          anchors.bottom: parent.bottom
-          width: 1
-          color: Theme.borderMuted
+      MouseArea {
+        anchors.fill: parent
+        onClicked: function (mouse) {
+          mouse.accepted = true;
+        }
+      }
+
+      ColumnLayout {
+        anchors.fill: parent
+        anchors.leftMargin: 20
+        anchors.rightMargin: 20
+        anchors.topMargin: 20
+        anchors.bottomMargin: 16
+        spacing: 12
+
+        ControlHeader {
+          id: mainHeader
+          Layout.fillWidth: true
+          pageTitle: root.page === "audio" ? "Sound" : root.page === "wifi" ? "Wi-Fi" : (root.page === "bluetooth" ? "Bluetooth" : (root.page === "display" ? "Displays" : "Control Center"))
+          backVisible: root.page !== "main"
+          onBack: root.page = "main"
         }
 
-        MouseArea {
-          anchors.fill: parent
-          onClicked: function (mouse) {
-            mouse.accepted = true;
-          }
-        }
-
-        ColumnLayout {
-          anchors.fill: parent
-          anchors.leftMargin: 20
-          anchors.rightMargin: 20
-          anchors.topMargin: 20
-          anchors.bottomMargin: 16
-          spacing: 12
-
-          ControlHeader {
-            id: mainHeader
-            Layout.fillWidth: true
-            pageTitle: root.page === "audio" ? "Sound" : root.page === "wifi" ? "Wi-Fi" : (root.page === "bluetooth" ? "Bluetooth" : (root.page === "display" ? "Displays" : "Control Center"))
-            backVisible: root.page !== "main"
-            onBack: root.page = "main"
-          }
-
-          Loader {
-            id: pageLoader
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            sourceComponent: root.page === "audio" ? audioPage : root.page === "wifi" ? wifiPage : (root.page === "bluetooth" ? bluetoothPage : (root.page === "display" ? displayPage : mainPage))
-          }
+        Loader {
+          id: pageLoader
+          Layout.fillWidth: true
+          Layout.fillHeight: true
+          sourceComponent: root.page === "audio" ? audioPage : root.page === "wifi" ? wifiPage : (root.page === "bluetooth" ? bluetoothPage : (root.page === "display" ? displayPage : mainPage))
         }
       }
     }

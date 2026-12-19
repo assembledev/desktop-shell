@@ -14,7 +14,10 @@ import "../config"
 Scope {
   id: root
   property var taskHost: null
-  function cancelTask() { closePicker(); }
+  function cancelTask() {
+    closePicker();
+    surfaceTransition.snapDismissed();
+  }
 
   ScreenPlacement {
     id: placement
@@ -24,7 +27,7 @@ Scope {
   MotionTransition {
     id: surfaceTransition
     requested: root.open
-    onDismissed: {
+    onPresentedChanged: if (!presented) {
       root.replaceEntries([]);
       search.clear();
     }
@@ -51,7 +54,7 @@ Scope {
     // Install the watch before reading, so changes during the read aren't lost.
     database.path = open ? Quickshell.env("DESKTOP_SHELL_CLIPBOARD_DB") : "";
     if (open) {
-      // Reopening during the exit animation skips onDismissed.
+      // Reopening during the exit animation keeps the surface mapped.
       if (entries.length)
         replaceEntries([]);
       refresh(true);

@@ -12,7 +12,10 @@ import "../config"
 Scope {
   id: root
   property var taskHost: null
-  function cancelTask() { closeSheet(); }
+  function cancelTask() {
+    closeSheet();
+    surfaceTransition.snapDismissed();
+  }
   onOpenChanged: { if (!open && taskHost) taskHost.releaseTask(root); }
 
   ScreenPlacement {
@@ -44,8 +47,8 @@ Scope {
     ["Apps", "Workspaces"]
   ]
 
-  function openSheet(screen) {
-    if (!placement.capture(screen))
+  function openSheet() {
+    if (!placement.capture())
       return;
     if (taskHost)
       taskHost.requestTask(root, placement.screen);
@@ -56,11 +59,11 @@ Scope {
     open = false;
   }
 
-  function toggleSheet(screen) {
-    if (open && placement.matches(screen))
+  function toggleSheet() {
+    if (open && placement.matches())
       closeSheet();
     else
-      openSheet(screen);
+      openSheet();
   }
 
   function loadHotkeys(raw) {
@@ -426,7 +429,7 @@ Scope {
       border.width: 1
       border.color: Theme.borderSubtle
       clip: true
-      opacity: surfaceTransition.progress
+      opacity: surfaceTransition.panelOpacity
       MouseArea {
         anchors.fill: parent
         onClicked: function(mouse) { mouse.accepted = true; }
