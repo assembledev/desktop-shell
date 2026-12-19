@@ -6,84 +6,64 @@ import "../common"
 import "../config"
 
 Scope {
-  id: root
-
   ScreenPlacement {
     id: placement
     configuration: ShellConfig
-    onRemoved: root.open = false
-  }
-
-  property string backend: Quickshell.env("DESKTOP_SHELL_BACKEND")
-  property bool open: false
-  property string clockText: ""
-  property string dateText: ""
-
-  function updateClock() {
-    const now = new Date();
-    clockText = Qt.formatDateTime(now, "HH:mm");
-    dateText = Qt.formatDateTime(now, "dddd, MMMM dd");
-  }
-
-  Component.onCompleted: updateClock()
-
-  Timer {
-    interval: 1000
-    running: root.open
-    repeat: true
-    onTriggered: root.updateClock()
   }
 
   IpcHandler {
     target: "lockPreview"
-    function open(): void {
-      root.updateClock();
-      root.open = placement.capture() !== null;
-    }
-    function close(): void { root.open = false; }
+    function open(): void { placement.capture(); }
+    function close(): void { placement.clear(); }
     function toggle(): void {
-      root.updateClock();
-      if (root.open && placement.matches())
-        root.open = false;
+      if (placement.matches())
+        placement.clear();
       else
-        root.open = placement.capture() !== null;
+        placement.capture();
     }
   }
 
-  PanelWindow {
-    screen: placement.screen
-    id: previewWindow
-    visible: root.open && placement.screen !== null
-    color: "transparent"
-    WlrLayershell.namespace: "quickshell:lockPreview"
-    WlrLayershell.layer: WlrLayer.Overlay
-    WlrLayershell.exclusionMode: ExclusionMode.Ignore
-    WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+  Loader {
+    active: placement.screen !== null
+    sourceComponent: PanelWindow {
+      screen: placement.screen
+      visible: true
+      color: "transparent"
+      WlrLayershell.namespace: "quickshell:lockPreview"
+      WlrLayershell.layer: WlrLayer.Overlay
+      WlrLayershell.exclusionMode: ExclusionMode.Ignore
+      WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
 
-    anchors {
-      top: true
-      bottom: true
-      left: true
-      right: true
-    }
+      anchors {
+        top: true
+        bottom: true
+        left: true
+        right: true
+      }
 
-    LockView {
-      anchors.fill: parent
-      wallpaperPath: WallpaperSelection.savedPath
-      clockText: root.clockText
-      dateText: root.dateText
-      userText: Quickshell.env("USER") || Quickshell.env("LOGNAME")
-      keyboardText: ShellConfig.keyboardLayoutLabel(0)
-      batteryVisible: true
-      batteryText: "44%"
-      batteryIcon: "󰂄"
-      compactStatus: Quickshell.env("DESKTOP_SHELL_BAR_COMPACT") === "1"
-      passwordLength: 0
-      message: ""
-      failed: false
-      authRunning: false
+      SystemClock {
+        id: clock
+        precision: SystemClock.Minutes
+      }
 
-      onClear: root.open = false
+      LockView {
+        anchors.fill: parent
+        wallpaperPath: WallpaperSelection.savedPath
+        clockText: Qt.formatDateTime(clock.date, "HH:mm")
+        dateText: Qt.formatDateTime(clock.date, "dddd, MMMM dd")
+        userText: Quickshell.env("USER") || Quickshell.env("LOGNAME")
+        keyboardText: ShellConfig.keyboardLayoutLabel(0)
+        batteryVisible: true
+        batteryText: "44%"
+        batteryIcon: "󰂄"
+        compactStatus: Quickshell.env("DESKTOP_SHELL_BAR_COMPACT") === "1"
+        passwordLength: 0
+        message: ""
+        failed: false
+        authRunning: false
+
+        onClear: placement.clear()
+      }
     }
   }
 }
