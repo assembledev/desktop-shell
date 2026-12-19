@@ -49,9 +49,8 @@ Scope {
   readonly property var workspaceRows: SwitcherLayout.workspaceRows(workspaceItems)
   readonly property int panelInset: 16
   readonly property int cardGap: 12
-  readonly property size outputSize: Qt.size(placement.screen?.width || 0, placement.screen?.height || 0)
   readonly property int availableWidth: {
-    const width = outputSize.width || 1440;
+    const width = placement.screen?.width || 1440;
     return width - Math.min(64, width * 0.1);
   }
   readonly property int rowCapacity: Math.max(1, Math.floor((availableWidth - 2 * panelInset + cardGap) / (222 + cardGap)))
@@ -112,10 +111,18 @@ Scope {
     return indexed;
   }
 
-  onOutputSizeChanged: {
-    if (open) {
-      Hyprland.refreshMonitors();
-      Qt.callLater(root.refreshState);
+  // A monitor snapshot also writes the active workspace. Requesting one on
+  // Alt-Tab can overwrite a newer focus event when Alt is released quickly.
+  Variants {
+    model: Quickshell.screens
+    Connections {
+      required property ShellScreen modelData
+      target: modelData
+      function onGeometryChanged() {
+        Hyprland.refreshMonitors();
+        if (root.open)
+          Qt.callLater(root.refreshState);
+      }
     }
   }
 
@@ -638,7 +645,6 @@ Scope {
         return;
       root.open = true;
       Hyprland.refreshWorkspaces();
-      Hyprland.refreshMonitors();
       root.refreshState();
     }
   }
@@ -655,8 +661,6 @@ Scope {
         || (event.name === "custom" && event.data === "desktop-shell:workspace-layout");
       if (layoutChanged)
         Hyprland.refreshWorkspaces();
-      if (root.open && event.name === "configreloaded")
-        Hyprland.refreshMonitors();
       if (event.name === "closewindow") {
         const address = HyprlandWindow.normalizedAddress(event.data);
         root.replaceFocusOrder(root.focusOrder.filter(item => item !== address));
