@@ -29,6 +29,8 @@ pub fn run(lock: bool) -> Result<()> {
     let runtime = config::env_path("XDG_RUNTIME_DIR").ok_or("XDG_RUNTIME_DIR is not set")?;
     let qml = PathBuf::from(env::var("DESKTOP_SHELL_QML")?);
     let mut cmd = Command::new("quickshell");
+    // Otherwise Quickshell still formats and stores filtered debug events.
+    cmd.arg("--no-detailed-logs");
     config.ui(&mut cmd, &runtime)?;
     cmd.env("DESKTOP_SHELL_VERSION", env!("CARGO_PKG_VERSION"));
     cmd.env(
@@ -55,9 +57,5 @@ pub fn run(lock: bool) -> Result<()> {
     if let Some(db) = clipboard_db() {
         cmd.env("DESKTOP_SHELL_CLIPBOARD_DB", db);
     }
-    cmd.args([
-        "--log-rules",
-        "quickshell.hyprland.ipc.events=false;quickshell.wayland.toplevelManagement=false",
-    ]);
     exec(cmd.arg("--path").arg(qml.join("shell.qml")))
 }

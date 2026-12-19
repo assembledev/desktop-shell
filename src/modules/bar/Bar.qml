@@ -419,7 +419,7 @@ Scope {
               Text {
                 visible: !root.workspaceIcons
                 Layout.fillWidth: true
-                text: desktopWorkspaces.activeTitle
+                text: visible ? desktopWorkspaces.currentWorkspaceTitle() : ""
                 color: text.length > 0 ? Theme.textPrimary : "transparent"
                 font.family: Theme.uiFontFamily
                 font.pixelSize: 16
@@ -711,7 +711,7 @@ Scope {
               Text {
                 Layout.fillWidth: true
                 Layout.minimumWidth: root.portraitTitleReserve
-                text: portraitWorkspaceRow.activeTitle
+                text: portraitWorkspaceRow.currentWorkspaceTitle()
                 color: text.length > 0 ? Theme.textPrimary : Theme.textMuted
                 font.family: Theme.uiFontFamily
                 font.pixelSize: 14
