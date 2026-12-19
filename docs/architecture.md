@@ -203,9 +203,11 @@ launcher usage, telemetry, wallpaper selection, and confirmed display profiles. 
 launcher history stores desktop-entry IDs, counts, and timestamps. Invalid or
 missing state is treated as empty where it can be rebuilt.
 
-Clipboard watchers write directly to cliphist. The picker reads history when
-opened and watches the database for changes while visible. Image previews are
-decoded into memory for visible rows.
+Clipboard watchers write directly to cliphist. At startup the shell asks
+cliphist for its database path. The picker watches that path before listing
+entries through the clipboard helper, so writes during opening trigger a
+refresh. It stops watching on close and clears the list after the exit
+animation. Recycled rows discard their image previews before reuse.
 
 Transient IPC, browser-tab snapshots, and display rollback data live below
 `$XDG_RUNTIME_DIR/desktop-shell/`. The browser bridge's permissions, lifetime,

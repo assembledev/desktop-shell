@@ -25,7 +25,6 @@ case "${2:-list-json}" in
     generation="$(wc -l <"$TEST_LIST_LOG")"
     printf '[{"entryId":"fixture","label":"Example","kind":"text","dimensions":"","image":false,"size":7,"generation":%s}]\n' "$generation"
     ;;
-  watch) exec sleep 60 ;;
   delete)
     printf 'delete %s\n' "$3" >>"$TEST_ACTION_LOG"
     [ "$3" != failed ]
@@ -42,6 +41,8 @@ chmod +x "$test_root/backend"
 ln -s backend "$test_root/desktop-shell-clipboard-list"
 export PATH="$test_root:$PATH"
 export DESKTOP_SHELL_BACKEND="$test_root/backend"
+export TEST_DB_FILE="$test_root/history.db"
+export DESKTOP_SHELL_CLIPBOARD_DB="$TEST_DB_FILE"
 export TEST_ACTION_LOG="$test_root/actions"
 export TEST_LIST_LOG="$test_root/lists"
 : >"$TEST_ACTION_LOG"

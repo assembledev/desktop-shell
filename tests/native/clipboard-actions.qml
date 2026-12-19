@@ -9,6 +9,7 @@ ShellRoot {
   property int lastGeneration: 0
   property string workingBackend: ""
   ClipboardHistory { id: history }
+  FileView { id: database; path: Quickshell.env("TEST_DB_FILE"); preload: false }
   FileView {
     id: actions
     path: Quickshell.env("TEST_ACTION_LOG")
@@ -48,7 +49,7 @@ ShellRoot {
   Timer {
     interval: 50; running: true; repeat: true
     onTriggered: {
-      if (!history.hydrated) {
+      if (suite.step === 0 && !history.entries.length) {
         if (!history.open)
           history.open = true;
         return;
@@ -88,12 +89,12 @@ ShellRoot {
         if (suite.generation() <= suite.lastGeneration) return;
         suite.verify(history.message === "Failed to delete clipboard entry", "successful list refresh erased the deletion error");
         suite.lastGeneration = suite.generation();
-        history.refresh(false);
+        database.setText("changed");
         suite.step++;
         break;
       case 4:
         if (suite.generation() <= suite.lastGeneration) return;
-        suite.verify(history.message === "Failed to delete clipboard entry", "manual refresh erased the deletion error");
+        suite.verify(history.message === "Failed to delete clipboard entry", "database refresh erased the deletion error");
         suite.lastGeneration = suite.generation();
         history.deleteItem(suite.item("good"));
         suite.step++;

@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
-import QtQml.Models
 import QtQuick.Window
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -25,26 +24,36 @@ Scope {
   MotionTransition {
     id: surfaceTransition
     requested: root.open
+    onDismissed: {
+      root.replaceEntries([]);
+      search.clear();
+    }
   }
 
   property string backend: Quickshell.env("DESKTOP_SHELL_BACKEND")
   property bool open: false
   property bool loading: false
-  property bool hydrated: false
   property bool refreshPending: false
   property int openRevision: 0
   property var entries: []
   property var entriesById: ({})
+  property var visibleIds: []
+  readonly property string query: search.text.toLowerCase().trim()
   property string readError: ""
   property string actionError: ""
   readonly property string message: actionError || readError
   readonly property bool actionRunning: actionInProgress()
   property bool wipeArmed: false
 
+  onQueryChanged: applyFilter()
   onOpenChanged: {
     openRevision++;
+    // Install the watch before reading, so changes during the read aren't lost.
+    database.path = open ? Quickshell.env("DESKTOP_SHELL_CLIPBOARD_DB") : "";
     if (open) {
-      replaceEntries([]);
+      // Reopening during the exit animation skips onDismissed.
+      if (entries.length)
+        replaceEntries([]);
       refresh(true);
     } else {
       refreshTimer.stop();
@@ -62,37 +71,33 @@ Scope {
     return String(item.label || "").replace(/\s+/g, " ").trim();
   }
 
-  // Reconcile IDs only when cliphist changes, not on each edit to the query.
   function replaceEntries(next) {
-    const previousIndex = list.currentIndex;
-    const selectedId = currentItem()?.entryId;
     const byId = Object.create(null);
-    for (const item of next) {
-      item.searchText = (displayLabel(item) + " " + (item.kind || "") + " " + (item.dimensions || "")).toLowerCase();
+    for (const item of next)
       byId[item.entryId] = item;
-    }
     entries = next;
     entriesById = byId;
-    sourceRows.values = next.map(item => item.entryId);
-    filteredRows.invalidate();
-    const sourceRow = selectedId === undefined ? -1 : next.findIndex(item => item.entryId === selectedId);
-    restoreSelection(sourceRow, previousIndex);
-  }
-
-  function restoreSelection(sourceRow, previousIndex) {
-    const row = sourceRow < 0 ? -1 : filteredRows.mapFromSource(sourceRows.index(sourceRow, 0)).row;
-    list.currentIndex = row >= 0 ? row : Math.min(Math.max(0, previousIndex), filteredRows.rowCount() - 1);
+    applyFilter();
   }
 
   function applyFilter() {
-    const query = search.text.toLowerCase().trim();
-    if (filteredRows.query === query)
-      return;
     const previousIndex = list.currentIndex;
-    const sourceRow = previousIndex < 0 ? -1 : filteredRows.mapToSource(filteredRows.index(previousIndex, 0)).row;
-    filteredRows.query = query;
-    filteredRows.invalidate();
-    restoreSelection(sourceRow, previousIndex);
+    const selectedId = visibleIds[previousIndex];
+    const needle = query;
+    const ids = [];
+    for (const entry of entries) {
+      if (needle) {
+        // Defer normalization until the first search.
+        if (entry.searchText === undefined)
+          entry.searchText = (displayLabel(entry) + " " + entry.kind + " " + entry.dimensions).toLowerCase();
+        if (!entry.searchText.includes(needle))
+          continue;
+      }
+      ids.push(entry.entryId);
+    }
+    visibleIds = ids;
+    const row = ids.indexOf(selectedId);
+    list.currentIndex = row >= 0 ? row : Math.min(Math.max(0, previousIndex), ids.length - 1);
   }
 
   function refresh(showLoading) {
@@ -137,10 +142,7 @@ Scope {
   }
 
   function currentItem() {
-    if (list.currentIndex < 0)
-      return null;
-    const row = filteredRows.mapToSource(filteredRows.index(list.currentIndex, 0)).row;
-    return entries[row] || null;
+    return entriesById[visibleIds[list.currentIndex]] || null;
   }
 
   function actionInProgress() {
@@ -181,19 +183,11 @@ Scope {
     onTriggered: root.refresh(false)
   }
 
-  Process {
-    running: root.open
-    command: [root.backend, "clipboard", "watch"]
-    stdout: SplitParser {
-      onRead: if (root.open) refreshTimer.restart()
-    }
-    stderr: SplitParser {
-      // Reconcile writes that landed before the directory watch was registered.
-      onRead: function(line) {
-        if (root.open && line === "Watches established.")
-          refreshTimer.restart();
-      }
-    }
+  FileView {
+    id: database
+    watchChanges: true
+    preload: false
+    onFileChanged: if (root.open) refreshTimer.restart()
   }
 
   Timer {
@@ -232,7 +226,6 @@ Scope {
             throw new Error("Expected a clipboard entry list");
           root.replaceEntries(entries);
           root.readError = "";
-          root.hydrated = true;
         } catch (error) {
           root.replaceEntries([]);
           root.readError = "Failed to read clipboard";
@@ -307,18 +300,6 @@ Scope {
       if (exitCode !== 0 || exitStatus !== 0)
         root.actionError = "Failed to wipe clipboard history";
       root.refresh(false);
-    }
-  }
-
-  ScriptModel { id: sourceRows }
-  SortFilterProxyModel {
-    id: filteredRows
-    model: sourceRows
-    property string query: ""
-    filters: FunctionFilter {
-      function filter(modelData: string): bool {
-        return !filteredRows.query || Boolean(root.entriesById[modelData]?.searchText.includes(filteredRows.query));
-      }
     }
   }
 
@@ -397,7 +378,7 @@ Scope {
           }
 
           Text {
-            text: filteredRows.query && root.entries.length > 0
+            text: root.query && root.entries.length > 0
               ? list.count + " of " + root.entries.length : String(list.count)
             color: Theme.textMuted
             font.family: Theme.uiFontFamily
@@ -467,10 +448,7 @@ Scope {
             font.pixelSize: 13
             clip: true
             focus: true
-            onTextChanged: {
-              root.wipeArmed = false;
-              root.applyFilter();
-            }
+            onTextChanged: root.wipeArmed = false
 
             Keys.onDownPressed: {
               if (list.count === 0)
@@ -487,12 +465,14 @@ Scope {
 
         ListView {
           id: list
+          reuseItems: true
+          cacheBuffer: 0
           Layout.fillWidth: true
           Layout.fillHeight: true
           visible: count > 0
           clip: true
           spacing: 4
-          model: filteredRows
+          model: ScriptModel { values: root.visibleIds }
 
           onCurrentIndexChanged: {
             if (currentIndex >= 0)
@@ -554,8 +534,9 @@ Scope {
             readonly property string cleanLabel: root.displayLabel(item)
             readonly property bool previewVisible: y + height > list.contentY
               && y < list.contentY + list.height
-            property bool previewLoaded: false
-            property string previewData: ""
+            property bool pooled: false
+            ListView.onPooled: pooled = true
+            ListView.onReused: pooled = false
 
             width: list.width - (scrollBar.visible ? scrollBar.width + 6 : 0)
             height: image ? 112 : 64
@@ -578,18 +559,6 @@ Scope {
               onClicked: root.copyItem(item)
             }
 
-            Process {
-              running: root.open && item.image && item.previewVisible && !item.previewLoaded
-              command: [root.backend, "clipboard", "preview", item.entryId, item.kind]
-              stdout: StdioCollector { id: previewOutput }
-              onExited: function(code) {
-                if (code === 0)
-                  item.previewData = previewOutput.text;
-                if (code === 0 || item.previewVisible)
-                  item.previewLoaded = true;
-              }
-            }
-
             RowLayout {
               anchors.fill: parent
               anchors.margins: 10
@@ -604,24 +573,37 @@ Scope {
                 border.color: Theme.border
                 clip: true
 
-                Image {
+                // A pooled row may next represent another ID. Discard its image
+                // and any in-flight decoder together before reuse.
+                Loader {
                   id: thumbnail
-                  visible: status === Image.Ready
+                  active: item.image && !item.pooled
                   anchors.fill: parent
                   anchors.margins: 1
-                  source: item.previewData
-                    ? "data:image/png;base64," + item.previewData
-                    : ""
-                  cache: false
-                  sourceSize.width: Math.max(1, Math.ceil(width * Screen.devicePixelRatio))
-                  sourceSize.height: Math.max(1, Math.ceil(height * Screen.devicePixelRatio))
-                  asynchronous: true
-                  fillMode: Image.PreserveAspectFit
-                  smooth: true
+                  sourceComponent: Image {
+                    id: preview
+                    property bool finished: false
+                    cache: false
+                    sourceSize.width: Math.max(1, Math.ceil(width * Screen.devicePixelRatio))
+                    sourceSize.height: Math.max(1, Math.ceil(height * Screen.devicePixelRatio))
+                    asynchronous: true
+                    fillMode: Image.PreserveAspectFit
+
+                    Process {
+                      running: root.open && item.previewVisible && !preview.finished
+                      command: [root.backend, "clipboard", "preview", item.entryId, item.kind]
+                      stdout: StdioCollector { id: previewOutput }
+                      onExited: function(code) {
+                        if (code === 0 && previewOutput.text)
+                          preview.source = "data:image/png;base64," + previewOutput.text;
+                        preview.finished = code === 0 || item.previewVisible;
+                      }
+                    }
+                  }
                 }
 
                 ShellSymbol {
-                  visible: thumbnail.status !== Image.Ready
+                  visible: thumbnail.item?.status !== Image.Ready
                   anchors.centerIn: parent
                   symbol: item.image ? "image" : item.link ? "link" : "document"
                   tint: item.image ? Theme.info : Theme.textSecondary

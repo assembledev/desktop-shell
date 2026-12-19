@@ -1,18 +1,5 @@
 #!/usr/bin/env bash
 
-clipboard_watch() {
-  local version database directory filename pattern
-  version="$(LC_ALL=C cliphist version 2>&1)" || return
-  database="$(awk -F '\t' '$1 == "db-path" { sub(/^[^\t]*\t/, ""); print; exit }' <<<"$version")"
-  [ -n "$database" ] || return 1
-  directory="$(dirname -- "$database")"
-  filename="${database##*/}"
-  mkdir -p -m 0700 -- "$directory" || return
-  pattern="$(sed 's/[][\\.^$*+?(){}|]/\\&/g' <<<"$filename")"
-  LC_ALL=C exec inotifywait --monitor --event close_write,create,delete,moved_to,moved_from \
-    --include "/$pattern\$" --format '%f' -- "$directory"
-}
-
 clipboard_copy() (
   [[ "$1" =~ ^[0-9]+$ ]] || return 2
   local payload

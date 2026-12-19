@@ -165,6 +165,16 @@ case "${1:-help}" in
     # FileView can watch a missing snapshot only when its parent already exists.
     install -d -m 0700 "${XDG_RUNTIME_DIR:?XDG_RUNTIME_DIR is not set}/desktop-shell"
     mkdir -p "$preferences_state_dir" "$wallpaper_state_dir"
+    # Resolve cliphist's configured path once. The picker only watches it while open.
+    while IFS=$'\t' read -r field database; do
+      [[ "$field" == db-path && -n "$database" ]] || continue
+      [[ "$database" == /* ]] || database="$PWD/$database"
+      if [[ ! -d "${database%/*}/" ]]; then
+        (umask 077 && mkdir -p -- "${database%/*}/") || break
+      fi
+      export DESKTOP_SHELL_CLIPBOARD_DB="$database"
+      break
+    done < <(cliphist version 2>&1)
     export DESKTOP_SHELL_BACKEND="$desktop_shell_executable"
     export DESKTOP_SHELL_DEFAULT_WALLPAPER="$default_wallpaper"
     export DESKTOP_SHELL_WALLPAPER_FILE="$current_wallpaper_file"
@@ -343,14 +353,13 @@ case "${1:-help}" in
         ;;
       list-json:2) exec desktop-shell-clipboard-list ;;
       wipe:2) exec cliphist wipe ;;
-      copy:3 | delete:3 | preview:4 | watch:2)
+      copy:3 | delete:3 | preview:4)
         # shellcheck source=lib/clipboard.sh
         source "$backend_dir/lib/clipboard.sh"
         case "$action" in
           copy) clipboard_copy "$3" ;;
           delete) clipboard_delete "$3" ;;
           preview) clipboard_preview "$3" "$4" ;;
-          watch) clipboard_watch ;;
         esac
         ;;
       *) usage clipboard ;;
