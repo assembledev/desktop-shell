@@ -496,13 +496,8 @@ Scope {
         entries: root.osdEntries
         outputName: String(osdWindow.modelData.name)
       }
-      MotionTransition {
-        id: osdSurfaceTransition
-        enterRole: MotionNumberAnimation.PopoverEnter
-        requested: osdRows.count > 0
-      }
       screen: modelData
-      visible: osdSurfaceTransition.presented
+      visible: osdRows.count > 0
       color: "transparent"
       exclusiveZone: 0
       WlrLayershell.namespace: "quickshell:controlCenterOsd"
@@ -520,7 +515,7 @@ Scope {
       Rectangle {
         id: osdBox
         width: 276
-        height: root.osdVerticalPadding + osdRows.count * root.osdRowHeight + Math.max(0, osdRows.count - 1) * root.osdRowSpacing
+        height: root.osdVerticalPadding + root.osdRowHeight + Math.max(0, osdRows.count - 1) * (root.osdRowHeight + root.osdRowSpacing)
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: parent.height * 0.26
@@ -528,7 +523,6 @@ Scope {
         color: Theme.surface
         border.color: Theme.borderSubtle
         border.width: 1
-        opacity: osdSurfaceTransition.progress
         Behavior on height {
           MotionNumberAnimation {
             role: MotionNumberAnimation.Content
@@ -921,17 +915,19 @@ Scope {
     implicitHeight: 8
     radius: 4
     color: Theme.surfaceMuted
+
+    Behavior on value {
+      MotionNumberAnimation {
+        role: MotionNumberAnimation.FocusTravel
+      }
+    }
+
     Rectangle {
       width: parent.width * root.clamp(parent.value, 0, 1)
       height: parent.height
       radius: parent.radius
       color: parent.accent
 
-      Behavior on width {
-        MotionNumberAnimation {
-          role: MotionNumberAnimation.FocusTravel
-        }
-      }
       Behavior on color {
         MotionColorAnimation {
           role: MotionNumberAnimation.Content
