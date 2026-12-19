@@ -21,28 +21,19 @@ mkdir -p "$XDG_STATE_HOME/desktop-shell/preferences"
 printf '1\n' >"$XDG_STATE_HOME/desktop-shell/preferences/dnd"
 printf '1\n' >"$XDG_STATE_HOME/desktop-shell/preferences/focus"
 
-provider_config="$test_root/provider-config.json"
+profile_config="$test_root/profile-config.json"
 jq \
-  '.bar.networkControls = [{
-    id: "demo",
-    label: "Demo",
-    icon: "",
-    statusCommand: ["printf", "%s\\n", "{\"text\":\"Demo\",\"active\":true}"],
-    toggleCommand: ["true"]
-  }] |
-  .launcher.profiles = {"test-profile": {
+  '.launcher.profiles = {"test-profile": {
     label: "Test profile",
     icon: "applications-other",
     applications: [{id: "org.example.Demo.desktop", workspace: 2}]
   }} |
   .launcher.autoStartProfile = "test-profile"' \
-  "$default_config" >"$provider_config"
-export DESKTOP_SHELL_CONFIG="$provider_config"
+  "$default_config" >"$profile_config"
+export DESKTOP_SHELL_CONFIG="$profile_config"
 
 # shellcheck source=../src/backend/lib/common.sh
 source "$source_root/src/backend/lib/common.sh"
-# shellcheck source=../src/backend/lib/network.sh
-source "$source_root/src/backend/lib/network.sh"
 # shellcheck source=../src/backend/lib/brightness.sh
 source "$source_root/src/backend/lib/brightness.sh"
 # shellcheck source=../src/backend/lib/bluetooth.sh
@@ -96,24 +87,6 @@ SH
   done
   test ! -e "$wallpaper_sync_finished"
 )
-
-network_control_command demo status | jq -e '.text == "Demo" and .active == true' >/dev/null
-
-# Provider commands are argv, including empty and multiline arguments.
-argv_config="$test_root/argv-config.json"
-jq '.bar.networkControls[0].statusCommand = ["printf", "<%s>", "first\nsecond", "", "last"]' \
-  "$provider_config" >"$argv_config"
-test "$(desktop_shell_config="$argv_config" network_control_command demo status)" = $'<first\nsecond><><last>'
-# Invalid commands must fail before invoking even a valid prefix.
-jq --arg path "$test_root/unexpected-command" \
-  '.bar.networkControls[0].statusCommand = ["touch", $path, null]' \
-  "$provider_config" >"$argv_config"
-if desktop_shell_config="$argv_config" network_control_command demo status 2>/dev/null; then
-  printf 'invalid provider argv must fail\n' >&2
-  exit 1
-fi
-test ! -e "$test_root/unexpected-command"
-network_control_command demo toggle
 
 brightness_capabilities_json | jq -e '.supported == false and .backend == ""' >/dev/null
 
@@ -255,7 +228,7 @@ jq --arg literal "$DESKTOP_SHELL_TEST_LITERAL" \
   '.output = $literal | .browserTabs.displayName = $literal |
    .integrations.recordingStateFile = "capture/state" | .bar.showVram = false |
    .lock.keyboardLayoutIndex = 0' \
-  "$provider_config" >"$config_fixture"
+  "$profile_config" >"$config_fixture"
 DESKTOP_SHELL_CONFIG="$config_fixture" bash -eu -s -- "$source_root" <<'EOF'
 source "$1/src/backend/lib/common.sh"
 test "$DESKTOP_SHELL_OUTPUT" = "$DESKTOP_SHELL_TEST_LITERAL"
@@ -777,9 +750,6 @@ bash "$source_root/tests/session.sh" "$source_root"
 bash "$source_root/tests/commands.sh" "$source_root" "$2"
 
 bash "$source_root/tests/network.sh" "$source_root"
-bash "$source_root/tests/network-controls.sh" "$source_root"
-
-bash "$source_root/tests/tailscale.sh" "$source_root"
 
 bash "$source_root/tests/hypr-environment.sh" "$source_root"
 

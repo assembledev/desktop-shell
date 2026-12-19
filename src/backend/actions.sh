@@ -184,17 +184,6 @@ action_network() {
   esac
 }
 
-action_network_control() {
-  load_config
-  source "$backend_dir/lib/network.sh"
-  network_control_command "$2" "$1" "${@:3}"
-}
-
-action_tailscale() {
-  source "$backend_dir/lib/tailscale.sh"
-  tailscale_command "$@"
-}
-
 action_system() {
   source "$backend_dir/lib/system-status.sh"
   case "$1" in

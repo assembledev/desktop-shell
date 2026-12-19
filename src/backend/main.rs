@@ -1,6 +1,8 @@
 mod clipboard;
 mod display;
 mod network;
+mod providers;
+mod tailscale;
 
 use std::ffi::OsString;
 use std::os::unix::process::CommandExt;
@@ -8,6 +10,11 @@ use std::process::{self, Command};
 use std::{env, error::Error};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
+
+fn invalid(message: &str) -> ! {
+    eprintln!("desktop-shell: {message}");
+    process::exit(2)
+}
 
 fn exec(command: &mut Command) -> Result<()> {
     Err(command.exec().into())
@@ -108,12 +115,21 @@ fn run(raw: &[OsString]) -> Result<()> {
         ),
         ["network", op @ ("ping" | "public-ip")] => action("network", &[op]),
         ["network-control", "status" | "toggle", _] | ["network-control", "select", _, _] => {
-            action("network_control", &args[1..])
+            providers::run(args[1], args[2], args.get(3).copied())
         }
         ["audio" | "wifi" | "media" | "dnd" | "notifications", ..]
         | ["network"]
         | ["network", "status-json"] => action("runtime", &args),
-        ["tailscale", ..] => exec(shell.arg("tailscale").args(&raw[1..])),
+        ["tailscale"] => tailscale::snapshot("status-json"),
+        ["tailscale", action @ ("status-json" | "peers-json" | "control-status-json")] => {
+            tailscale::snapshot(action)
+        }
+        ["tailscale", "inbox-json", wait @ ("0" | "3600")] => tailscale::watch(wait),
+        ["tailscale", "ping", id] => tailscale::ping(id),
+        ["tailscale", "file-info", _, ..] => tailscale::file_info(&raw[2..]),
+        ["tailscale", "send-file", id, _] => tailscale::send(id, &raw[3..], false),
+        ["tailscale", "send", id, _, ..] => tailscale::send(id, &raw[3..], true),
+        ["tailscale", "receive", name, _] => tailscale::receive(name, raw[3].as_ref()),
         ["brightness"] => action("brightness", &["get"]),
         ["brightness", "get" | "backend" | "capabilities-json" | "watch" | "up" | "down" | "idle-dim"
         | "idle-restore" | "set"]

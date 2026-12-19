@@ -28,6 +28,7 @@ outlive a shell restart.
 | UI and interaction | `src/modules/` |
 | Command entry point | `src/backend/main.rs` |
 | Clipboard list conversion and network snapshots | `src/backend/clipboard.rs` and `src/backend/network.rs` (Rust) |
+| Network controls, Tailscale and Taildrop | `src/backend/providers.rs` and `src/backend/tailscale/` |
 | Display layouts, profiles and rollback | `src/backend/display/` (Rust) |
 | Shell actions and session startup | `src/backend/actions.sh` and `src/backend/lib/` |
 | Compositor helpers | `src/hyprland/` |
@@ -166,8 +167,10 @@ UPower, and Hyprland. The shell owns one wallpaper layer per output and loads
 images asynchronously. Picker previews update those layers. A confirmed
 selection writes the saved path for the desktop, lock screen, and optional
 greeter integration. cliphist stores clipboard content.
-Optional Tailscale controls use LocalAPI for status and peers and the CLI for
-supported actions.
+The Tailscale badge and peer list share one LocalAPI status request. The
+backend streams Taildrop files over the daemon's Unix socket and uses the
+Tailscale CLI for `up` and `down`. The shell can cancel an inbox watch or
+upload by stopping the process that owns the socket.
 
 `BluetoothModel.qml` observes adapter and device changes through Quickshell.
 It owns the temporary pairing and discovery session during **Add device**.
