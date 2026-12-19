@@ -9,7 +9,6 @@ import tempfile
 import threading
 from pathlib import Path
 
-cli = Path(__file__).resolve().parents[1] / "src/backend/desktop-shell.sh"
 panel = dict(id=0, name="eDP-1", description="Laptop Panel ", focused=True,
              width=2880, height=1800, refreshRate=120, scale=2,
              availableModes=["2880x1800@120.00Hz", "1920x1080@60.00Hz"])
@@ -38,7 +37,7 @@ def serve():
 
 
 def display(*args, error=None):
-    p = subprocess.run(["bash", cli, "display", *args], env=env, text=True,
+    p = subprocess.run([env["DESKTOP_SHELL_EXECUTABLE"], "display", *args], env=env, text=True,
                        capture_output=True, timeout=5)
     if error is not None:
         assert p.returncode and error in p.stderr, (args, p)
@@ -58,7 +57,7 @@ def transaction():
 with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp)
     env = dict(os.environ, XDG_RUNTIME_DIR=tmp, XDG_STATE_HOME=tmp, WAYLAND_DISPLAY="test",
-               HYPRLAND_INSTANCE_SIGNATURE="test", DESKTOP_SHELL_EXECUTABLE="desktop-shell",
+               HYPRLAND_INSTANCE_SIGNATURE="test",
                PATH=tmp + ":" + os.environ["PATH"])
     pending = root / "desktop-shell/display-pending.json"
     profiles = root / "desktop-shell/displays/profiles.json"

@@ -50,7 +50,7 @@ ShellRoot {
         return process
 
     def start_shell():
-        process = launch(["bash", str(source / "src/backend/desktop-shell.sh"), "run"])
+        process = launch(["bash", str(source / "src/backend/actions.sh"), "run"])
         events, output = queue.Queue(), []
 
         def read_output():

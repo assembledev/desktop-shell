@@ -102,7 +102,7 @@ HELP
       printf '%s\n' 'Wallpaper: list-json | current | set <path> | preview <path> | apply' 'set applies and saves; preview is transient; apply restores the saved selection.'
       ;;
     *)
-      printf 'desktop-shell: unknown help topic: %s\n' "$1" >&2
+      printf 'desktop-shell: unknown command: %s\nRun desktop-shell help for usage.\n' "$1" >&2
       return 2
       ;;
   esac

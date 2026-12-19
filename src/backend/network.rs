@@ -123,12 +123,7 @@ fn snapshot(objects: &Value, details: bool) -> Value {
     result
 }
 
-fn main() {
-    let details = match env::args().nth(1).as_deref() {
-        None | Some("link") => false,
-        Some("details") => true,
-        _ => std::process::exit(2),
-    };
+pub fn print_snapshot(details: bool) {
     let reply: Value = query(
         "busctl",
         &[

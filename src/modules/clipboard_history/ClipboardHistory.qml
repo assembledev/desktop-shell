@@ -215,7 +215,7 @@ Scope {
   Process {
     id: listProc
     property int revision: 0
-    command: ["desktop-shell-clipboard-list"]
+    command: [root.backend, "clipboard", "list-json"]
     stdout: StdioCollector {
       onStreamFinished: {
         if (listProc.revision !== root.openRevision)

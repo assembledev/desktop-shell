@@ -234,6 +234,6 @@ tailscale_command() {
         jq -nc --arg path "$file" '{sent:true,path:$path}'
       done
       ;;
-    *) usage tailscale ;;
+    *) action_usage tailscale ;;
   esac
 }

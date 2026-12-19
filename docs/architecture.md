@@ -26,15 +26,20 @@ outlive a shell restart.
 | --- | --- |
 | Entry points | `src/shell.qml`, `src/lock.qml`, `src/greeter.qml` |
 | UI and interaction | `src/modules/` |
-| CLI routing | `src/backend/desktop-shell.sh` |
+| Command entry point | `src/backend/main.rs` |
 | Clipboard list conversion and network snapshots | `src/backend/clipboard.rs` and `src/backend/network.rs` (Rust) |
 | Display layouts, profiles and rollback | `src/backend/display/` (Rust) |
-| Other device, session, and file operations | `src/backend/lib/` |
+| Shell actions and session startup | `src/backend/actions.sh` and `src/backend/lib/` |
 | Compositor helpers | `src/hyprland/` |
 | Package and runtime dependencies | `nix/package.nix` |
 | User configuration and services | `nix/home-manager-module.nix` |
 | System PAM and greeter | `nix/nixos-module.nix` |
 | Browser bridge | `browser-extension/`, `nix/browser-tab-bridge.nix` |
+
+QML and terminal callers use the same `desktop-shell` commands. The Rust
+executable handles display layouts, clipboard listing and network snapshots
+directly. For shell actions it replaces itself with Bash, so cancellation and
+exit status still belong to the invoked command.
 
 Keep presentation and interaction state in QML. Use the backend for device
 commands, file operations, environment discovery, and validated display

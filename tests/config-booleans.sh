@@ -45,7 +45,7 @@ for field in bar.compact bar.showVram bar.workspaceIcons browserTabs.enable; do
     test ! -s "$test_root/output"
     grep -F "$field" "$test_root/error" >/dev/null
     if DESKTOP_SHELL_CONFIG="$test_root/config.json" \
-      bash "$source_root/src/backend/desktop-shell.sh" config show >"$test_root/cli-output" 2>"$test_root/cli-error"; then
+      "$DESKTOP_SHELL_EXECUTABLE" config show >"$test_root/cli-output" 2>"$test_root/cli-error"; then
       printf 'CLI must reject %s = %s\n' "$field" "$value" >&2
       exit 1
     fi

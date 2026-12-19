@@ -46,80 +46,71 @@ let
     mkdir -p "$out/share/desktop-shell"
     cp -R ${../src/hyprland} "$out/share/desktop-shell/hyprland"
   '';
-  tools = pkgs.rustPlatform.buildRustPackage {
-    pname = "desktop-shell-tools";
+  backend = pkgs.rustPlatform.buildRustPackage {
+    pname = "desktop-shell";
     version = "0.1.0";
     src = lib.fileset.toSource {
       root = ../src/backend;
       fileset = lib.fileset.unions [
         ../src/backend/Cargo.toml
         ../src/backend/Cargo.lock
-        ../src/backend/clipboard.rs
-        ../src/backend/display
-        ../src/backend/network.rs
+        (lib.fileset.fileFilter (file: file.hasExt "rs") ../src/backend)
       ];
     };
     cargoLock.lockFile = ../src/backend/Cargo.lock;
   };
-  backend = lib.fileset.toSource {
+  scripts = lib.fileset.toSource {
     root = ../src/backend;
     fileset = lib.fileset.unions [
-      ../src/backend/desktop-shell.sh
+      ../src/backend/actions.sh
       ../src/backend/lib
     ];
   };
-  cli = pkgs.writeShellApplication {
-    name = "desktop-shell";
-    bashOptions = [
-      "errexit"
-      "nounset"
-    ];
-    runtimeInputs =
-      with pkgs;
-      [
-        brightnessctl
-        bluez
-        cliphist
-        coreutils
-        curl
-        ddcutil
-        findutils
-        gawk
-        glib
-        gnugrep
-        gnused
-        imagemagick
-        inotify-tools
-        iproute2
-        iputils
-        jq
-        libnotify
-        networkmanager
-        nix
-        pamixer
-        pipewire
-        procps
-        quickshell
-        systemd
-        util-linux
-        uwsm
-        wl-clipboard
-      ]
-      ++ [
-        hyprlandPackage
-        tools
-      ];
-    text = ''
-      export LC_ALL=C.UTF-8
-      export DESKTOP_SHELL_EXECUTABLE="$0"
-      export DESKTOP_SHELL_QML=${lib.escapeShellArg "${qml}/share/desktop-shell/qml"}
-      export DESKTOP_SHELL_DEFAULT_CONFIG=${lib.escapeShellArg "${defaultConfig}/share/desktop-shell/default-config.json"}
-      export DESKTOP_SHELL_BROWSER_BRIDGE=${lib.escapeShellArg "${browserTabBridge.host}/bin/desktop-shell-browser-bridge"}
-      export DESKTOP_SHELL_NOTIFICATION_SOUND=${lib.escapeShellArg "${pkgs.sound-theme-freedesktop}/share/sounds/freedesktop/stereo/message-new-instant.oga"}
-      # shellcheck source=/dev/null
-      source ${backend}/desktop-shell.sh
-    '';
-  };
+  runtime = lib.makeBinPath (
+    with pkgs;
+    [
+      bash
+      brightnessctl
+      bluez
+      cliphist
+      coreutils
+      curl
+      ddcutil
+      findutils
+      gawk
+      glib
+      gnugrep
+      gnused
+      imagemagick
+      inotify-tools
+      iproute2
+      iputils
+      jq
+      libnotify
+      networkmanager
+      nix
+      pamixer
+      pipewire
+      procps
+      quickshell
+      systemd
+      util-linux
+      uwsm
+      wl-clipboard
+      hyprlandPackage
+    ]
+  );
+  cli = pkgs.runCommand "desktop-shell-cli" { nativeBuildInputs = [ pkgs.makeBinaryWrapper ]; } ''
+    makeWrapper ${backend}/bin/desktop-shell "$out/bin/desktop-shell" \
+      --prefix PATH : "${runtime}" \
+      --set LC_ALL C.UTF-8 \
+      --set DESKTOP_SHELL_EXECUTABLE "$out/bin/desktop-shell" \
+      --set DESKTOP_SHELL_ACTIONS ${scripts}/actions.sh \
+      --set DESKTOP_SHELL_QML ${qml}/share/desktop-shell/qml \
+      --set DESKTOP_SHELL_DEFAULT_CONFIG ${defaultConfig}/share/desktop-shell/default-config.json \
+      --set DESKTOP_SHELL_BROWSER_BRIDGE ${browserTabBridge.host}/bin/desktop-shell-browser-bridge \
+      --set DESKTOP_SHELL_NOTIFICATION_SOUND ${pkgs.sound-theme-freedesktop}/share/sounds/freedesktop/stereo/message-new-instant.oga
+  '';
 in
 pkgs.symlinkJoin {
   name = "desktop-shell";
@@ -129,7 +120,7 @@ pkgs.symlinkJoin {
     hyprland
     defaultConfig
   ];
-  passthru = { inherit browserTabBridge tools qml; };
+  passthru = { inherit browserTabBridge backend qml; };
   meta = {
     description = "A keyboard-first Quickshell desktop shell for Hyprland";
     license = lib.licenses.gpl3Plus;

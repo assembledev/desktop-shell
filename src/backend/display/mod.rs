@@ -1,17 +1,16 @@
 mod layout;
 
+use super::Result;
 use layout::{Layout, Request, Snapshot};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
+use std::env;
 use std::fs::{self, File};
 use std::io::{ErrorKind, Read, Write};
 use std::os::unix::{fs::OpenOptionsExt, net::UnixStream};
 use std::path::{Path, PathBuf};
 use std::process::{self, Command};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use std::{env, error::Error};
-
-type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
 fn hypr(request: &str) -> Result<String> {
     let path = PathBuf::from(env::var("XDG_RUNTIME_DIR")?)
@@ -173,7 +172,7 @@ impl Pending {
     }
 }
 
-fn run(action: &str, arg: &str) -> Result<()> {
+pub fn run(action: &str, arg: &str) -> Result<()> {
     let runtime = PathBuf::from(env::var("XDG_RUNTIME_DIR")?).join("desktop-shell");
     let pending_path = runtime.join("display-pending.json");
     let state = match env::var_os("XDG_STATE_HOME") {
@@ -288,14 +287,4 @@ fn run(action: &str, arg: &str) -> Result<()> {
         _ => return Err("unknown display command".into()),
     }
     Ok(())
-}
-
-fn main() {
-    let mut args = env::args().skip(1);
-    let action = args.next().unwrap_or_default();
-    let arg = args.next().unwrap_or_default();
-    if let Err(e) = run(&action, &arg) {
-        eprintln!("desktop-shell: {e}");
-        process::exit(1);
-    }
 }

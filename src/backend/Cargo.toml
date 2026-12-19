@@ -1,20 +1,12 @@
 [package]
-name = "desktop-shell-tools"
+name = "desktop-shell"
 version = "0.1.0"
 edition = "2021"
 publish = false
 
 [[bin]]
-name = "desktop-shell-clipboard-list"
-path = "clipboard.rs"
-
-[[bin]]
-name = "desktop-shell-network-snapshot"
-path = "network.rs"
-
-[[bin]]
-name = "desktop-shell-display"
-path = "display/main.rs"
+name = "desktop-shell"
+path = "main.rs"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

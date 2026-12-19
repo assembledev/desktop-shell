@@ -39,9 +39,9 @@ in
         find . -type f -name '*.nix' -exec nixfmt --check {} +
         deadnix --fail .
         statix check --unrestricted .
-        shellcheck -x --source-path=SCRIPTDIR src/backend/desktop-shell.sh
+        shellcheck -x --source-path=SCRIPTDIR src/backend/actions.sh
         find src/backend tests -name '*.sh' -exec shfmt -d -i 2 -ci {} +
-        rustfmt --edition 2021 --check src/backend/*.rs src/backend/display/main.rs
+        rustfmt --edition 2021 --check src/backend/main.rs
         if rg -n '[Tt]heme\.(foreground|text|muted|mutedAlt|blue|terminalBlue|green|yellow|orange|red|brightRed|purple)\b' \
           src/modules --glob '*.qml' --glob '!Theme.qml'; then
           echo 'shell components must use semantic theme roles' >&2
@@ -59,12 +59,13 @@ in
         python3
         util-linux
         cliphist
-        shell.tools
       ])
       ''
         export HOME="$TMPDIR/home" XDG_CONFIG_HOME="$TMPDIR/config" XDG_CACHE_HOME="$TMPDIR/cache"
         export XDG_STATE_HOME="$TMPDIR/state" XDG_RUNTIME_DIR="$TMPDIR/runtime"
         mkdir -p "$HOME" "$XDG_RUNTIME_DIR"
+        export DESKTOP_SHELL_EXECUTABLE=${shell.backend}/bin/desktop-shell
+        export DESKTOP_SHELL_ACTIONS=${../src/backend}/actions.sh
         cli=${shell}/bin/desktop-shell
         "$cli" help | grep -F 'restart'
         "$cli" config show | jq -e '(.workspaces.items | length) == 5 and .keyboard.layoutLabels == ["EN"]'

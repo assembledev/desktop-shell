@@ -76,7 +76,7 @@ esac
 MOCK
 chmod +x "$command_test_root/bin/quickshell"
 export PATH="$command_test_root/bin:$PATH"
-cli() { bash "$source_root/src/backend/desktop-shell.sh" "$@"; }
+cli() { "$DESKTOP_SHELL_EXECUTABLE" "$@"; }
 expect_exit() {
   local expected="$1" actual=0
   shift
@@ -137,9 +137,9 @@ expect_exit 2 cli profile apply demo --wrong
 jq '.lastResult = {success:false,finishedAt:9999999999999}' "$COMMAND_TEST_PROFILE" >"$COMMAND_TEST_PROFILE.tmp"
 mv "$COMMAND_TEST_PROFILE.tmp" "$COMMAND_TEST_PROFILE"
 expect_exit 1 cli profile apply demo --wait
-expect_exit 3 env COMMAND_TEST_FAILURE=down bash "$source_root/src/backend/desktop-shell.sh" audio status-json
-expect_exit 3 env COMMAND_TEST_FAILURE=malformed bash "$source_root/src/backend/desktop-shell.sh" media status-json
-expect_exit 1 env COMMAND_TEST_FAILURE=error bash "$source_root/src/backend/desktop-shell.sh" wifi on
+expect_exit 3 env COMMAND_TEST_FAILURE=down "$DESKTOP_SHELL_EXECUTABLE" audio status-json
+expect_exit 3 env COMMAND_TEST_FAILURE=malformed "$DESKTOP_SHELL_EXECUTABLE" media status-json
+expect_exit 1 env COMMAND_TEST_FAILURE=error "$DESKTOP_SHELL_EXECUTABLE" wifi on
 # Reading a provider must not initialize storage for unrelated features.
 printf 'not a directory' >"$command_test_root/blocked"
 jq --arg directory "$command_test_root/blocked/wallpapers" '
@@ -178,6 +178,6 @@ DESKTOP_SHELL_CONFIG="$command_test_root/mixed-wallpapers.json" \
   test "$(wc -l <"$command_test_root/parsers")" -eq 1
 )
 for failure in multiple scalar missing; do
-  expect_exit 3 env COMMAND_TEST_FAILURE="$failure" bash "$source_root/src/backend/desktop-shell.sh" media status-json
+  expect_exit 3 env COMMAND_TEST_FAILURE="$failure" "$DESKTOP_SHELL_EXECUTABLE" media status-json
 done
 printf 'Public CLI command contracts passed\n'

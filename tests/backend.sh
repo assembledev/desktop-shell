@@ -15,7 +15,6 @@ export HYPRLAND_INSTANCE_SIGNATURE=test WAYLAND_DISPLAY=wayland-test
 export DESKTOP_SHELL_DEFAULT_CONFIG="$default_config"
 export DESKTOP_SHELL_SYS_ROOT="$test_root/sys"
 export DESKTOP_SHELL_PROC_ROOT="$test_root/proc"
-export DESKTOP_SHELL_EXECUTABLE=desktop-shell
 export DESKTOP_SHELL_QML="$source_root/src"
 mkdir -p "$HOME" "$XDG_RUNTIME_DIR" "$DESKTOP_SHELL_SYS_ROOT/class/backlight" "$DESKTOP_SHELL_PROC_ROOT"
 mkdir -p "$XDG_STATE_HOME/desktop-shell/preferences"
@@ -62,7 +61,7 @@ test "$(cat "$XDG_STATE_HOME/desktop-shell/preferences/focus")" = 0
   current_wallpaper_file="$test_root/current-wallpaper"
   login_wallpaper_sync=
   wallpaper_image="$test_root/image.jpg"
-  desktop_shell_ipc_call() { printf '%s\n' "$@" >>"$wallpaper_calls"; }
+  action_call() { printf '%s\n' "$@" >>"$wallpaper_calls"; }
   touch "$wallpaper_image"
   printf 'previous\n' >"$current_wallpaper_file"
   if (apply_wallpaper "$test_root/missing.jpg") 2>/dev/null; then
@@ -241,7 +240,7 @@ printf '%s\n' \
   'exec "$DESKTOP_SHELL_TEST_REAL_JQ" "$@"' >"$test_bin/jq"
 chmod +x "$test_bin/jq"
 : >"$DESKTOP_SHELL_TEST_JQ_CALLS"
-PATH="$test_bin:$PATH" bash "$source_root/src/backend/desktop-shell.sh" help >/dev/null
+PATH="$test_bin:$PATH" "$DESKTOP_SHELL_EXECUTABLE" help >/dev/null
 jq_calls="$(wc -l <"$DESKTOP_SHELL_TEST_JQ_CALLS")"
 if [ "$jq_calls" -ne 0 ]; then
   printf 'help invoked jq %s times; expected zero\n' "$jq_calls" >&2
@@ -284,7 +283,7 @@ EOF
 for invalid_json in '{' '[]' 'null' '' '{"output":"a\u0000b"}'; do
   printf '%s' "$invalid_json" >"$config_fixture"
   if DESKTOP_SHELL_CONFIG="$config_fixture" \
-    bash "$source_root/src/backend/desktop-shell.sh" config show >/dev/null 2>&1; then
+    "$DESKTOP_SHELL_EXECUTABLE" config show >/dev/null 2>&1; then
     printf 'backend must reject invalid configuration\n' >&2
     exit 1
   fi
@@ -319,7 +318,7 @@ lifecycle_cli() {
     XDG_RUNTIME_DIR="$test_root/lifecycle-runtime" \
     DESKTOP_SHELL_CONFIG="$config_fixture" \
     PATH="$test_bin:$PATH" \
-    bash "$source_root/src/backend/desktop-shell.sh" "$@"
+    "$DESKTOP_SHELL_EXECUTABLE" "$@"
 }
 printf '#!%s\n' "$(command -v bash)" >"$test_bin/quickshell"
 cat >>"$test_bin/quickshell" <<'SH'
@@ -451,7 +450,7 @@ DESKTOP_SHELL_TEST_FAST_IPC_ARGS="$fast_ipc_args" \
   DESKTOP_SHELL_CONFIG="$invalid_config" \
   DESKTOP_SHELL_DEFAULT_CONFIG="$invalid_config" \
   PATH="$test_bin:$PATH" \
-  bash "$source_root/src/backend/desktop-shell.sh" launcher open
+  "$DESKTOP_SHELL_EXECUTABLE" launcher open
 mapfile -t captured_fast_ipc_args <"$fast_ipc_args"
 test "${captured_fast_ipc_args[0]}" = ipc
 test "${captured_fast_ipc_args[3]}" = call
@@ -462,7 +461,7 @@ DESKTOP_SHELL_TEST_FAST_IPC_ARGS="$fast_ipc_args" \
   DESKTOP_SHELL_CONFIG="$invalid_config" \
   DESKTOP_SHELL_DEFAULT_CONFIG="$invalid_config" \
   PATH="$test_bin:$PATH" \
-  bash "$source_root/src/backend/desktop-shell.sh" clipboard refresh
+  "$DESKTOP_SHELL_EXECUTABLE" clipboard refresh
 mapfile -t captured_fast_ipc_args <"$fast_ipc_args"
 test "${captured_fast_ipc_args[0]}" = ipc
 test "${captured_fast_ipc_args[3]}" = call
@@ -477,7 +476,7 @@ for route in 'open extra' 'launcher toggle extra' 'ipc list extra' 'clipboard li
     status=0
     DESKTOP_SHELL_TEST_FAST_IPC_ARGS="$fast_ipc_args" \
       DESKTOP_SHELL_CONFIG="$rejected_config" PATH="$test_bin:$PATH" \
-      bash "$source_root/src/backend/desktop-shell.sh" "${args[@]}" >/dev/null 2>&1 || status="$?"
+      "$DESKTOP_SHELL_EXECUTABLE" "${args[@]}" >/dev/null 2>&1 || status="$?"
     test "$status" = 2
   done
 done
@@ -520,7 +519,7 @@ printf '%s\n' \
 chmod +x "$test_bin/cliphist" "$test_bin/wl-copy" "$test_bin/magick"
 clipboard_cli() {
   DESKTOP_SHELL_CONFIG="$invalid_config" DESKTOP_SHELL_DEFAULT_CONFIG="$invalid_config" \
-    PATH="$test_bin:$PATH" bash "$source_root/src/backend/desktop-shell.sh" clipboard "$@"
+    PATH="$test_bin:$PATH" "$DESKTOP_SHELL_EXECUTABLE" clipboard "$@"
 }
 clipboard_cli list-json | jq -e '
   . == [
@@ -561,21 +560,21 @@ printf '#!%s\nif [ "${6:-}" = profileReady ]; then printf "true\\n"; else printf
 chmod +x "$test_bin/quickshell"
 DESKTOP_SHELL_TEST_PROFILE_IPC_ARGS="$profile_ipc_args" \
   PATH="$test_bin:$PATH" \
-  bash "$source_root/src/backend/desktop-shell.sh" profile apply test-profile
+  "$DESKTOP_SHELL_EXECUTABLE" profile apply test-profile
 mapfile -t captured_profile_ipc_args <"$profile_ipc_args"
 test "${captured_profile_ipc_args[0]}" = ipc
 test "${captured_profile_ipc_args[3]}" = call
 test "${captured_profile_ipc_args[4]}" = launcher
 test "${captured_profile_ipc_args[5]}" = applyProfile
 test "${captured_profile_ipc_args[6]}" = test-profile
-bash "$source_root/src/backend/desktop-shell.sh" profile list-json |
+"$DESKTOP_SHELL_EXECUTABLE" profile list-json |
   jq -e '.["test-profile"] == {
     "label":"Test profile",
     "icon":"applications-other",
     "applications":[{"id":"org.example.Demo.desktop","workspace":2}]
   }' >/dev/null
 if PATH="$test_bin:$PATH" \
-  bash "$source_root/src/backend/desktop-shell.sh" profile apply missing >/dev/null 2>&1; then
+  "$DESKTOP_SHELL_EXECUTABLE" profile apply missing >/dev/null 2>&1; then
   exit 1
 fi
 
@@ -588,12 +587,12 @@ chmod +x "$test_bin/quickshell"
 DESKTOP_SHELL_CONFIG="$invalid_config" \
   DESKTOP_SHELL_DEFAULT_CONFIG="$invalid_config" \
   PATH="$test_bin:$PATH" \
-  bash "$source_root/src/backend/desktop-shell.sh" wait-ready
+  "$DESKTOP_SHELL_EXECUTABLE" wait-ready
 
 fast_brightness="$({
   DESKTOP_SHELL_CONFIG="$invalid_config" \
     DESKTOP_SHELL_DEFAULT_CONFIG="$invalid_config" \
-    bash "$source_root/src/backend/desktop-shell.sh" brightness get
+    "$DESKTOP_SHELL_EXECUTABLE" brightness get
 })"
 test "$fast_brightness" = 50
 
@@ -689,8 +688,8 @@ case "$*" in
     ;;
 esac
 EOF
-PATH="$test_bin:$PATH" bash "$source_root/src/backend/desktop-shell.sh" bluetooth off
-POWER_STATE=off-enabling PATH="$test_bin:$PATH" bash "$source_root/src/backend/desktop-shell.sh" bluetooth on
+PATH="$test_bin:$PATH" "$DESKTOP_SHELL_EXECUTABLE" bluetooth off
+POWER_STATE=off-enabling PATH="$test_bin:$PATH" "$DESKTOP_SHELL_EXECUTABLE" bluetooth on
 diff -u <(printf '%s\n' \
   'discoverable off' 'pairable off' 'rfkill --noheadings --output ID list bluetooth' 'rfkill block bluetooth' \
   'rfkill --noheadings --output ID list bluetooth' 'rfkill unblock bluetooth' 'show' 'show' 'discoverable off' 'pairable off') \
@@ -698,13 +697,13 @@ diff -u <(printf '%s\n' \
 
 # An unblocked adapter with automatic power-on disabled still needs a request.
 : >"$bluetooth_power_args"
-POWER_STATE=off PATH="$test_bin:$PATH" bash "$source_root/src/backend/desktop-shell.sh" bluetooth on
+POWER_STATE=off PATH="$test_bin:$PATH" "$DESKTOP_SHELL_EXECUTABLE" bluetooth on
 diff -u <(printf '%s\n' 'rfkill --noheadings --output ID list bluetooth' 'rfkill unblock bluetooth' \
   'show' 'power on' 'discoverable off' 'pairable off') "$bluetooth_power_args"
 
 printf '#!%s\nexit 0\n' "$(command -v bash)" >"$test_bin/rfkill"
 : >"$bluetooth_power_args"
-PATH="$test_bin:$PATH" bash "$source_root/src/backend/desktop-shell.sh" bluetooth off
+PATH="$test_bin:$PATH" "$DESKTOP_SHELL_EXECUTABLE" bluetooth off
 diff -u <(printf '%s\n' 'discoverable off' 'pairable off' 'power off') "$bluetooth_power_args"
 export DESKTOP_SHELL_TEST_BLUETOOTHCTL_ARGS="$bluetoothctl_args"
 
@@ -729,7 +728,7 @@ check_pair() {
   local result=0
   : >"$bluetoothctl_args"
   CONNECTED="$1" FAIL_STAGE="$2" PATH="$test_bin:$PATH" \
-    bash "$source_root/src/backend/desktop-shell.sh" bluetooth pair "$address" || result=$?
+    "$DESKTOP_SHELL_EXECUTABLE" bluetooth pair "$address" || result=$?
   test "$result" = "$3"
   test "$(awk '{print $1}' "$bluetoothctl_args" | paste -sd ' ')" = "$4"
 }
@@ -742,20 +741,20 @@ check_pair no pair 1 "pair"
 printf '#!%s\nprintf "%%s\\n" "$@"\n' "$(command -v bash)" >"$test_bin/nmcli"
 chmod +x "$test_bin/nmcli"
 diff -u <(printf '%s\n' --wait 4 device wifi rescan ifname wlan0) \
-  <(PATH="$test_bin:$PATH" bash "$source_root/src/backend/desktop-shell.sh" network rescan wlan0)
+  <(PATH="$test_bin:$PATH" "$DESKTOP_SHELL_EXECUTABLE" network rescan wlan0)
 
 # Cleanup must attempt both operations even under the command router's set -e.
 : >"$bluetoothctl_args"
 printf '#!%s\nprintf "%%s\\n" "$*" >>"$DESKTOP_SHELL_TEST_BLUETOOTHCTL_ARGS"\n[[ "$*" != "discoverable off" ]]\n' \
   "$(command -v bash)" >"$test_bin/bluetoothctl"
-if printf 'close\n' | PATH="$test_bin:$PATH" bash "$source_root/src/backend/desktop-shell.sh" bluetooth session >/dev/null 2>&1; then
+if printf 'close\n' | PATH="$test_bin:$PATH" "$DESKTOP_SHELL_EXECUTABLE" bluetooth session >/dev/null 2>&1; then
   exit 1
 fi
 test "$(tail -n 2 "$bluetoothctl_args")" = $'discoverable off\npairable off'
 
 printf '#!%s\ntest "$1" = show || exit 1\nprintf "Powered: no\\n"\n' \
   "$(command -v bash)" >"$test_bin/bluetoothctl"
-PATH="$test_bin:$PATH" bash "$source_root/src/backend/desktop-shell.sh" bluetooth session-close
+PATH="$test_bin:$PATH" "$DESKTOP_SHELL_EXECUTABLE" bluetooth session-close
 
 printf '#!%s\nprintf "Failed to set discoverable off: org.bluez.Error.Busy\\n"\nexit 1\n' \
   "$(command -v bash)" >"$test_bin/bluetoothctl"
@@ -765,7 +764,7 @@ if bluetooth_error="$(PATH="$test_bin:$PATH" bluetooth_set_adapter_property disc
 fi
 [[ "$bluetooth_error" == *org.bluez.Error.Busy* ]]
 
-PATH="$test_bin:$PATH" bash "$source_root/src/backend/desktop-shell.sh" direction l
+PATH="$test_bin:$PATH" "$DESKTOP_SHELL_EXECUTABLE" direction l
 mapfile -t captured_hyprctl_args <"$hyprctl_args"
 test "${captured_hyprctl_args[0]}" = dispatch
 test "${captured_hyprctl_args[1]}" = 'hl.dsp.focus({ direction = "l" })'

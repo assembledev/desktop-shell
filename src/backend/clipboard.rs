@@ -48,7 +48,7 @@ fn entry(line: &str) -> Option<Entry<'_>> {
     })
 }
 
-fn main() -> io::Result<()> {
+pub fn list() -> io::Result<()> {
     let output = Command::new("cliphist").arg("list").output()?;
     if !output.status.success() {
         if output.stderr.trim_ascii() == b"opening db: please store something first" {

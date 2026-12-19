@@ -3,7 +3,7 @@
 version = 4
 
 [[package]]
-name = "desktop-shell-tools"
+name = "desktop-shell"
 version = "0.1.0"
 dependencies = [
  "serde",

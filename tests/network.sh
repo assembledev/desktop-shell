@@ -36,7 +36,7 @@ fixture_nm="$(jq -nc '
 printf '#!%s\n[ -n "$fixture_nm" ] || exit 1\necho "$fixture_nm"\n' "$(command -v bash)" >"$test_root/busctl"
 printf '#!%s\nif [ "$2" = -4 ]; then echo "$fixture_routes"; else echo "$fixture_routes6"; fi\n' "$(command -v bash)" >"$test_root/ip"
 chmod +x "$test_root/busctl" "$test_root/ip"
-snapshot() { bash "$source_root/src/backend/desktop-shell.sh" network snapshot "$@"; }
+snapshot() { "$DESKTOP_SHELL_EXECUTABLE" network snapshot "$@"; }
 
 snapshot link | jq -e '.connected and .interface == "wlan0" and .type == "wifi" and .detailed == false and .rxBytes == null' >/dev/null
 snapshot details | jq -e '

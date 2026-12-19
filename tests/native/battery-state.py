@@ -38,7 +38,7 @@ if [ -e "$TEST_BATTERY_STATE/delay" ]; then
   touch "$TEST_BATTERY_STATE/started"
   sleep 0.4
 fi
-exec bash "$TEST_SOURCE_ROOT/src/backend/desktop-shell.sh" "$@"
+exec bash "$TEST_SOURCE_ROOT/src/backend/actions.sh" battery "$3"
 ''')
         (root / "backend").chmod(0o700)
         sys.exit(subprocess.call(["dbus-run-session", "--config-file=" + str(config), "--",
