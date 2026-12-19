@@ -51,11 +51,11 @@ in
     systemd.enable = false;
 
     extraConfig = ''
-      hl.bind("ALT + SPACE", hl.dsp.exec_cmd("${shell} launcher toggle"))
-      hl.bind("SUPER + N", hl.dsp.exec_cmd("${shell} toggle"))
-      hl.bind("SUPER + V", hl.dsp.exec_cmd("${shell} clipboard open"))
-      hl.bind("SUPER + W", hl.dsp.exec_cmd("${shell} pick"))
-      hl.bind("SUPER + slash", hl.dsp.exec_cmd("${shell} cheatsheet toggle"))
+      hl.bind("ALT + SPACE", hl.dsp.event("desktop-shell:launcher:toggle"))
+      hl.bind("SUPER + N", hl.dsp.event("desktop-shell:control-center:toggle"))
+      hl.bind("SUPER + V", hl.dsp.event("desktop-shell:clipboard-history:open"))
+      hl.bind("SUPER + W", hl.dsp.event("desktop-shell:wallpaper:open"))
+      hl.bind("SUPER + slash", hl.dsp.event("desktop-shell:cheatsheet:toggle"))
       hl.bind("SUPER + L", hl.dsp.exec_cmd("${shell} lock"))
       hl.bind("SUPER + apostrophe", function() desktopShell.workspaceMode.cycle() end)
 

@@ -22,6 +22,9 @@ The shell's Lua integration supplies contextual popup Escape handling.
 | `XF86AudioRaiseVolume` | `desktop-shell volume up` | Raise output volume |
 | `XF86AudioLowerVolume` | `desktop-shell volume down` | Lower output volume |
 | `XF86AudioMute` | `desktop-shell volume mute` | Toggle output mute |
+| `XF86AudioPlay` | `desktop-shell:media:toggle` | Play or pause the active player |
+| `XF86AudioPrev` | `desktop-shell:media:previous` | Previous track |
+| `XF86AudioNext` | `desktop-shell:media:next` | Next track |
 | `XF86MonBrightnessUp` | `desktop-shell brightness up` | Raise brightness |
 | `XF86MonBrightnessDown` | `desktop-shell brightness down` | Lower brightness |
 
@@ -31,9 +34,11 @@ The example binds both Alt keycodes and allows other shortcuts to see releases.
 
 ## Hyprland Lua example
 
-For the launcher, clipboard history, and control center, native events avoid
-starting a command process for each shortcut. These bindings require the shell
-service to be running; the CLI commands above can also start it when needed.
+Hyprland events go directly to the running shell without starting a command
+process per keypress. Volume keys adjust the default PipeWire output by two
+percentage points and preserve mute. Media keys target the active player in
+`desktop-shell media status-json`. Use the CLI for bindings that need to work
+when the shell service is stopped.
 
 Add this fragment to your Hyprland configuration alongside your application
 and workspace bindings.
@@ -46,8 +51,8 @@ end
 hl.bind("ALT + SPACE", hl.dsp.event("desktop-shell:launcher:toggle"))
 hl.bind("SUPER + N", hl.dsp.event("desktop-shell:control-center:toggle"))
 hl.bind("SUPER + V", hl.dsp.event("desktop-shell:clipboard-history:open"))
-hl.bind("SUPER + W", shell("pick"))
-hl.bind("SUPER + slash", shell("cheatsheet toggle"))
+hl.bind("SUPER + W", hl.dsp.event("desktop-shell:wallpaper:open"))
+hl.bind("SUPER + slash", hl.dsp.event("desktop-shell:cheatsheet:toggle"))
 hl.bind("SUPER + L", shell("lock"))
 
 local function switcher(action)
@@ -67,9 +72,12 @@ hl.bind("ALT + right", switcher("direction:r"))
 hl.bind("ALT + up", switcher("direction:u"))
 hl.bind("ALT + down", switcher("direction:d"))
 
-hl.bind("XF86AudioRaiseVolume", shell("volume up"), { repeating = true })
-hl.bind("XF86AudioLowerVolume", shell("volume down"), { repeating = true })
-hl.bind("XF86AudioMute", shell("volume mute"))
+hl.bind("XF86AudioRaiseVolume", hl.dsp.event("desktop-shell:volume:up"), { repeating = true })
+hl.bind("XF86AudioLowerVolume", hl.dsp.event("desktop-shell:volume:down"), { repeating = true })
+hl.bind("XF86AudioMute", hl.dsp.event("desktop-shell:volume:mute"))
+hl.bind("XF86AudioPlay", hl.dsp.event("desktop-shell:media:toggle"))
+hl.bind("XF86AudioPrev", hl.dsp.event("desktop-shell:media:previous"))
+hl.bind("XF86AudioNext", hl.dsp.event("desktop-shell:media:next"))
 hl.bind("XF86MonBrightnessUp", shell("brightness up"), { repeating = true })
 hl.bind("XF86MonBrightnessDown", shell("brightness down"), { repeating = true })
 ```

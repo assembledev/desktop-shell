@@ -50,6 +50,17 @@ function setVolume(node, fraction, unmute) {
   return true;
 }
 
+// Volume keys preserve mute and never increase the output above 100%.
+function stepVolume(node, delta) {
+  if (!node?.ready || !node.audio)
+    return;
+  const current = node.audio.volume;
+  if (delta > 0 && current >= 1)
+    return;
+  const next = Math.max(0, current + delta);
+  setVolume(node, delta > 0 ? Math.min(1, next) : next, false);
+}
+
 function command(service, action, selector, value) {
   if (!service.ready)
     return failure("not-ready", "PipeWire is not ready");

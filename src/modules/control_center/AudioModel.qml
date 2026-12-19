@@ -33,6 +33,10 @@ Scope {
       node.audio.muted = !node.audio.muted;
   }
 
+  function stepVolume(delta) {
+    AudioCommands.stepVolume(sink, delta);
+  }
+
   Timer {
     interval: 600
     running: true

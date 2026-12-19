@@ -82,7 +82,9 @@ The network popover shows the active Wi-Fi or Ethernet uplink, addresses,
 gateways, DNS, link rate, and current traffic. Click an address to copy it;
 click the connection header to open Wi-Fi settings.
 
-Details, traffic, and ping refresh every two seconds while open. Ping targets
+Opening the popover immediately requests details. Device, route, address and
+IP configuration changes trigger a refresh. Traffic and ping refresh every
+two seconds while open. Ping targets
 `1.1.1.1` through normal routing, including VPNs. Public IPv4 is queried from
 `https://ip.me` on opening and every 30 seconds while open; that service sees
 your public or VPN egress IP. Closing the popover stops probes and clears its
@@ -98,8 +100,8 @@ $ desktop-shell network status-json
 
 `status-json` reads the shared model without starting probes or the service.
 Connection details are cached and may be absent until the popover is opened.
-The bar's physical-uplink identity also refreshes when native device state
-changes and every ten seconds. Networking requires a running NetworkManager;
+The bar tracks the uplink through device and default route changes even while
+the popover is closed. Networking requires a running NetworkManager;
 the package supplies the read-only command-line tools used for details.
 
 ### Launcher

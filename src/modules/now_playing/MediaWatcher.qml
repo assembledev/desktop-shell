@@ -21,13 +21,17 @@ Scope {
   property MprisPlayer preferredPlayer: null
   signal announced(var track)
 
+  function control(action, player = "active") {
+    return MediaCommands.command(players, selectedPlayer(), action, player);
+  }
+
   IpcHandler {
     target: "media"
     function status(): string {
       return JSON.stringify(MediaCommands.snapshot(root.players, root.selectedPlayer(), root.durationFor));
     }
     function command(action: string, player: string): string {
-      return JSON.stringify(MediaCommands.command(root.players, root.selectedPlayer(), action, player));
+      return JSON.stringify(root.control(action, player));
     }
   }
 

@@ -47,6 +47,22 @@ TestCase {
     verify(!api.defaultAudioSink.audio.muted);
   }
 
+  function test_volume_keys_preserve_mute_and_limit_boost() {
+    const sink = service().defaultAudioSink;
+    sink.audio.volume = 0.99;
+    Audio.stepVolume(sink, 0.02);
+    compare(sink.audio.volume, 1);
+    verify(sink.audio.muted);
+    sink.audio.volume = 1.2;
+    Audio.stepVolume(sink, 0.02);
+    compare(sink.audio.volume, 1.2);
+    Audio.stepVolume(sink, -0.02);
+    compare(sink.audio.volume, 1.18);
+    sink.audio.volume = 0.01;
+    Audio.stepVolume(sink, -0.02);
+    compare(sink.audio.volume, 0);
+  }
+
   function test_audio_mute_default_and_disappearing_targets() {
     const api = service();
     verify(Audio.command(api, "mute", "input", "off").accepted);

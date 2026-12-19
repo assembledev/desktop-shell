@@ -142,7 +142,7 @@ network_snapshot_json() {
   fi
   routes4="$(ip -j -4 route show default 2>/dev/null)" || routes4='[]'
   routes6="$(ip -j -6 route show default 2>/dev/null)" || routes6='[]'
-  selected="$(jq -Rsc --argjson routes4 "$routes4" --argjson routes6 "$routes6" '
+  selected="$(jq -Rsr --argjson routes4 "$routes4" --argjson routes6 "$routes6" '
     def metric($routes; $interface):
       [$routes[] | select(.dev == $interface) | (.metric // 0)] | min;
     [split("\n")[] | split(":")
@@ -154,13 +154,13 @@ network_snapshot_json() {
       metric($routes6; $interface) as $ipv6 |
       [if $ipv4 != null then 0 elif $ipv6 != null then 1 else 2 end,
        ($ipv4 // $ipv6 // 0), (if .type == "ethernet" then 0 else 1 end), .interface]
-    ) | first // null
+    ) | first // empty | .interface + ":" + .type
   ' <<<"$devices")"
-  if [ "$selected" = null ]; then
+  if [ -z "$selected" ]; then
     printf '{"available":true,"connected":false,"interface":"","type":""}\n'
     return
   fi
-  read -r interface kind <<<"$(jq -r '.interface + " " + .type' <<<"$selected")"
+  IFS=: read -r interface kind <<<"$selected"
   if [ "$mode" = details ]; then
     # Split at the first colon only. IPv6 and connection names can contain
     # colons; --escape no keeps their values literal rather than backslashed.
@@ -170,19 +170,22 @@ network_snapshot_json() {
     fi
     if [ "$kind" = wifi ]; then
       link="$(iw dev "$interface" link 2>/dev/null)" || link=''
-      frequency="$(awk '$1 == "freq:" {print $2; exit}' <<<"$link")"
-      speed="$(awk '$1 == "tx" && $2 == "bitrate:" && $4 == "MBit/s" {print $3; exit}' <<<"$link")"
+      IFS=: read -r frequency speed <<<"$(awk '
+        $1 == "freq:" {freq = $2}
+        $1 == "tx" && $2 == "bitrate:" && $4 == "MBit/s" {rate = $3}
+        END {print freq ":" rate}
+      ' <<<"$link")"
     fi
     sys_root="${DESKTOP_SHELL_SYS_ROOT:-/sys}"
     if [ "$kind" = ethernet ] && [ -r "$sys_root/class/net/$interface/speed" ]; then
-      speed="$(cat "$sys_root/class/net/$interface/speed" 2>/dev/null)" || speed=''
+      read -r speed 2>/dev/null <"$sys_root/class/net/$interface/speed" || speed=''
     fi
     if [ -r "$sys_root/class/net/$interface/statistics/rx_bytes" ]; then
       read -r rx <"$sys_root/class/net/$interface/statistics/rx_bytes" || rx=''
       read -r tx <"$sys_root/class/net/$interface/statistics/tx_bytes" || tx=''
     fi
   fi
-  jq -nc --argjson selected "$selected" --arg properties "$properties" --arg mode "$mode" \
+  jq -nc --arg interface "$interface" --arg type "$kind" --arg properties "$properties" --arg mode "$mode" \
     --arg frequency "$frequency" --arg speed "$speed" --arg rx "$rx" --arg tx "$tx" '
     def positive: tonumber? | select(. > 0);
     def counter: tonumber? | select(. >= 0);
@@ -195,7 +198,7 @@ network_snapshot_json() {
        gateway: (values("IP4.GATEWAY") | first // ""),
        gateway6: (values("IP6.GATEWAY") | first // ""),
        dns: (values("IP4.DNS[") + values("IP6.DNS["))};
-    $selected + (if $mode == "details" then $properties | details else {} end)
+    { $interface, $type } + (if $mode == "details" then $properties | details else {} end)
     + {available: true, connected: true, detailed: ($mode == "details"),
       frequencyMHz: ($frequency | positive // null), linkMbps: ($speed | positive // null),
       rxBytes: ($rx | counter // null), txBytes: ($tx | counter // null)}

@@ -361,9 +361,11 @@ Scope {
       root.openPanel();
     }
     function displayPage() {
+      const refresh = displayModel.active;
       root.page = "display";
       root.openPanel();
-      displayModel.refreshDisplays();
+      if (refresh)
+        displayModel.refreshDisplays();
     }
     function close() {
       root.open = false;
@@ -376,16 +378,22 @@ Scope {
   Connections {
     target: Hyprland
     function onRawEvent(event) {
+      if (event.name !== "custom")
+        return;
+      switch (event.data) {
+      case "desktop-shell:volume:up": return audioModel.stepVolume(0.02);
+      case "desktop-shell:volume:down": return audioModel.stepVolume(-0.02);
+      case "desktop-shell:volume:mute": return audioModel.toggleNodeMute(audioModel.sink);
+      case "desktop-shell:control-center:toggle": return root.toggleOpen();
+      }
       const activatePrefix = "desktop-shell:activate-notification-popup:";
-      if (event.name === "custom" && String(event.data || "").startsWith(activatePrefix)) {
+      if (String(event.data || "").startsWith(activatePrefix)) {
         root.notificationPopupActivateRequested(String(event.data).slice(activatePrefix.length));
         return;
       }
       const prefix = "desktop-shell:dismiss-notification-popups:";
-      if (event.name === "custom" && String(event.data || "").startsWith(prefix))
+      if (String(event.data || "").startsWith(prefix))
         root.notificationPopupsCloseRequested(String(event.data).slice(prefix.length));
-      else if (event.name === "custom" && event.data === "desktop-shell:control-center:toggle")
-        root.toggleOpen();
     }
   }
 
