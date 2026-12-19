@@ -1,5 +1,4 @@
-use crate::config::{self, Config};
-use crate::{exec, invalid, tailscale, Result};
+use crate::{config, exec, invalid, tailscale, Result};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::HashSet;
@@ -149,7 +148,7 @@ pub fn service_state(unit: &str) -> Result<String> {
     }
 }
 
-fn tailscale_control(action: &str, config: &Config) -> Result<()> {
+fn tailscale_control(action: &str, integrations: &Value) -> Result<()> {
     let daemon = service_state("tailscaled.service")?;
     let state = if daemon == "active" {
         tailscale::status()?.state
@@ -166,7 +165,7 @@ fn tailscale_control(action: &str, config: &Config) -> Result<()> {
         "NeedsLogin" | "NeedsMachineAuth" | "NoState" | "Stopped" => ("20s", "up"),
         _ => return Err(format!("Tailscale is already transitioning: {state}").into()),
     };
-    let cli = config.data["integrations"]["tailscaleCommand"]
+    let cli = integrations["tailscaleCommand"]
         .as_str()
         .filter(|s| !s.is_empty())
         .unwrap_or("tailscale");
@@ -184,7 +183,15 @@ fn tailscale_control(action: &str, config: &Config) -> Result<()> {
         if !found {
             return Err("the Tailscale CLI is required to toggle this provider".into());
         }
-        if !config.privileged("tailscaled-start")?.status()?.success() {
+        let helper = integrations["privilegedHelper"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .ok_or("privileged helper is not configured for this host")?;
+        if !Command::new("/run/wrappers/bin/sudo")
+            .args([helper, "tailscaled-start"])
+            .status()?
+            .success()
+        {
             return Err("could not start tailscaled".into());
         }
     }
@@ -206,7 +213,7 @@ pub fn run(action: &str, id: &str, profile: Option<&str>) -> Result<()> {
         };
     }
     match &mut provider {
-        Provider::Tailscale => tailscale_control(action, &config),
+        Provider::Tailscale => tailscale_control(action, &config.data["integrations"]),
         Provider::Custom { status, toggle, .. } => {
             exec(if action == "status" { status } else { toggle })
         }

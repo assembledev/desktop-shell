@@ -105,19 +105,6 @@ impl Config {
             .unwrap_or_default()
     }
 
-    pub fn helper(&self) -> &str {
-        self.text("/integrations/privilegedHelper")
-    }
-
-    pub fn privileged(&self, action: &str) -> Result<Command> {
-        if self.helper().is_empty() {
-            return Err("privileged helper is not configured for this host".into());
-        }
-        let mut cmd = Command::new("/run/wrappers/bin/sudo");
-        cmd.args([self.helper(), action]);
-        Ok(cmd)
-    }
-
     fn profiles(&self) -> &Value {
         &self.data["launcher"]["profiles"]
     }

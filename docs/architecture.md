@@ -32,7 +32,6 @@ outlive a shell restart.
 | Brightness and Bluetooth | `src/backend/brightness.rs`, `src/backend/brightness/ddc.rs` and `src/backend/bluetooth.rs` |
 | Display layouts, profiles and rollback | `src/backend/display/` (Rust) |
 | Configuration and Quickshell startup | `src/backend/config.rs` and `src/backend/startup.rs` |
-| Platform power profiles | `src/backend/power.rs` |
 | Shell actions | `src/backend/actions.sh` and `src/backend/lib/` |
 | Compositor helpers | `src/hyprland/` |
 | Package and runtime dependencies | `nix/package.nix` |

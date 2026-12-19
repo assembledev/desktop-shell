@@ -330,7 +330,7 @@ These options connect Desktop Shell to policy owned by the surrounding system:
 | Option | Default | Contract |
 | --- | --- | --- |
 | `integrations.hotkeys` | `[]` | Entries displayed in the built-in cheat sheet |
-| `integrations.privilegedHelper` | `null` | Fixed-purpose helper invoked through the system sudo wrapper |
+| `integrations.privilegedHelper` | `null` | Helper invoked through the system sudo wrapper to start an inactive `tailscaled.service` |
 | `integrations.recordingStateFile` | `null` | File containing a recording start timestamp in Unix seconds |
 | `integrations.loginWallpaperSync` | `null` | Command invoked with the selected wallpaper path to update a login greeter cache |
 
@@ -355,9 +355,6 @@ programs.desktop-shell.integrations.hotkeys = [
   }
 ];
 ```
-
-`privilegedHelper` serves platform-profile controls and Tailscale startup.
-Provide its executable and sudo policy in the system configuration.
 
 ## Theme
 

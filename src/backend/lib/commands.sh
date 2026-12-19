@@ -10,7 +10,7 @@ Usage: desktop-shell <command> [arguments]
 Lifecycle: start [--foreground], stop, restart, status, logs [--follow], doctor
 Surfaces: open, close, toggle, launcher, cheatsheet, pick, lock, clipboard, bar
 Desktop: audio, wifi, network, tailscale, media, dnd, notifications, profile, display, focus
-Devices: brightness, volume, bluetooth, power, network-control
+Devices: brightness, volume, bluetooth, network-control
 Inspection: config, system status-json, browser-tabs, ipc
 Wallpaper: list-json, current, set <path>, preview <path>, apply
 Navigation: alttab <next|prev|left|right|up|down|commit|cancel>, direction <l|r|u|d>
@@ -83,9 +83,6 @@ HELP
     volume)
       printf '%s\n' 'Usage: desktop-shell volume <up|down|mute>' 'Legacy output shortcuts: change volume by 2 percent, or toggle mute.' 'Use audio for explicit volume/mute settings, input devices and application streams.'
       ;;
-    power)
-      printf '%s\n' 'Usage: desktop-shell power [status-json|set <profile>]' 'Queries ACPI platform power profiles. set requires a configured privileged helper.'
-      ;;
     network-control)
       printf '%s\n' 'Usage: desktop-shell network-control <status|toggle> <id> | select <id> <profile-id>' 'Inspects or toggles a configured custom, Tailscale or systemd-service provider; does not grant extra privileges.'
       ;;
@@ -110,7 +107,7 @@ HELP
 
 cli_help_all() {
   cli_help
-  for topic in audio wifi network tailscale media dnd notifications profile brightness bluetooth display clipboard volume power network-control config start launcher set; do
+  for topic in audio wifi network tailscale media dnd notifications profile brightness bluetooth display clipboard volume network-control config start launcher set; do
     printf '\n'
     cli_help "$topic"
   done

@@ -4,7 +4,6 @@ mod clipboard;
 mod config;
 mod display;
 mod network;
-mod power;
 mod providers;
 mod startup;
 mod tailscale;
@@ -264,8 +263,6 @@ fn run(raw: &[OsString]) -> Result<()> {
         ["lock", "status" | "focus"] | ["lock-keyboard", "set", _, _] => action("lock", &args),
         ["lock-run"] if !has_hypr_env() => action("recover_hypr", &args),
         ["lock-run"] => startup::run(true),
-        ["power"] | ["power", "status-json"] => power::run(None),
-        ["power", "set", profile] => power::run(Some(profile)),
         ["system", op @ ("status-json" | "watch")] => action("system", &[op]),
         ["config"] | ["config", "path"] => {
             println!("{}", config::load()?.path.display());
