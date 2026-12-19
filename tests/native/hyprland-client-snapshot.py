@@ -8,7 +8,7 @@ import tempfile
 import threading
 import time
 
-source = Path(__file__).resolve().parents[2] / "src/modules/common/HyprlandClientSnapshot.qml"
+source = Path(__file__).resolve().parents[2] / "src/modules/common/HyprlandSnapshot.qml"
 first, second = [{"address": "0x1", "title": "Привет 😀"}], [{"address": "0x2", "title": "Второй 🦊"}]
 cases = [(None, "clients request timed out")]  # No listener for the first request.
 cases += [(json.dumps(value, ensure_ascii=False).encode(), value) for value in [first, second]]
@@ -48,6 +48,7 @@ ShellRoot {
   }
   Snapshot {
     id: snapshot
+    query: "clients"
     onSucceeded: clients => root.record(clients, "", Search.manageableClients(clients))
     onFailed: reason => root.record(null, reason, [])
   }

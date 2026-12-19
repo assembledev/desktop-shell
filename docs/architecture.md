@@ -44,7 +44,8 @@ come from their live services.
 
 `HyprlandAdapter.qml` centralizes compositor operations. Authoritative
 `j/clients` snapshots from Hyprland's request socket supply window identity and
-geometry. Quickshell's persistent model supplies change events. The bars and
+geometry. The bar and lock indicators use the same socket reader to query
+`j/devices` on keyboard layout changes. Quickshell supplies change events. The bars and
 switcher share the desktop-entry identity index in `ApplicationIndex.qml`.
 `LauncherSearch.js` indexes visible applications and clients when they change,
 then filters and ranks that index as the user types. `LauncherHistory.qml` owns

@@ -116,23 +116,11 @@ function technicalIdentityScore(identity, classes) {
   return -1;
 }
 
-function appWindowTechnicalIdentityScore(app, win) {
-  return win ? technicalIdentityScore(appTechnicalIdentity(app), windowClasses(win)) : -1;
-}
-
-function appWindowManageableTechnicalIdentityScore(app, win) {
-  // Hyprland may hide swallowed clients or clients removed from the active
-  // layout tree. They retain their identity but are unsafe move/focus targets.
+function appWindowIdentityScore(app, win) {
+  // Hidden clients cannot be moved or focused. Titles aren't app identity.
   if (!win || win.hidden)
     return -1;
-  return appWindowTechnicalIdentityScore(app, win);
-}
-
-function appWindowIdentityScore(app, win) {
-  // Titles are presentation and search text, not application identity. Using
-  // them here makes a browser tab or a stale transient window impersonate an
-  // unrelated desktop entry and inflates the launcher's open-window count.
-  return appWindowManageableTechnicalIdentityScore(app, win);
+  return technicalIdentityScore(appTechnicalIdentity(app), windowClasses(win));
 }
 
 function manageableClients(clients) {

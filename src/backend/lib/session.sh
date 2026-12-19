@@ -3,26 +3,10 @@
 # Confirmation budget for the lock command, not a password-entry timeout.
 lock_confirmation_timeout_seconds=10
 
-keyboard_json() {
-  ensure_hypr_env || return
-  hyprctl devices -j 2>/dev/null |
-    jq -c '
-        (.keyboards // [] | map(select(.main == true))[0]) as $kb
-        | {
-            name: ($kb.name // ""),
-            layout: ($kb.layout // ""),
-            index: ($kb.active_layout_index // -1)
-          }
-      ' 2>/dev/null || jq -nc '{name: "", layout: "", index: -1}'
-}
-
 keyboard_set_layout() {
   ensure_hypr_env || return
-  keyboard="${1:-}"
-  index="${2:-}"
-  [ -n "$keyboard" ] || exit 0
-  printf '%s\n' "$index" | grep -Eq '^[0-9]+$' || exit 0
-  hyprctl switchxkblayout -- "$keyboard" "$index" >/dev/null 2>&1 || true
+  [[ -n "${1:-}" && "${2:-}" =~ ^[0-9]+$ ]] || return 0
+  hyprctl switchxkblayout -- "$1" "$2" >/dev/null 2>&1 || true
 }
 
 session_capabilities() {
@@ -132,23 +116,18 @@ lock_run() {
 }
 
 lock_prepare_keyboard() {
+  local -a keyboard
   ensure_hypr_env || return
-  lock_keyboard_snapshot="$(keyboard_json 2>/dev/null || true)"
-  lock_restore_keyboard="$(printf '%s\n' "$lock_keyboard_snapshot" | jq -r '.name // ""' 2>/dev/null || true)"
-  lock_restore_index="$(printf '%s\n' "$lock_keyboard_snapshot" | jq -r '.index // 0' 2>/dev/null || printf '0\n')"
-  case "$lock_restore_index" in
-    "" | *[!0-9]*) lock_restore_index=0 ;;
-  esac
-
-  lock_keyboard_index="${DESKTOP_SHELL_LOCK_KEYBOARD_INDEX:-}"
-  case "$lock_keyboard_index" in
-    "") return 0 ;;
-    *[!0-9]*) return 0 ;;
-  esac
-
-  if [ -n "$lock_restore_keyboard" ]; then
-    keyboard_set_layout "$lock_restore_keyboard" "$lock_keyboard_index"
-  fi
+  mapfile -d '' -t keyboard < <(
+    hyprctl devices -j 2>/dev/null | jq -j '
+      first(.keyboards[] | select(.main == true)) |
+      (.name // ""), "\u0000", (.active_layout_index // 0), "\u0000"
+    ' 2>/dev/null
+  )
+  lock_restore_keyboard="${keyboard[0]:-}"
+  lock_restore_index="${keyboard[1]:-0}"
+  [[ "$lock_restore_index" =~ ^[0-9]+$ ]] || lock_restore_index=0
+  keyboard_set_layout "$lock_restore_keyboard" "${DESKTOP_SHELL_LOCK_KEYBOARD_INDEX:-}"
 }
 
 lock_start() {

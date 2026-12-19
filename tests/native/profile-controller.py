@@ -33,8 +33,9 @@ QtObject {
   signal rawEvent(var event)
 }
 ''')
-    (common / "HyprlandClientSnapshot.qml").write_text('''import QtQuick
+    (common / "HyprlandSnapshot.qml").write_text('''import QtQuick
 QtObject {
+  required property string query
   signal succeeded(var clients)
   signal failed(string reason)
   function request() { Qt.callLater(() => succeeded(Hyprland.clients)); return true; }

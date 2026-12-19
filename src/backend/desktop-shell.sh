@@ -456,13 +456,6 @@ case "${1:-help}" in
       hide:2) desktop_shell_ipc_call desktopBar conceal ;;
       calendar:2) desktop_shell_ipc_call calendar toggle ;;
       restore:2) restore_focus ;;
-      keyboard-json:2)
-        # shellcheck source=lib/hypr-environment.sh
-        source "$backend_dir/lib/hypr-environment.sh"
-        # shellcheck source=lib/session.sh
-        source "$backend_dir/lib/session.sh"
-        keyboard_json
-        ;;
       session:3)
         case "$3" in
           lock | hibernate) load_config ;;

@@ -22,7 +22,8 @@ Scope {
     onRemoved: root.cancel()
   }
   HyprlandAdapter { id: hyprland }
-  HyprlandClientSnapshot {
+  HyprlandSnapshot {
+    query: "clients"
     id: clientSnapshot
     onSucceeded: function(clients) { root.acceptClientSnapshot(clients); }
     onFailed: function(reason) { root.rejectClientSnapshot(reason); }

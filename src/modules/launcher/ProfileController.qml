@@ -19,7 +19,8 @@ Scope {
   property string commandSnapshotError: ""
   property var lastApplyResults: ({})
 
-  HyprlandClientSnapshot {
+  HyprlandSnapshot {
+    query: "clients"
     id: commandSnapshot
     onSucceeded: function(clients) {
       root.commandWindows = clients;
@@ -70,7 +71,8 @@ Scope {
   property double launchWaitDeadline: 0
 
   HyprlandAdapter { id: hyprland }
-  HyprlandClientSnapshot {
+  HyprlandSnapshot {
+    query: "clients"
     id: clientSnapshot
     onSucceeded: function(clients) { root.preparePlan(clients); }
     onFailed: function(reason) { root.retryApply("native snapshot failed: " + reason); }

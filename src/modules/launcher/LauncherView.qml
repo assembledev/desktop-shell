@@ -50,7 +50,8 @@ Scope {
     presentationWindows: root.windows
     onApplyFinished: root.scheduleStateSnapshot()
   }
-  HyprlandClientSnapshot {
+  HyprlandSnapshot {
+    query: "clients"
     id: clientSnapshot
     onSucceeded: function(clients) { root.acceptClientSnapshot(clients); }
     onFailed: function(reason) { root.rejectClientSnapshot(reason); }

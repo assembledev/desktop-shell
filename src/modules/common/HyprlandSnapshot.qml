@@ -8,7 +8,8 @@ import Quickshell.Io
 Scope {
   id: root
 
-  signal succeeded(var clients)
+  required property string query
+  signal succeeded(var result)
   signal failed(string reason)
 
   property bool pending: false
@@ -35,17 +36,17 @@ Scope {
     failed(reason);
   }
 
-  function complete(clients) {
+  function complete(result) {
     requestTimeout.stop();
     pending = false;
-    succeeded(clients);
+    succeeded(result);
   }
 
-  function parseClients() {
-    const clients = JSON.parse(response);
-    if (!Array.isArray(clients))
-      throw new Error("expected an array");
-    return clients;
+  function parseResponse() {
+    const result = JSON.parse(response);
+    if (!Array.isArray(query === "devices" ? result?.keyboards : result))
+      throw new Error("expected a " + query + " snapshot");
+    return result;
   }
 
   function finish() {
@@ -53,9 +54,9 @@ Scope {
       return;
 
     try {
-      complete(parseClients());
+      complete(parseResponse());
     } catch (error) {
-      fail("invalid clients response: " + error);
+      fail("invalid " + query + " response: " + error);
     }
   }
 
@@ -68,7 +69,7 @@ Scope {
     // Closing as soon as the document is complete avoids treating that normal
     // protocol EOF as a QLocalSocket PeerClosedError.
     try {
-      complete(parseClients());
+      complete(parseResponse());
     } catch (error) {
       // A response may arrive in several chunks. EOF or the timeout turns a
       // still-incomplete document into an explicit failure.
@@ -91,7 +92,7 @@ Scope {
       onConnectionStateChanged: {
         if (connected && root.pending) {
           root.requestSent = true;
-          write("j/clients");
+          write("j/" + root.query);
           flush();
         } else if (!connected && root.pending && root.requestSent) {
           root.finish();
@@ -104,6 +105,6 @@ Scope {
     id: requestTimeout
     interval: root.timeoutMs
     repeat: false
-    onTriggered: root.fail("clients request timed out")
+    onTriggered: root.fail(root.query + " request timed out")
   }
 }
