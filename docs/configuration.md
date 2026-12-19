@@ -375,13 +375,13 @@ Color values use Qt hexadecimal form: `#RRGGBB` or `#AARRGGBB`. The available
 fields are:
 
 ```text
-fontFamily uiFontFamily bgSolid bgRaised bgMuted bgHover bgHoverAlt bgToast selectedBg
+fontFamily uiFontFamily bgSolid bgRaised bgMuted bgHover selectedBg
 textPrimary textSecondary textMuted textDisabled textOnAccent
 accent accentHover info special resource utility
 success warning caution danger dangerStrong
 border borderMuted
 surfaceScrim surface
-surfaceRaised surfaceSoft surfaceHover surfaceMuted surfaceMutedHover
+surfaceRaised surfaceHover surfaceMuted surfaceMutedHover
 surfaceAccent surfaceToast borderSubtle
 ```
 

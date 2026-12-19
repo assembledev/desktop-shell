@@ -92,7 +92,7 @@ Scope {
   property var osdEntries: []
   readonly property var osdKinds: ({
       brightness: {
-        icon: "󰃠",
+        icon: "sun",
         accent: Theme.utility
       },
       volume: {
@@ -100,7 +100,7 @@ Scope {
         accent: AudioStatus.accent(audioModel.sink?.audio, Theme)
       },
       fallback: {
-        icon: "󰘳",
+        icon: "control",
         accent: Theme.special
       }
     })
@@ -329,7 +329,6 @@ Scope {
   }
 
   Timer {
-    id: focusHideTimer
     interval: 1800
     running: root.canHideFocusBar
     onTriggered: {
@@ -369,9 +368,6 @@ Scope {
     }
     function close() {
       root.open = false;
-    }
-    function dnd() {
-      notificationModel.toggleDnd();
     }
   }
 
@@ -670,7 +666,6 @@ Scope {
       }
 
       Rectangle {
-        id: focusEdge
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
@@ -896,17 +891,6 @@ Scope {
     }
   }
 
-  component StatusLabel: Text {
-    property string glyph: ""
-    property string label
-    property bool active: false
-    property color accent: Theme.accent
-    text: label
-    color: Theme.textSecondary
-    font.family: Theme.uiFontFamily
-    font.pixelSize: 10
-  }
-
   component Bar: Rectangle {
     property real value: 0
     property color accent: Theme.accent
@@ -968,7 +952,7 @@ Scope {
     property var notification
     property real visualSize: 28
     readonly property bool hasImage: notificationImage.status === Image.Ready
-    property string fallbackIcon: notificationModel.notificationIsCritical(notification) ? "" : ""
+    property string fallbackIcon: notificationModel.notificationIsCritical(notification) ? "warning" : "bell"
     property color accent: notificationModel.notificationIsCritical(notification) ? Theme.danger : Theme.info
 
     implicitWidth: visualSize

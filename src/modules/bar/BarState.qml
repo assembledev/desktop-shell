@@ -55,7 +55,6 @@ Scope {
     target: "desktopBar"
     function reveal(): void { root.barOpen = true; }
     function conceal(): void { root.barOpen = false; }
-    function toggle(): void { root.barOpen = !root.barOpen; }
     function powerOpen(): void { root.powerRequested("open"); }
     function powerClose(): void { root.powerRequested("close"); }
     function powerToggle(): void { root.powerRequested("toggle"); }

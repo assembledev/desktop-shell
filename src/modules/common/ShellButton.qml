@@ -1,7 +1,6 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
-import "ShellSymbols.js" as Symbols
 
 ShellButtonBase {
   id: button
@@ -20,7 +19,7 @@ ShellButtonBase {
   focusPolicy: Qt.StrongFocus
   hoverEnabled: true
   Accessible.role: Accessible.Button
-  Accessible.name: label || tooltip || Symbols.name(glyph)
+  Accessible.name: label || tooltip || glyph
   Accessible.description: tooltip
   implicitHeight: 32
   implicitWidth: maximumWidth > 0 ? Math.min(maximumWidth, naturalWidth) : naturalWidth

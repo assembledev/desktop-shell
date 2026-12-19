@@ -265,7 +265,6 @@ Scope {
   }
 
   FileView {
-    id: hotkeysFile
     path: root.hotkeysPath
     preload: true
     watchChanges: true

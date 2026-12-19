@@ -105,7 +105,6 @@ Rectangle {
       }
 
       MouseArea {
-        id: displayTileMouse
         anchors.fill: parent
         hoverEnabled: true
         cursorShape: arrangement.activeOutputs.length < 2 || arrangement.mirrored

@@ -589,7 +589,6 @@ Scope {
                       }
 
                       Rectangle {
-                        id: toggleFrame
                         visible: entryRow.toggleEntry
                         width: 16
                         height: 16

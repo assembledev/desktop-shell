@@ -147,7 +147,6 @@ Scope {
   }
 
   FileView {
-    id: brightnessValueFile
     path: root.brightnessBackend === "ddc" && root.brightnessReady ? root.brightnessValuePath : ""
     preload: path.length > 0
     watchChanges: path.length > 0

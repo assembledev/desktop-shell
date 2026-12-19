@@ -595,7 +595,6 @@ Scope {
   }
 
   NotificationServer {
-    id: notificationServer
     extraHints: ["sound"]
     actionIconsSupported: true
     actionsSupported: true

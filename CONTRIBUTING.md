@@ -40,6 +40,9 @@ Run the relevant regressions inside `nix develop`:
 | Battery model and history | `python3 tests/native/battery-state.py` |
 | Battery notifications | `bash tests/native/battery-notifications.sh` |
 | Shell startup, preferences and multi-output bar popups | `python3 tests/native/bar-popup-placement.py` with Sway on PATH |
+| Popup input and grabs | `python3 tests/native/bar-popup-focus.py` (see its Hyprland prerequisites) |
+| Clipboard actions | `bash tests/native/clipboard-actions.sh` |
+| Network profiles | `bash tests/native/network-profiles.sh` |
 | Network popup focus | `bash tests/native/network-popover-focus.sh` |
 | Calendar navigation | `bash tests/native/calendar-navigation.sh` |
 | Tray menus | `python3 tests/native/tray-menu.py` |
@@ -47,6 +50,7 @@ Run the relevant regressions inside `nix develop`:
 | Launch profile switching | `python3 tests/native/profile-controller.py` |
 | Tailscale inbox | `bash tests/native/tailscale-model.sh` |
 | Taildrop notifications | `bash tests/native/taildrop-notification.sh` |
+| Taildrop picker | `bash tests/native/tailscale-popover.sh` on Wayland; close the picker, or set `DESKTOP_SHELL_TEST_ACCEPT_PICKER=1` and choose `example.txt` |
 | Taildrop saving | `python3 tests/native/taildrop-save.py` |
 
 The network, calendar and tray tests require Wayland. For network focus changes,

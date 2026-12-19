@@ -686,7 +686,6 @@ Scope {
 
   PanelWindow {
     screen: placement.screen
-    id: switcherWindow
     visible: surfaceTransition.presented && placement.screen !== null
     color: "transparent"
     exclusiveZone: 0
@@ -707,7 +706,6 @@ Scope {
       anchors.fill: parent
       active: surfaceTransition.presented
       sourceComponent: Rectangle {
-        id: switcherSurface
         color: Theme.surfaceScrim
         opacity: surfaceTransition.progress
         focus: true

@@ -71,7 +71,6 @@ Scope {
   property bool detailPopupHovered: false
   property bool batteryAnalysisPinned: false
   readonly property bool recording: sharedState.recording
-  readonly property double recordingStartedAt: sharedState.recordingStartedAt
   readonly property string recordingElapsed: sharedState.recordingElapsed
   property bool trayTriggerHovered: false
   property bool trayShelfHovered: false
@@ -1367,7 +1366,6 @@ Scope {
     }
 
     Text {
-      id: notificationIcon
       anchors.centerIn: parent
       text: notif.icon
       scale: feedback.iconScale

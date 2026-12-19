@@ -81,7 +81,6 @@ Scope {
     onDismissRequested: root.cancelTask()
 
     FocusScope {
-      id: powerLayer
       focus: root.open
       Keys.onDownPressed: root.movePowerFocus(1)
       Keys.onUpPressed: root.movePowerFocus(-1)

@@ -11,15 +11,12 @@ var paths = {
   "link": "M10 14l4-4 M8 16l-1 1a4 4 0 0 1-6-6l5-5a4 4 0 0 1 6 0 M16 8l1-1a4 4 0 0 1 6 6l-5 5a4 4 0 0 1-6 0",
   "image": "M3 3h18v18H3Z M3 16l6-6 5 5 3-3 4 4 M18 7a1 1 0 1 1-2 0 1 1 0 0 1 2 0",
   "power": "M12 2v10M18.36 6.64a9 9 0 1 1-12.72 0",
-  "settings": "M4 6h16M4 12h16M4 18h16M8 3v6M16 9v6M10 15v6",
   "bell": "M6 9a6 6 0 0 1 12 0v7l2 2H4l2-2zM10 21h4",
   "speaker": "M3 9h4l5-4v14l-5-4H3zM15 8c2 2 2 6 0 8M18 5c4 4 4 10 0 14",
   "close": "M6 6l12 12M18 6L6 18",
   "bluetooth": "M7 7l10 10-5 4V3l5 4L7 17",
   "refresh": "M20 8a8 8 0 1 0 .5 7M20 3v5h-5",
   "headphones": "M4 14v-3a8 8 0 0 1 16 0v3M4 12H3v8h4v-8H4M20 12h1v8h-4v-8h3",
-  "folder": "M3 7V5h7l2 3h9v12H3zM3 8h9",
-  "package": "M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10M8 5l9 4",
   "calendar": "M5 5h14a1 1 0 0 1 1 1v14H4V6a1 1 0 0 1 1-1zM8 3v4M16 3v4M4 10h16M8 14h.01M12 14h.01M16 14h.01M8 17h.01M12 17h.01",
   "up": "M5 15.5l7-7 7 7",
   "control": "M4 7h16M4 17h16M8 4v6M16 14v6",
@@ -52,66 +49,16 @@ var paths = {
   "star": "M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-3-5.6 3L7.5 14 3 9.6l6.2-.9Z",
   "phone": "M7 2h10v20H7Z M10 18h4",
   "game": "M7 7h10c3 0 4 2 5 8 .3 2-1.5 4-3 2l-3-3H8l-3 3c-1.5 2-3.3 0-3-2 1-6 2-8 5-8Z M6 10v4 M4 12h4 M16 11h.01 M19 13h.01",
-  "pin": "M8 3h8l-1 6 4 4H5l4-4Z M12 13v8",
   "media-paused": "M6 5h1.7v14H6zM16 5h1.7v14H16z",
   "media-play": "M6 4l13 8-13 8Z",
   "media-previous": "M5 5v14M19 5L8 12l11 7Z",
   "media-next": "M19 5v14M5 5l11 7-11 7Z",
-  "music": "M9 18V5l12-2v13 M9 18c0 2-6 3-6 0s6-2 6 0 M21 16c0 2-6 3-6 0s6-2 6 0",
-  "undo": "M8 5L3 10l5 5 M3 10h11a6 6 0 0 1 0 12",
-  "clock": "M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0 M12 6v6l4 2"
+  "music": "M9 18V5l12-2v13 M9 18c0 2-6 3-6 0s6-2 6 0 M21 16c0 2-6 3-6 0s6-2 6 0"
 };
-var aliases = {
-  "": "wifi",
-  "󰤮": "wifi",
-  "󰤯": "wifi",
-  "󰂯": "bluetooth",
-  "󰂲": "bluetooth",
-  "󰂞": "bluetooth",
-  "󰃠": "sun",
-  "": "speaker",
-  "󰝟": "mute",
-  "": "mic",
-  "": "mic-off",
-  "": "back",
-  "›": "right",
-  "": "up",
-  "": "down",
-  "": "check",
-  "": "close",
-  "×": "close",
-  "": "refresh",
-  "": "moon",
-  "": "bell",
-  "": "bell",
-  "󰍹": "display",
-  "󰌢": "display",
-  "": "display",
-  "󰈈": "eye",
-  "󰈉": "eye-off",
-  "󰆴": "trash",
-  "󰌾": "lock",
-  "󰒃": "lock",
-  "󰑐": "bluetooth",
-  "󰔟": "clock",
-  "󰕌": "undo",
-  "󰘳": "control",
-  "": "keyboard",
-  "󰍽": "mouse",
-  "": "headphones",
-  "": "game",
-  "": "phone",
-  "󰎆": "music",
-  "": "warning",
-  "": "pin",
-  "": "star",
-  "": "star"
-};
-function path(symbol) { return paths[aliases[symbol] || symbol] || paths.control; }
-function name(symbol) { return aliases[symbol] || symbol; }
+
+function path(symbol) { return paths[symbol] || paths.control; }
 
 // Partial signal glyphs retain the full silhouette at reduced contrast.
 function backgroundPath(symbol) {
-  var resolved = name(symbol);
-  return resolved === "wifi-medium" || resolved === "wifi-weak" || resolved === "wifi-minimal" ? paths.wifi : "";
+  return symbol === "wifi-medium" || symbol === "wifi-weak" || symbol === "wifi-minimal" ? paths.wifi : "";
 }
