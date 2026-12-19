@@ -30,7 +30,7 @@ trap 'rm -rf -- "$test_root"' EXIT
 
 ensure_hypr_env() { :; }
 hyprctl() { printf '%s\n' "$device_json"; }
-device_json='{"keyboards":[{"main":true,"name":"test","layout":"us,ru","active_layout_index":1}]}'
+device_json='{"keyboards":[{"main":true,"name":"test","active_layout_index":1}]}'
 lock_prepare_keyboard
 test "$lock_restore_keyboard:$lock_restore_index" = test:1
 device_json='{"keyboards":[]}'

@@ -9,7 +9,7 @@ import threading
 import time
 
 source = Path(__file__).resolve().parents[2] / "src/modules/common/HyprlandSnapshot.qml"
-first, second = [{"address": "0x1", "title": "Привет 😀"}], [{"address": "0x2", "title": "Второй 🦊"}]
+first, second = [{"address": "0x1", "title": "Café 😀"}], [{"address": "0x2", "title": "Page — 🦊"}]
 cases = [(None, "clients request timed out")]  # No listener for the first request.
 cases += [(json.dumps(value, ensure_ascii=False).encode(), value) for value in [first, second]]
 cases += [(b"garbage", "invalid clients response:"), (b"{}", "invalid clients response:"),
