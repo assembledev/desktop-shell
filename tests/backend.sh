@@ -276,17 +276,6 @@ test "${captured_fast_ipc_args[3]}" = call
 test "${captured_fast_ipc_args[4]}" = launcher
 test "${captured_fast_ipc_args[5]}" = open
 
-DESKTOP_SHELL_TEST_FAST_IPC_ARGS="$fast_ipc_args" \
-  DESKTOP_SHELL_CONFIG="$invalid_config" \
-  DESKTOP_SHELL_DEFAULT_CONFIG="$invalid_config" \
-  PATH="$test_bin:$PATH" \
-  "$DESKTOP_SHELL_EXECUTABLE" clipboard refresh
-mapfile -t captured_fast_ipc_args <"$fast_ipc_args"
-test "${captured_fast_ipc_args[0]}" = ipc
-test "${captured_fast_ipc_args[3]}" = call
-test "${captured_fast_ipc_args[4]}" = clipboardHistory
-test "${captured_fast_ipc_args[5]}" = refresh
-
 # Malformed arity is rejected before config loading or IPC dispatch.
 rm -f "$fast_ipc_args"
 for route in 'open extra' 'launcher toggle extra' 'ipc list extra' 'clipboard list-json extra' 'display status-json extra'; do

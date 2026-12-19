@@ -79,8 +79,6 @@ let
       findutils
       gawk
       glib
-      gnugrep
-      gnused
       imagemagick
       inotify-tools
       iproute2

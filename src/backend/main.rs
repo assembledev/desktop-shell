@@ -11,7 +11,7 @@ mod tailscale;
 use std::ffi::OsString;
 use std::os::unix::process::CommandExt;
 use std::process::{self, Command};
-use std::{env, error::Error, fs};
+use std::{env, error::Error};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
@@ -84,15 +84,9 @@ fn has_hypr_env() -> bool {
     .all(|key| env::var_os(key).is_some_and(|s| !s.is_empty()))
 }
 
-fn focus(op: &str) -> Result<()> {
+fn focus(hidden: bool) -> Result<()> {
     let path = config::state_dir()?.join("preferences/focus");
-    let hidden = match op {
-        "restore" => fs::read_to_string(path).is_ok_and(|s| s.trim() == "1"),
-        _ => {
-            write_atomic(&path, if op == "on" { b"1\n" } else { b"0\n" })?;
-            op == "on"
-        }
-    };
+    write_atomic(&path, if hidden { b"1\n" } else { b"0\n" })?;
     let _ = Command::new("quickshell")
         .args([
             "ipc",
@@ -186,7 +180,7 @@ fn run(raw: &[OsString]) -> Result<()> {
             )
         }
         ["clipboard"] => action("call", &["clipboardHistory", "toggle"]),
-        ["clipboard", op @ ("open" | "close" | "toggle" | "refresh")] => {
+        ["clipboard", op @ ("open" | "close" | "toggle")] => {
             action("call", &["clipboardHistory", op])
         }
         ["clipboard", "list-json"] => Ok(clipboard::list()?),
@@ -221,11 +215,10 @@ fn run(raw: &[OsString]) -> Result<()> {
         ["tailscale", "send", id, _, ..] => tailscale::send(id, &raw[3..], true),
         ["tailscale", "receive", name, _] => tailscale::receive(name, raw[3].as_ref()),
         ["brightness"] => brightness::run("get", None),
-        ["brightness", op @ ("get" | "backend" | "capabilities-json" | "watch" | "up" | "down" | "idle-dim"
-        | "idle-restore" | "set")] => brightness::run(op, None),
+        ["brightness", op @ ("get" | "capabilities-json" | "watch" | "up" | "down" | "idle-dim"
+        | "idle-restore")] => brightness::run(op, None),
         ["brightness", "set", percent] => brightness::run("set", Some(percent)),
-        ["bluetooth"] | ["bluetooth", "status-json"] => bluetooth::status(),
-        ["bluetooth", "devices-json"] => bluetooth::devices(),
+
         ["bluetooth", "discover"] => exec(&mut Command::new("bluetoothctl")),
         ["bluetooth", "session"] => action("bluetooth_session", &[]),
         ["bluetooth", op @ ("on" | "off" | "session-close")] => bluetooth::power(op),
@@ -251,9 +244,9 @@ fn run(raw: &[OsString]) -> Result<()> {
             exec(shell.arg("vram"))
         }
         ["bar", "battery-analysis", sample] => action("battery", &[sample]),
-        ["bar", "restore"] | ["focus"] => focus("restore"),
-        ["focus", op @ ("on" | "off" | "restore")] => focus(op),
-        ["lock"] | ["lock", "lock"] | ["bar", "session", "lock" | "hibernate"] => {
+        ["focus", "on"] => focus(true),
+        ["focus", "off"] => focus(false),
+        ["lock"] | ["bar", "session", "hibernate"] => {
             shell.env(
                 "DESKTOP_SHELL_LOCK_KEYBOARD_INDEX",
                 config::load()?.keyboard_index(),

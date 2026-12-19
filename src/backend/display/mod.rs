@@ -106,11 +106,11 @@ fn now() -> Duration {
         .unwrap_or_default()
 }
 
+const CONFIRM_SECONDS: u64 = 20;
+
 #[derive(Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
 struct Pending {
     token: String,
-    expires_in: u64,
     deadline: u64,
     before: Layout,
     desired: Layout,
@@ -129,7 +129,7 @@ impl Pending {
                 "--collect",
                 "--unit",
                 &self.unit(),
-                &format!("--on-active={}s", self.expires_in),
+                &format!("--on-active={CONFIRM_SECONDS}s"),
                 "--timer-property=AccuracySec=1s",
                 "--setenv=HYPRLAND_INSTANCE_SIGNATURE",
                 "--setenv=WAYLAND_DISPLAY",
@@ -198,17 +198,10 @@ pub fn run(action: &str, arg: &str) -> Result<()> {
             }
             let current = snapshot()?;
             let desired = current.requested(request)?;
-            let seconds: u32 = env::var("DESKTOP_SHELL_DISPLAY_CONFIRM_SECONDS")
-                .unwrap_or_else(|_| "20".into())
-                .parse()?;
-            if seconds == 0 {
-                return Err("display confirmation needs a positive timeout".into());
-            }
             let time = now();
             let p = Pending {
                 token: format!("{}-{}", process::id(), time.as_nanos()),
-                expires_in: seconds.into(),
-                deadline: time.as_secs() + u64::from(seconds),
+                deadline: time.as_secs() + CONFIRM_SECONDS,
                 before: current.layout(),
                 desired,
             };
@@ -222,7 +215,7 @@ pub fn run(action: &str, arg: &str) -> Result<()> {
                 p.rollback(&pending_path)?;
                 return Err(e);
             }
-            println!("{}", json!({"token":p.token,"expiresIn":seconds}));
+            println!("{}", json!({"token":p.token,"expiresIn":CONFIRM_SECONDS}));
         }
         "rollback" => {
             if let Some(p) = pending.filter(|p| p.token == arg) {

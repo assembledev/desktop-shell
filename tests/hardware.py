@@ -106,29 +106,24 @@ with tempfile.TemporaryDirectory() as tmp:
     focus = "DP-2"
     assert run(light) == "45" and int((state / "brightness-value").read_text()) == 45
     focus = "unknown"
-    assert run(light, "backend", code=3) == "unavailable"
+    assert not json.loads(run(light, "capabilities-json"))["supported"]
 
     bt = "bluetooth"
     address = "00:11:22:33:44:55"
-    radio = props(Address=address, Alias="Desk: Radio", Powered=True, PowerState="off-enabling")
-    headset = props(Address=address, Adapter="/radio", Alias="Headset", Paired=True, Trusted=True,
-                    Connected=True, RSSI=-60)
+    radio = props(Powered=True, PowerState="off-enabling")
+    headset = props(Address=address, Adapter="/radio", Connected=True)
     objects = {"/radio": {"org.bluez.Adapter1": radio},
-               "/radio/headset": {"org.bluez.Device1": headset, "org.bluez.Battery1": props(Percentage=75)},
-               "/radio/keyboard": {"org.bluez.Device1": props(Adapter="/radio", Address="00:11:22:33:44:66",
-                                                              Name="Keyboard", RSSI=-110)},
-               "/other/device": {"org.bluez.Device1": props(Adapter="/other", Address=address)}}
+               "/radio/headset": {"org.bluez.Device1": headset},
+               "/other/device": {"org.bluez.Device1": props(Adapter="/other", Address=address, Connected=True)}}
     log = root / "actions"
     env.update(LOG=str(log), FAIL="", BUS=json.dumps({"data": [objects]}))
     stub("busctl", '''echo query >> "$LOG"
 if [ "$(grep -c query "$LOG")" -ge 2 ]; then echo "${BUS/off-enabling/on}"; else echo "$BUS"; fi''')
     stub("rfkill", 'echo "$*" >> "$LOG"; if [ "$1" = --noheadings ]; then echo 1; fi')
     stub("bluetoothctl", 'echo "$*" >> "$LOG"; test "$1" != "$FAIL"')
-    assert json.loads(run(bt))["alias"] == "Desk: Radio"
-    first, second = json.loads(run(bt, "devices-json"))
-    assert first["connected"] and first["battery"] == 75 and first["signal"] == 80
-    assert second["name"] == "Keyboard" and second["signal"] == 0 and second["battery"] is None
     private = ["discoverable off", "pairable off"]
+    run(bt, "session-close")
+    assert log.read_text().splitlines() == ["query", *private]
     run(bt, "off")
     assert log.read_text().splitlines()[-4:] == [*private, "--noheadings --output ID list bluetooth", "block bluetooth"]
     log.write_text("")
@@ -145,4 +140,6 @@ if [ "$(grep -c query "$LOG")" -ge 2 ]; then echo "${BUS/off-enabling/on}"; else
         env.update(BUS=json.dumps({"data": [objects]}), FAIL=fail)
         run(bt, "pair", address, code=code)
     env["BUS"] = '{"data":[{}]}'
-    assert not json.loads(run(bt))["available"] and json.loads(run(bt, "devices-json")) == []
+    log.write_text("")
+    run(bt, "session-close")
+    assert log.read_text().splitlines() == ["query"]

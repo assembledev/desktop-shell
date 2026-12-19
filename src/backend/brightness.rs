@@ -273,14 +273,6 @@ pub fn run(op: &str, value: Option<&str>) -> Result<()> {
             };
             println!("{data}");
         }
-        "backend" => match Target::detect(&dir) {
-            Ok(Target::Backlight(_)) => println!("backlight"),
-            Ok(Target::Ddc(_)) => println!("ddc"),
-            Err(_) => {
-                println!("unavailable");
-                process::exit(3);
-            }
-        },
         "get" | "watch" => {
             let target = match Target::detect(&dir) {
                 Err(_) if op == "watch" => process::exit(3),

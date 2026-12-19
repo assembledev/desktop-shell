@@ -69,16 +69,16 @@ HELP
       printf '%s\n' 'Usage: desktop-shell profile [list-json|status-json <id>|apply <id> [--wait]]' 'apply without --wait dispatches the configured profile as before.' '--wait checks fresh compositor snapshots until all matching applications are on their declared workspaces (30-second limit).' 'status-json reports counts, ready, applying, queued and the last dispatch result.'
       ;;
     brightness)
-      printf '%s\n' 'Usage: desktop-shell brightness [capabilities-json|get|set <percent>|up|down|watch|backend|idle-dim|idle-restore]' 'Uses a kernel backlight or DDC/CI. capabilities-json reports support and write access.' 'idle-dim/idle-restore belong to the idle daemon.'
+      printf '%s\n' 'Usage: desktop-shell brightness [capabilities-json|get|set <percent>|up|down|watch|idle-dim|idle-restore]' 'Uses a kernel backlight or DDC/CI. capabilities-json reports support and write access.' 'idle-dim/idle-restore belong to the idle daemon.'
       ;;
     bluetooth)
-      printf '%s\n' 'Usage: desktop-shell bluetooth [status-json|devices-json|on|off|session|session-close|discover]' '       desktop-shell bluetooth <pair|connect|disconnect|remove> <address>' 'pair also trusts and connects the device. session opens temporary pairing visibility. session-close restores privacy.' 'discover is an interactive backend command owned by the control center.'
+      printf '%s\n' 'Usage: desktop-shell bluetooth <on|off|session|session-close|discover>' '       desktop-shell bluetooth <pair|connect|disconnect|remove> <address>' 'pair also trusts and connects the device. session opens temporary pairing visibility. session-close restores privacy.' 'discover is an interactive backend command owned by the control center.'
       ;;
     display)
       printf '%s\n' 'Usage: desktop-shell display [status-json|apply <json>|keep <token>|rollback <token>|restore|reset]' 'apply validates a display request and arms a 20-second rollback deadline.' 'Use the returned token with keep or rollback. status-json reports pending state and connected outputs.' 'restore applies a saved physical-display profile; reset removes it and reloads declarative monitor rules.'
       ;;
     clipboard)
-      printf '%s\n' 'Usage: desktop-shell clipboard [open|close|toggle|refresh|list-json|copy <id>|delete <id>|wipe]' 'list-json returns entry IDs and previews. Copy and delete take the entry ID from that query.' 'Clipboard contents are private. Capture watchers write directly to cliphist.'
+      printf '%s\n' 'Usage: desktop-shell clipboard [open|close|toggle|list-json|copy <id>|delete <id>|wipe]' 'list-json returns entry IDs and previews. Copy and delete take the entry ID from that query.' 'Clipboard contents are private. Capture watchers write directly to cliphist.'
       ;;
     volume)
       printf '%s\n' 'Usage: desktop-shell volume <up|down|mute>' 'Legacy output shortcuts: change volume by 2 percent, or toggle mute.' 'Use audio for explicit volume/mute settings, input devices and application streams.'
@@ -93,7 +93,7 @@ HELP
       printf '%s\n' 'Lifecycle: start [--foreground], stop, restart, status, logs [--follow], doctor' 'status exits 3 while inactive. restart affects only desktop-shell.service.'
       ;;
     launcher | cheatsheet | lock | bar | focus | open | close | toggle | pick | wifi-page | bluetooth-page | audio-page | display-page | alttab | direction | lock-preview | wallpaper-close)
-      printf '%s\n' 'Surfaces:' '  open | close | toggle; wifi-page | bluetooth-page | audio-page | display-page' '  launcher <open|focus|close|toggle>; cheatsheet <open|close|toggle>' '  clipboard <open|close|toggle>; pick; wallpaper-close' '  bar <show|hide|calendar>; focus <on|off|restore>; lock [lock|status|focus]' '  lock-preview <open|close|toggle>' '  alttab <next|prev|left|right|up|down|commit|cancel>; direction <l|r|u|d>' 'Named surface commands start the service when necessary; lock waits for compositor confirmation.'
+      printf '%s\n' 'Surfaces:' '  open | close | toggle; wifi-page | bluetooth-page | audio-page | display-page' '  launcher <open|focus|close|toggle>; cheatsheet <open|close|toggle>' '  clipboard <open|close|toggle>; pick; wallpaper-close' '  bar <show|hide|calendar>; focus <on|off>; lock [status|focus]' '  lock-preview <open|close|toggle>' '  alttab <next|prev|left|right|up|down|commit|cancel>; direction <l|r|u|d>' 'Named surface commands start the service when necessary; lock waits for compositor confirmation.'
       ;;
     list-json | current | set | preview | apply)
       printf '%s\n' 'Wallpaper: list-json | current | set <path> | preview <path> | apply' 'set applies and saves; preview is transient; apply restores the saved selection.'

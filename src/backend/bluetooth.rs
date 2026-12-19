@@ -1,5 +1,5 @@
 use crate::{exec, invalid, managed_objects, Result};
-use serde_json::{json, Value};
+use serde_json::Value;
 use std::process::{self, Command};
 use std::time::{Duration, Instant};
 use std::{env, thread};
@@ -15,63 +15,20 @@ fn adapter(objects: &Value) -> Option<(&str, &Value)> {
         .find_map(|(path, obj)| Some((path.as_str(), obj.get("org.bluez.Adapter1")?)))
 }
 
-pub fn status() -> Result<()> {
-    let objects = objects();
-    let (_, radio) = adapter(&objects).unwrap_or(("", &Value::Null));
-    let flag = |name: &str| radio[name]["data"] == true;
-    let address = radio["Address"]["data"].as_str().unwrap_or_default();
-    println!(
-        "{}",
-        json!({
-            "available": !address.is_empty(), "controller": address,
-            "alias": radio["Alias"]["data"].as_str().unwrap_or_default(),
-            "enabled": flag("Powered"), "discoverable": flag("Discoverable"),
-            "pairable": flag("Pairable"), "discovering": flag("Discovering")
+fn connected(objects: &Value, address: &str) -> bool {
+    let Some((path, _)) = adapter(objects) else {
+        return false;
+    };
+    objects.as_object().is_some_and(|all| {
+        all.values().any(|obj| {
+            let device = &obj["org.bluez.Device1"];
+            device["Adapter"]["data"] == path
+                && device["Connected"]["data"] == true
+                && device["Address"]["data"]
+                    .as_str()
+                    .is_some_and(|s| s.eq_ignore_ascii_case(address))
         })
-    );
-    Ok(())
-}
-
-fn devices_on<'a>(
-    objects: &'a Value,
-    path: &'a str,
-) -> impl Iterator<Item = (&'a Value, &'a Value)> {
-    objects
-        .as_object()
-        .into_iter()
-        .flat_map(|o| o.values())
-        .filter_map(move |obj| {
-            let device = obj.get("org.bluez.Device1")?;
-            (device["Adapter"]["data"] == path).then_some((device, &obj["org.bluez.Battery1"]))
-        })
-}
-
-pub fn devices() -> Result<()> {
-    let objects = objects();
-    let mut list = Vec::new();
-    if let Some((path, _)) = adapter(&objects) {
-        for (device, battery) in devices_on(&objects, path) {
-            let text = |key: &str| device[key]["data"].as_str().filter(|s| !s.is_empty());
-            let Some(address) = text("Address") else {
-                continue;
-            };
-            let name = text("Alias").or_else(|| text("Name")).unwrap_or(address);
-            let rssi = device["RSSI"]["data"].as_i64();
-            let paired = device["Paired"]["data"] == true;
-            let connected = device["Connected"]["data"] == true;
-            let key = (!connected, !paired, name.to_ascii_lowercase());
-            list.push((key, json!({
-                "address":address, "name":name, "icon":text("Icon").unwrap_or_default(),
-                "paired":paired, "trusted":device["Trusted"]["data"] == true,
-                "connected":connected, "rssi":rssi, "signal":rssi.map(|v| ((v+100)*2).clamp(0,100)),
-                "battery":battery["Percentage"]["data"]
-            })));
-        }
-    }
-    list.sort_by(|a, b| a.0.cmp(&b.0));
-    let devices: Value = list.into_iter().map(|(_, item)| item).collect();
-    println!("{devices}");
-    Ok(())
+    })
 }
 
 fn private() -> Result<()> {
@@ -169,16 +126,7 @@ pub fn device(action: &str, address: &str) -> Result<()> {
         process::exit(4);
     }
     // Some devices connect during pairing. A duplicate Connect can fail.
-    let objects = objects();
-    let connected = adapter(&objects).is_some_and(|(path, _)| {
-        devices_on(&objects, path).any(|(d, _)| {
-            d["Address"]["data"]
-                .as_str()
-                .is_some_and(|s| s.eq_ignore_ascii_case(address))
-                && d["Connected"]["data"] == true
-        })
-    });
-    if !connected && !ctl("connect").status()?.success() {
+    if !connected(&objects(), address) && !ctl("connect").status()?.success() {
         process::exit(3);
     }
     Ok(())

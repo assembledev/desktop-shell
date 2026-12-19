@@ -204,7 +204,6 @@ Scope {
     function open(): void { root.openPicker(); }
     function close(): void { root.closePicker(); }
     function toggle(): void { root.togglePicker(); }
-    function refresh(): void { root.refresh(false); }
   }
 
   Connections {
