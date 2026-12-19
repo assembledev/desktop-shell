@@ -48,7 +48,7 @@ let
   '';
   backend = pkgs.rustPlatform.buildRustPackage {
     pname = "desktop-shell";
-    version = "0.1.0";
+    version = (builtins.fromTOML (builtins.readFile ../src/backend/Cargo.toml)).package.version;
     src = lib.fileset.toSource {
       root = ../src/backend;
       fileset = lib.fileset.unions [
@@ -111,7 +111,7 @@ let
   '';
 in
 pkgs.symlinkJoin {
-  name = "desktop-shell";
+  inherit (backend) pname version;
   paths = [
     cli
     qml
