@@ -719,7 +719,8 @@ Scope {
           Layout.preferredHeight: visible ? Math.min(panel.capacity, root.filtered.length) * panel.rowStep - spacing : 0
           clip: true
           spacing: 2
-          model: root.filtered
+          // Keep hover and clicks alive across same-size client snapshot refreshes.
+          model: root.filtered.length
           currentIndex: root.selectedIndex
           interactive: contentHeight > height
 
@@ -730,10 +731,9 @@ Scope {
 
           delegate: ResultRow {
             required property int index
-            required property var modelData
             width: list.width
             height: panel.rowHeight
-            item: modelData
+            item: root.filtered[index]
             selected: index === root.selectedIndex
             mode: root.mode
             onClicked: {
