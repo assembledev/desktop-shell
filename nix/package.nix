@@ -1,16 +1,23 @@
 {
   pkgs,
   lib ? pkgs.lib,
-  source ? ../.,
   hyprlandPackage ? pkgs.hyprland,
 }:
 
 let
-  sources = import ./source-files.nix { inherit lib source; };
-  defaultConfig = pkgs.writeText "desktop-shell-default-config.json" (
+  browserTabBridge = import ./browser-tab-bridge.nix { inherit pkgs; };
+  defaultConfig = pkgs.writeTextDir "share/desktop-shell/default-config.json" (
     builtins.toJSON (import ./default-config.nix)
   );
-  browserTabBridge = import ./browser-tab-bridge.nix { inherit pkgs source; };
+  qmlSource = lib.fileset.toSource {
+    root = ../src;
+    fileset = lib.fileset.unions [
+      ../src/modules
+      ../src/greeter.qml
+      ../src/lock.qml
+      ../src/shell.qml
+    ];
+  };
   qml =
     pkgs.runCommand "desktop-shell-qml"
       {
@@ -18,7 +25,7 @@ let
       }
       ''
         export LANG=C.UTF-8
-        mapfile -d $'\0' -t files < <(find ${sources.qml}/src -type f -name '*.qml' -print0)
+        mapfile -d $'\0' -t files < <(find ${qmlSource} -type f -name '*.qml' -print0)
         qmllint \
           --ignore-settings \
           --import error \
@@ -31,39 +38,36 @@ let
           -I ${pkgs.quickshell}/lib/qt-6/qml \
           "''${files[@]}"
 
-        mkdir -p "$out/share/desktop-shell/qml"
-        cp -R ${sources.qml}/src/modules "$out/share/desktop-shell/qml/modules"
-        cp \
-          ${sources.qml}/src/greeter.qml \
-          ${sources.qml}/src/lock.qml \
-          ${sources.qml}/src/shell.qml \
-          "$out/share/desktop-shell/qml/"
+        mkdir -p "$out/share/desktop-shell"
+        cp -R ${qmlSource} "$out/share/desktop-shell/qml"
       '';
   hyprland = pkgs.runCommand "desktop-shell-hyprland" { nativeBuildInputs = [ pkgs.lua5_4 ]; } ''
-    for file in ${sources.hyprland}/src/hyprland/*.lua; do luac -p "$file"; done
-    mkdir -p "$out/share/desktop-shell/hyprland"
-    cp ${sources.hyprland}/src/hyprland/*.lua "$out/share/desktop-shell/hyprland/"
-  '';
-  backend = pkgs.runCommand "desktop-shell-backend" { } ''
-    mkdir -p "$out/libexec/desktop-shell"
-    cp -R ${sources.backend}/src/backend/. "$out/libexec/desktop-shell/"
-    chmod +x "$out/libexec/desktop-shell/desktop-shell.sh"
-  '';
-  configPayload = pkgs.runCommand "desktop-shell-config" { } ''
+    for file in ${../src/hyprland}/*.lua; do luac -p "$file"; done
     mkdir -p "$out/share/desktop-shell"
-    install -Dm0644 ${defaultConfig} "$out/share/desktop-shell/default-config.json"
+    cp -R ${../src/hyprland} "$out/share/desktop-shell/hyprland"
   '';
-  payload = pkgs.symlinkJoin {
-    name = "desktop-shell-payload";
-    paths = [
-      qml
-      backend
-      hyprland
-      configPayload
+  clipboard = pkgs.rustPlatform.buildRustPackage {
+    pname = "desktop-shell-clipboard-list";
+    version = "0.1.0";
+    src = lib.cleanSourceWith {
+      src = ../src/backend/clipboard;
+      filter = path: _: baseNameOf path != "target";
+    };
+    cargoLock.lockFile = ../src/backend/clipboard/Cargo.lock;
+  };
+  backend = lib.fileset.toSource {
+    root = ../src/backend;
+    fileset = lib.fileset.unions [
+      ../src/backend/desktop-shell.sh
+      ../src/backend/lib
     ];
   };
   cli = pkgs.writeShellApplication {
     name = "desktop-shell";
+    bashOptions = [
+      "errexit"
+      "nounset"
+    ];
     runtimeInputs =
       with pkgs;
       [
@@ -96,15 +100,19 @@ let
         uwsm
         wl-clipboard
       ]
-      ++ [ hyprlandPackage ];
+      ++ [
+        hyprlandPackage
+        clipboard
+      ];
     text = ''
       export LC_ALL=C.UTF-8
       export DESKTOP_SHELL_EXECUTABLE="$0"
       export DESKTOP_SHELL_QML=${lib.escapeShellArg "${qml}/share/desktop-shell/qml"}
-      export DESKTOP_SHELL_DEFAULT_CONFIG=${lib.escapeShellArg "${configPayload}/share/desktop-shell/default-config.json"}
+      export DESKTOP_SHELL_DEFAULT_CONFIG=${lib.escapeShellArg "${defaultConfig}/share/desktop-shell/default-config.json"}
       export DESKTOP_SHELL_BROWSER_BRIDGE=${lib.escapeShellArg "${browserTabBridge.host}/bin/desktop-shell-browser-bridge"}
       export DESKTOP_SHELL_NOTIFICATION_SOUND=${lib.escapeShellArg "${pkgs.sound-theme-freedesktop}/share/sounds/freedesktop/stereo/message-new-instant.oga"}
-      exec ${pkgs.bash}/bin/bash ${backend}/libexec/desktop-shell/desktop-shell.sh "$@"
+      # shellcheck source=/dev/null
+      source ${backend}/desktop-shell.sh
     '';
   };
 in
@@ -112,18 +120,11 @@ pkgs.symlinkJoin {
   name = "desktop-shell";
   paths = [
     cli
-    payload
+    qml
+    hyprland
+    defaultConfig
   ];
-  passthru = {
-    inherit
-      backend
-      browserTabBridge
-      configPayload
-      hyprland
-      payload
-      qml
-      ;
-  };
+  passthru = { inherit browserTabBridge clipboard qml; };
   meta = {
     description = "A keyboard-first Quickshell desktop shell for Hyprland";
     license = lib.licenses.gpl3Plus;

@@ -28,7 +28,7 @@ Build the default package when a change affects packaging or runtime inputs:
 $ nix build --quiet
 ```
 
-The checks cover Nix, shell, QML, and the browser bridge. Test changes to
+The checks cover Nix, shell, Rust, QML, and the browser bridge. Test changes to
 geometry, focus, and device controls in a nested or disposable Hyprland
 session when practical. Include the result and any untested interactions in
 the change description.
@@ -60,6 +60,7 @@ it requires `wlrctl` and moves the cursor during the test.
 - `browser-extension/` contains the Firefox-compatible extension and native
   messaging host.
 - `nix/` contains the package and system integration modules.
+- `tests/default.nix` defines the flake checks, including the integration fixtures in `tests/modules.nix`.
 - `docs/` contains user and developer documentation.
 - `examples/home.nix` is the public NixOS + Hyprland Home Manager setup; keep it
   covered by the module checks when changing integration.

@@ -8,10 +8,7 @@
 let
   cfg = config.programs.desktop-shell;
   greeterCfg = cfg.greeter;
-  defaultPackage = import ./package.nix {
-    inherit pkgs;
-    source = ../.;
-  };
+  defaultPackage = import ./package.nix { inherit pkgs; };
   greeterQml = cfg.package.passthru.qml or cfg.package;
   greeterCursorSize = builtins.ceil (24 * greeterCfg.scale);
   sessionLauncher = pkgs.writeShellScript "desktop-shell-session" ''

@@ -1,19 +1,5 @@
 #!/usr/bin/env bash
 
-clipboard_list_json() {
-  local entries
-  if ! entries="$(cliphist list 2>&1)"; then
-    case "$entries" in
-      "opening db: please store something first") entries="" ;;
-      *)
-        printf 'desktop-shell: could not read clipboard history\n' >&2
-        return 1
-        ;;
-    esac
-  fi
-  jq -Rsc -f "${BASH_SOURCE[0]%/*}/clipboard-list.jq" <<<"$entries"
-}
-
 clipboard_watch() {
   local version database directory filename pattern
   version="$(LC_ALL=C cliphist version 2>&1)" || return

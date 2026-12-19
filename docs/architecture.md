@@ -27,6 +27,7 @@ outlive a shell restart.
 | Entry points | `src/shell.qml`, `src/lock.qml`, `src/greeter.qml` |
 | UI and interaction | `src/modules/` |
 | CLI routing | `src/backend/desktop-shell.sh` |
+| Clipboard list conversion (`cliphist list` to JSON) | `src/backend/clipboard/` (Rust) |
 | Device, session, and file operations | `src/backend/lib/` |
 | Compositor helpers | `src/hyprland/` |
 | Package and runtime dependencies | `nix/package.nix` |

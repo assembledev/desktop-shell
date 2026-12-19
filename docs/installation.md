@@ -198,11 +198,10 @@ prerequisites still apply.
 
 | Output | Purpose |
 | --- | --- |
-| `packages.<system>.default` / `.desktop-shell` | Shell package |
+| `packages.<system>.default` / `.desktop-shell` | Shell package and CLI for `nix run` |
 | `packages.<system>.browser-native-host` | Mozilla native messaging host |
 | `packages.<system>.browser-extension` | Mozilla-signed XPI |
 | `packages.<system>.browser-extension-unsigned` | Development and signing submission XPI |
-| `apps.<system>.default` | `desktop-shell` command |
 | `homeManagerModules.default` | User configuration and services |
 | `nixosModules.default` | PAM authentication and optional greetd greeter |
 | `checks.<system>.*` | Package, module, and source checks |

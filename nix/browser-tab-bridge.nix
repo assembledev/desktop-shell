@@ -1,17 +1,12 @@
-{
-  pkgs,
-  lib ? pkgs.lib,
-  source ? ../.,
-}:
+{ pkgs }:
 
 let
-  sources = import ./source-files.nix { inherit lib source; };
   extensionId = "desktop-shell-tabs@desktop-shell.local";
   nativeHostName = "io.desktop_shell.browser_tabs";
   host = pkgs.writeShellApplication {
     name = "desktop-shell-browser-bridge";
     text = ''
-      exec ${pkgs.python3}/bin/python3 ${sources.browserHost}/browser-extension/native-host.py "$@"
+      exec ${pkgs.python3}/bin/python3 ${../browser-extension/native-host.py} "$@"
     '';
   };
   nativeManifest = pkgs.writeText "${nativeHostName}.json" (
@@ -28,7 +23,7 @@ let
       "$out/lib/mozilla/native-messaging-hosts/${nativeHostName}.json"
   '';
   signedExtension = pkgs.runCommand "desktop-shell-tabs.xpi" { } ''
-    cp ${source + "/browser-extension/desktop-shell-tabs.xpi"} "$out"
+    cp ${../browser-extension/desktop-shell-tabs.xpi} "$out"
   '';
   unsignedExtension =
     pkgs.runCommand "desktop-shell-tabs-unsigned.xpi"
@@ -36,15 +31,13 @@ let
         nativeBuildInputs = [ pkgs.zip ];
       }
       ''
-        cd ${sources.browserExtension}/browser-extension/extension
+        cd ${../browser-extension/extension}
         zip -q -r "$out" .
       '';
 in
 {
   inherit
-    extensionId
     host
-    nativeHostName
     nativeMessagingHost
     signedExtension
     unsignedExtension

@@ -341,15 +341,15 @@ case "${1:-help}" in
       toggle:1 | open:2 | close:2 | toggle:2 | refresh:2)
         desktop_shell_ipc_call clipboardHistory "$action"
         ;;
-      list-json:2 | copy:3 | delete:3 | preview:4 | wipe:2 | watch:2)
+      list-json:2) exec desktop-shell-clipboard-list ;;
+      wipe:2) exec cliphist wipe ;;
+      copy:3 | delete:3 | preview:4 | watch:2)
         # shellcheck source=lib/clipboard.sh
         source "$backend_dir/lib/clipboard.sh"
         case "$action" in
-          list-json) clipboard_list_json ;;
           copy) clipboard_copy "$3" ;;
           delete) clipboard_delete "$3" ;;
           preview) clipboard_preview "$3" "$4" ;;
-          wipe) exec cliphist wipe ;;
           watch) clipboard_watch ;;
         esac
         ;;

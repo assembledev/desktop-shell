@@ -19,7 +19,7 @@ PYTHON
 printf '#!%s\n' "$(command -v bash)" >"$test_root/backend"
 cat >>"$test_root/backend" <<'BACKEND'
 set -eu
-case "$2" in
+case "${2:-list-json}" in
   list-json)
     printf 'list\n' >>"$TEST_LIST_LOG"
     generation="$(wc -l <"$TEST_LIST_LOG")"
@@ -39,6 +39,8 @@ case "$2" in
 esac
 BACKEND
 chmod +x "$test_root/backend"
+ln -s backend "$test_root/desktop-shell-clipboard-list"
+export PATH="$test_root:$PATH"
 export DESKTOP_SHELL_BACKEND="$test_root/backend"
 export TEST_ACTION_LOG="$test_root/actions"
 export TEST_LIST_LOG="$test_root/lists"

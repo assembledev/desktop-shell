@@ -224,7 +224,6 @@ let
     else
       import ./package.nix {
         inherit pkgs;
-        source = ../.;
         inherit (cfg) hyprlandPackage;
       };
   builtinTailscale =
