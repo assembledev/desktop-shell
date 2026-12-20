@@ -34,18 +34,21 @@ battery_analysis() {
   exec 9>"$lock_file"
   flock 9
 
-  state='{}'
+  local input=/dev/null
   if [ -s "$state_file" ]; then
-    state="$(<"$state_file")"
+    input="$state_file"
   fi
 
   result="$(jq -nc \
-    --arg state "$state" \
+    --rawfile state "$input" \
     --arg bootId "$boot_id" \
     --argjson sample "${1:?battery sample is required}" \
     -f "${BASH_SOURCE[0]%/*}/battery-analysis.jq")" || return
+  # jq emits state and summary on separate lines. Glob splitting is quadratic on long histories.
+  local -a lines
+  mapfile -t lines <<<"$result"
   tmp_state="$(mktemp "$desktop_shell_state_dir/battery-drain.XXXXXX")"
-  printf '%s\n' "${result%%$'\n'*}" >"$tmp_state"
+  printf '%s\n' "${lines[0]}" >"$tmp_state"
   mv "$tmp_state" "$state_file"
-  printf '%s\n' "${result#*$'\n'}"
+  printf '%s\n' "${lines[1]}"
 }

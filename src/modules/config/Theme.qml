@@ -10,8 +10,6 @@ QtObject {
   readonly property color bgRaised: values.bgRaised
   readonly property color bgMuted: values.bgMuted
   readonly property color bgHover: values.bgHover
-  readonly property color bgHoverAlt: values.bgHoverAlt
-  readonly property color bgToast: values.bgToast
   readonly property color selectedBg: values.selectedBg
 
   readonly property color textPrimary: values.textPrimary
@@ -19,11 +17,6 @@ QtObject {
   readonly property color textMuted: values.textMuted
   readonly property color textDisabled: values.textDisabled
   readonly property color textOnAccent: values.textOnAccent
-
-  readonly property color iconPrimary: textPrimary
-  readonly property color iconSecondary: textSecondary
-  readonly property color iconMuted: textMuted
-  readonly property color iconAccent: accent
 
   readonly property color accent: values.accent
   readonly property color accentHover: values.accentHover
@@ -40,7 +33,6 @@ QtObject {
   readonly property color surfaceScrim: values.surfaceScrim
   readonly property color surface: values.surface
   readonly property color surfaceRaised: values.surfaceRaised
-  readonly property color surfaceSoft: values.surfaceSoft
   readonly property color surfaceHover: values.surfaceHover
   readonly property color surfaceMuted: values.surfaceMuted
   readonly property color surfaceMutedHover: values.surfaceMutedHover

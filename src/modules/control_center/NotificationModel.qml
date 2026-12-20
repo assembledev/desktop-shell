@@ -7,7 +7,7 @@ import "../config"
 Scope {
   id: root
 
-  required property string backend
+  readonly property string notificationSound: Quickshell.env("DESKTOP_SHELL_NOTIFICATION_SOUND")
   required property bool active
   required property string outputName
   required property string preferencesDir
@@ -559,6 +559,10 @@ Scope {
     function status(): string {
       return JSON.stringify({ dnd: root.dnd, count: root.notifications.length });
     }
+    function toggleDnd(): string {
+      root.toggleDnd();
+      return status();
+    }
     function setDnd(enabled: bool): string {
       root.setDnd(enabled);
       return status();
@@ -595,7 +599,6 @@ Scope {
   }
 
   NotificationServer {
-    id: notificationServer
     extraHints: ["sound"]
     actionIconsSupported: true
     actionsSupported: true
@@ -652,8 +655,8 @@ Scope {
         notifications = [item].concat(notifications);
       }
 
-      if (policy.sound)
-        Quickshell.execDetached([backend, "sound", "notification"]);
+      if (policy.sound && notificationSound)
+        Quickshell.execDetached(["pw-play", notificationSound]);
       if (policy.popup) {
         addPopup(item);
       } else if (notification.transient) {

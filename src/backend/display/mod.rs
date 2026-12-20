@@ -1,0 +1,267 @@
+mod layout;
+
+use super::Result;
+use layout::{Layout, Request, Snapshot};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
+use std::env;
+use std::fs::{self, File};
+use std::io::{ErrorKind, Read, Write};
+use std::os::unix::net::UnixStream;
+use std::path::{Path, PathBuf};
+use std::process::{self, Command};
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+
+pub fn hypr(request: &str) -> Result<String> {
+    let path = PathBuf::from(env::var("XDG_RUNTIME_DIR")?)
+        .join("hypr")
+        .join(env::var("HYPRLAND_INSTANCE_SIGNATURE")?)
+        .join(".socket.sock");
+    let mut socket = UnixStream::connect(path)?;
+    socket.set_read_timeout(Some(Duration::from_secs(2)))?;
+    socket.set_write_timeout(Some(Duration::from_secs(2)))?;
+    socket.write_all(request.as_bytes())?;
+    let mut reply = String::new();
+    socket.read_to_string(&mut reply)?;
+    Ok(reply)
+}
+
+fn snapshot() -> Result<Snapshot> {
+    Snapshot::new(serde_json::from_str(&hypr("j/monitors all")?)?)
+}
+
+fn execute(request: &str) -> Result<()> {
+    let reply = hypr(request)?;
+    if reply.trim() != "ok" {
+        return Err(format!("display command failed: {reply}").into());
+    }
+    Ok(())
+}
+
+fn apply(layout: &Layout) -> Result<()> {
+    let mut lua = String::from("/eval ");
+    for o in &layout.outputs {
+        let name = json!(o.name);
+        if o.enabled {
+            lua += &format!(
+                "hl.monitor({{ output = {name}, disabled = false, mode = {}, position = {}, \
+                 scale = {}, transform = {}, mirror = {} }}); ",
+                json!(o.mode),
+                json!(o.position),
+                o.scale,
+                o.transform,
+                json!(o.mirror)
+            );
+        } else {
+            lua += &format!("hl.monitor({{ output = {name}, disabled = true, mirror = \"\" }}); ");
+        }
+    }
+    lua += "return \"ok\"";
+    execute(&lua)?;
+    // Focus is best effort; a monitor that's waking may not accept it yet.
+    if !layout.primary.is_empty() {
+        let _ = hypr(&format!(
+            "/dispatch hl.dsp.focus({{ monitor = {} }})",
+            json!(layout.primary)
+        ));
+    }
+    Ok(())
+}
+
+fn read<T: serde::de::DeserializeOwned>(path: &Path) -> Result<Option<T>> {
+    match fs::read(path) {
+        Ok(data) => Ok(Some(serde_json::from_slice(&data)?)),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e.into()),
+    }
+}
+
+fn save(path: &Path, value: &impl Serialize) -> Result<()> {
+    crate::write_atomic(path, &serde_json::to_vec(value)?)
+}
+
+#[derive(Deserialize, Serialize)]
+struct Profiles {
+    version: u32,
+    #[serde(rename = "profiles")]
+    entries: Vec<Value>,
+}
+
+fn profiles(path: &Path) -> Result<Profiles> {
+    let data = read(path)
+        .map_err(|_| "unreadable display profiles")?
+        .unwrap_or(Profiles {
+            version: 1,
+            entries: Vec::new(),
+        });
+    if data.version != 1 {
+        return Err("unsupported display profiles".into());
+    }
+    Ok(data)
+}
+
+fn now() -> Duration {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+}
+
+const CONFIRM_SECONDS: u64 = 20;
+
+#[derive(Serialize, Deserialize)]
+struct Pending {
+    token: String,
+    deadline: u64,
+    before: Layout,
+    desired: Layout,
+}
+
+impl Pending {
+    fn unit(&self) -> String {
+        format!("desktop-shell-display-rollback-{}", self.token)
+    }
+
+    fn arm(&self) -> Result<()> {
+        let ok = Command::new("systemd-run")
+            .args([
+                "--user",
+                "--quiet",
+                "--collect",
+                "--unit",
+                &self.unit(),
+                &format!("--on-active={CONFIRM_SECONDS}s"),
+                "--timer-property=AccuracySec=1s",
+                "--setenv=HYPRLAND_INSTANCE_SIGNATURE",
+                "--setenv=WAYLAND_DISPLAY",
+                "--setenv=XDG_RUNTIME_DIR",
+                &env::var("DESKTOP_SHELL_EXECUTABLE")?,
+                "display",
+                "rollback",
+                &self.token,
+            ])
+            .status()?;
+        if !ok.success() {
+            return Err("could not arm display rollback timer".into());
+        }
+        Ok(())
+    }
+
+    fn finish(&self, path: &Path) -> Result<()> {
+        fs::remove_file(path)?;
+        let _ = Command::new("systemctl")
+            .args(["--user", "stop", &format!("{}.timer", self.unit())])
+            .output();
+        Ok(())
+    }
+
+    fn rollback(&self, path: &Path) -> Result<()> {
+        apply(&self.before)?;
+        self.finish(path)
+    }
+}
+
+pub fn run(action: &str, arg: &str) -> Result<()> {
+    let runtime = PathBuf::from(env::var("XDG_RUNTIME_DIR")?).join("desktop-shell");
+    let pending_path = runtime.join("display-pending.json");
+    let file = crate::config::state_dir()?.join("displays/profiles.json");
+    if action == "status" {
+        let profiles = profiles(&file)?;
+        let snapshot = snapshot()?;
+        let available = profiles
+            .entries
+            .iter()
+            .any(|p| p["topology"] == snapshot.topology);
+        let pending = read::<Pending>(&pending_path)?.map(|p| {
+            json!({
+                "token":p.token,"expiresIn":p.deadline.saturating_sub(now().as_secs())
+            })
+        });
+        println!("{}", snapshot.status(available, json!(pending)));
+        return Ok(());
+    }
+
+    fs::create_dir_all(&runtime)?;
+    let lock = File::create(runtime.join("display.lock"))?;
+    lock.lock()?;
+    let pending: Option<Pending> = read(&pending_path)?;
+    match action {
+        "apply" => {
+            let request = match serde_json::from_str::<Value>(arg) {
+                Ok(value @ Value::Object(_)) => serde_json::from_value::<Request>(value)?,
+                _ => {
+                    eprintln!("desktop-shell: display request must be a JSON object");
+                    process::exit(2);
+                }
+            };
+            if let Some(p) = pending {
+                p.rollback(&pending_path)?;
+            }
+            let current = snapshot()?;
+            let desired = current.requested(request)?;
+            let time = now();
+            let p = Pending {
+                token: format!("{}-{}", process::id(), time.as_nanos()),
+                deadline: time.as_secs() + CONFIRM_SECONDS,
+                before: current.layout(),
+                desired,
+            };
+            save(&pending_path, &p)?;
+            // The timer owns recovery even if the shell dies during the mode change.
+            if let Err(e) = p.arm() {
+                fs::remove_file(&pending_path)?;
+                return Err(e);
+            }
+            if let Err(e) = apply(&p.desired) {
+                p.rollback(&pending_path)?;
+                return Err(e);
+            }
+            println!("{}", json!({"token":p.token,"expiresIn":CONFIRM_SECONDS}));
+        }
+        "rollback" => {
+            if let Some(p) = pending.filter(|p| p.token == arg) {
+                p.rollback(&pending_path)?;
+            }
+        }
+        "keep" => {
+            let p = pending
+                .filter(|p| p.token == arg && p.deadline > now().as_secs())
+                .ok_or("display confirmation expired")?;
+            let profile = snapshot()?.layout().confirmed_profile(&p.desired)?;
+            let mut profiles = profiles(&file)?;
+            profiles
+                .entries
+                .retain(|entry| entry["topology"] != p.desired.topology);
+            profiles.entries.push(profile);
+            save(&file, &profiles)?;
+            p.finish(&pending_path)?;
+        }
+        "restore" => {
+            if let Some(p) = pending {
+                if p.deadline > now().as_secs() {
+                    return Ok(());
+                }
+                p.rollback(&pending_path)?;
+            }
+            let entries = profiles(&file)?.entries;
+            if entries.is_empty() {
+                return Ok(());
+            }
+            let current = snapshot()?;
+            if let Some(p) = entries.iter().find(|p| p["topology"] == current.topology) {
+                apply(&current.restore(p)?)?;
+            }
+        }
+        "reset" => {
+            if let Some(p) = pending {
+                p.rollback(&pending_path)?;
+            }
+            let mut profiles = profiles(&file)?;
+            let topology = snapshot()?.topology;
+            profiles.entries.retain(|p| p["topology"] != topology);
+            execute("/reload")?;
+            save(&file, &profiles)?;
+        }
+        _ => return Err("unknown display command".into()),
+    }
+    Ok(())
+}

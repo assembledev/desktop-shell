@@ -39,13 +39,12 @@ Flickable {
       border.width: 1
 
       RowLayout {
-        id: displayConfirmContent
         anchors.fill: parent
         anchors.margins: 12
         spacing: 10
 
         ShellSymbol {
-          symbol: "󰍹"
+          symbol: "display"
           tint: Theme.warning
           size: 18
           Layout.preferredWidth: 24
@@ -122,7 +121,7 @@ Flickable {
           }
 
           IconButton {
-            glyph: ""
+            glyph: "refresh"
             onClicked: root.displays.refreshDisplays()
           }
         }
@@ -212,7 +211,7 @@ Flickable {
                   Layout.fillHeight: true
                   enabled: Boolean(modelData.available)
                   label: modelData.label
-                  active: root.displays.displayCurrentPreset() === modelData.id
+                  active: root.displays.displayCurrentPreset === modelData.id
                   checkable: true
                   checked: active
                   Accessible.role: Accessible.RadioButton
@@ -288,7 +287,7 @@ Flickable {
         spacing: 9
 
         ShellSymbol {
-          symbol: displayInspector.output?.internal ? "󰌢" : "󰍹"
+          symbol: "display"
           tint: Theme.info
           size: 18
           Layout.preferredWidth: 24
@@ -328,7 +327,7 @@ Flickable {
 
         IconButton {
           visible: root.displays.displays.length > 1
-          glyph: root.displays.displayPrimary === String(displayInspector.output?.name || "") ? "" : ""
+          glyph: "star"
           tooltip: root.displays.displayPrimary === String(displayInspector.output?.name || "") ? "" : "Set as primary display"
           active: root.displays.displayPrimary === String(displayInspector.output?.name || "")
           accent: Theme.info

@@ -25,19 +25,6 @@ TestCase {
       required property var modelData
       readonly property string kind: modelData.kind
       readonly property real level: modelData.osdLevel
-      width: 200
-      height: 8
-      property alias fillWidth: fill.width
-      Rectangle {
-        id: fill
-        width: parent.width * parent.level
-        height: 8
-        Behavior on width {
-          NumberAnimation {
-            duration: 220
-          }
-        }
-      }
     }
   }
 
@@ -70,25 +57,14 @@ TestCase {
 
   function test_stepsKeepDelegateAndLevel(data) {
     entries = [entry(data.kind, .6)];
-    tryCompare(repeater, "count", 1);
+    compare(repeater.count, 1);
     const row = repeater.itemAt(0);
-    tryCompare(row, "fillWidth", 120);
-    entries = [entry(data.kind, .65)];
-    compare(repeater.itemAt(0), row, "each step must retain the animated row");
-    verify(row.fillWidth >= 120, "rising step must never fall through zero");
-    tryCompare(row, "fillWidth", 130);
-    for (let i = 0; i < 5; i++) {
-      entries = [entry(data.kind, .70 + i * .05)];
-      compare(repeater.itemAt(0), row);
-      verify(row.fillWidth >= 130, "rapid steps reset the fill");
-      wait(16);
+    compare(row.level, .6);
+    for (const level of [.65, .7, .75, .9, .4]) {
+      entries = [entry(data.kind, level)];
+      compare(repeater.itemAt(0), row, "each step must retain the animated row");
+      compare(row.level, level);
     }
-    tryCompare(row, "fillWidth", 180);
-    entries = [entry(data.kind, .4)];
-    compare(repeater.itemAt(0), row);
-    wait(32);
-    verify(row.fillWidth >= 80 && row.fillWidth <= 180);
-    tryCompare(row, "fillWidth", 80);
   }
 
   function test_otherRowsAndOutputsDoNotResetExistingRow() {

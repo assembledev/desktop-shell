@@ -35,7 +35,6 @@ Scope {
   property int viewYear: today.getFullYear()
   property int monthDirection: 1
   readonly property bool currentMonth: viewMonth === today.getMonth() && viewYear === today.getFullYear()
-  readonly property bool portraitMode: Number(window.screen?.width || 0) > 0 && Number(window.screen?.width || 0) < Number(window.screen?.height || 0)
 
   function resetToToday() {
     monthTransition.stop();
@@ -158,7 +157,6 @@ Scope {
       }
 
       FocusScope {
-        id: focusLayer
         anchors.fill: parent
         focus: root.open
 
@@ -346,7 +344,6 @@ Scope {
                 }
 
                 MonthGrid {
-                  id: monthGrid
 
                   Layout.fillWidth: true
                   Layout.fillHeight: true

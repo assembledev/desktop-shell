@@ -19,13 +19,13 @@ PYTHON
 printf '#!%s\n' "$(command -v bash)" >"$test_root/backend"
 cat >>"$test_root/backend" <<'BACKEND'
 set -eu
+test "$1" = clipboard
 case "$2" in
-  list-json)
+  list)
     printf 'list\n' >>"$TEST_LIST_LOG"
     generation="$(wc -l <"$TEST_LIST_LOG")"
     printf '[{"entryId":"fixture","label":"Example","kind":"text","dimensions":"","image":false,"size":7,"generation":%s}]\n' "$generation"
     ;;
-  watch) exec sleep 60 ;;
   delete)
     printf 'delete %s\n' "$3" >>"$TEST_ACTION_LOG"
     [ "$3" != failed ]
@@ -40,6 +40,8 @@ esac
 BACKEND
 chmod +x "$test_root/backend"
 export DESKTOP_SHELL_BACKEND="$test_root/backend"
+export TEST_DB_FILE="$test_root/history.db"
+export DESKTOP_SHELL_CLIPBOARD_DB="$TEST_DB_FILE"
 export TEST_ACTION_LOG="$test_root/actions"
 export TEST_LIST_LOG="$test_root/lists"
 : >"$TEST_ACTION_LOG"

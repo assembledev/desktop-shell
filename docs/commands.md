@@ -8,11 +8,11 @@ Run `desktop-shell help` for the primary interface, `desktop-shell <command>
 --help` or `desktop-shell help <command>` for a topic, and `desktop-shell
 help-all` for all topics. Help works without a valid configuration or running
 session.
-
-The `audio`, `wifi`, `media`, `dnd`, `notifications`, and profile-state commands
-return JSON through the running shell's native models. They require a running
-shell built from the matching package and do not start or restart it. An absent
-shell, missing command endpoint, or malformed IPC reply returns exit status 3.
+Structured queries print JSON. `audio`, `wifi`, `media`, `network status`, `dnd`,
+`notifications`, and `profile status` read the running shell's models. They do
+not start the service. Missing or invalid replies from these models exit with
+status 3. A bare state query such as `audio` means `audio status`. Use explicit
+actions for surfaces: `launcher` shows help; `launcher open` opens it.
 
 ## Lifecycle
 
@@ -22,7 +22,9 @@ shell, missing command endpoint, or malformed IPC reply returns exit status 3.
 | `desktop-shell start --foreground` | Run Quickshell in the current terminal |
 | `desktop-shell stop` | Stop the user service |
 | `desktop-shell restart` | Restart the user service |
+| `desktop-shell --version` | Print CLI version and build path |
 | `desktop-shell status` | Print the service state |
+| `desktop-shell status --json` | Inspect service activity, IPC readiness and running build |
 | `desktop-shell logs` | Show the last 200 service log lines |
 | `desktop-shell logs --follow` | Follow service logs |
 | `desktop-shell doctor` | Check configuration, service, shell IPC, and browser-tab readiness |
@@ -34,30 +36,32 @@ shell IPC is unavailable, or enabled browser-tab state is inconsistent. Probes
 have bounded timeouts and do not initialize runtime state. A closed browser is
 reported as disconnected without failing an otherwise healthy shell. See
 [browser-tab diagnostics](browser-tabs.md) for bridge states.
-`restart` restarts the shell user service.
 
-`run` and `lock-run` are service implementation commands. Use
-`start --foreground` for interactive debugging instead of calling `run`
-directly.
+`status --json` reports `service` (systemd state) and `ready` (responsive shell IPC)
+separately. Compare the CLI's `version` and `build` with `running`. `matches` compares
+the exact build paths, not just version numbers. Both `running` and `matches` are
+null when the running build cannot identify itself. A foreground shell can be
+ready without an active service.
 
 ## Shell surfaces
+
+Opening or toggling a surface may start the service. A close request never
+starts it. Closing an absent shell succeeds; other IPC failures are errors.
 
 ### Control center
 
 ```console
-$ desktop-shell toggle
-$ desktop-shell open
-$ desktop-shell close
-$ desktop-shell wifi-page
-$ desktop-shell bluetooth-page
-$ desktop-shell display-page
-$ desktop-shell audio-page
+$ desktop-shell center toggle
+$ desktop-shell center open
+$ desktop-shell center close
+$ desktop-shell center wifi
+$ desktop-shell center bluetooth
+$ desktop-shell center display
+$ desktop-shell center audio
 ```
 
-The first invocation starts the user service when necessary. `wifi-page` and
-`bluetooth-page` open the control center directly on the corresponding page;
-`display-page` opens the connected-output and layout controls; `audio-page`
-opens output/input devices and application audio streams.
+Use a page name to open the corresponding controls directly. `center display`
+opens connected outputs and layouts; `center audio` opens devices and streams.
 
 The [user guide](user-guide.md#use-the-bar-and-control-center) covers page
 controls. Unconfirmed changes revert after 20 seconds. **Keep** checks the
@@ -72,7 +76,7 @@ before repairing it or moving it aside to start with an empty profile list.
 On NixOS, the footer shows the running closure's local-store registration time
 and whether it matches a retained system generation (`switch`) or differs
 (`test`). This is inferred from current store state, not a rebuild history.
-`desktop-shell system status-json` exposes the same read-only result through
+`desktop-shell system status` exposes the same read-only result through
 the host Nix CLI and local Nix daemon, without network access. If the daemon or
 its metadata API is unavailable, the date remains unavailable.
 
@@ -82,7 +86,9 @@ The network popover shows the active Wi-Fi or Ethernet uplink, addresses,
 gateways, DNS, link rate, and current traffic. Click an address to copy it;
 click the connection header to open Wi-Fi settings.
 
-Details, traffic, and ping refresh every two seconds while open. Ping targets
+Opening the popover immediately requests details. Device, route, address and
+IP configuration changes trigger a refresh. Traffic and ping refresh every
+two seconds while open. Ping targets
 `1.1.1.1` through normal routing, including VPNs. Public IPv4 is queried from
 `https://ip.me` on opening and every 30 seconds while open; that service sees
 your public or VPN egress IP. Closing the popover stops probes and clears its
@@ -93,13 +99,13 @@ reported separately from link connectivity.
 $ desktop-shell network open
 $ desktop-shell network close
 $ desktop-shell network toggle
-$ desktop-shell network status-json
+$ desktop-shell network status
 ```
 
-`status-json` reads the shared model without starting probes or the service.
+`status` reads the shared model without starting probes or the service.
 Connection details are cached and may be absent until the popover is opened.
-The bar's physical-uplink identity also refreshes when native device state
-changes and every ten seconds. Networking requires a running NetworkManager;
+The bar tracks the uplink through device and default route changes even while
+the popover is closed. Networking requires a running NetworkManager;
 the package supplies the read-only command-line tools used for details.
 
 ### Launcher
@@ -122,22 +128,16 @@ there without following them. Later application activation requests remain
 enabled.
 
 ```console
-$ desktop-shell profile list-json
+$ desktop-shell profile list
 $ desktop-shell profile apply <name>
-$ desktop-shell profile status-json <name>
-$ desktop-shell profile apply <name> --wait
+$ desktop-shell profile status <name>
 ```
 
-`apply` without `--wait` preserves asynchronous dispatch. `status-json` requests
-a fresh compositor snapshot and reports `open`, `placed`, `total`, `converged`,
-`entriesReady`, `applying`, `queued`, and `lastResult`. The last result describes
-the controller's dispatch, not completion of newly launched applications.
-
-`apply --wait` uses a 30-second verification budget and succeeds only after all
-configured applications have matching windows on their declared workspaces,
-with no pending apply for that profile. Missing windows, application startup
-failure, or placement that does not converge produce a nonzero exit status.
-Timing out does not cancel application launches or undo window moves.
+`profile list` reads configuration without the shell. `apply` starts the service
+if needed and returns when the launcher accepts the request, not when every
+window has opened. `status` uses current Hyprland windows without requesting a
+new snapshot. It reports `id`, `entriesReady`, `open`, `placed`, `total`, `converged`,
+`applying`, and `queued`.
 
 ### Window switcher
 
@@ -173,25 +173,33 @@ steps followed by `alttab commit` on release or `alttab cancel` on interruption.
 | Command | Description |
 | --- | --- |
 | `desktop-shell cheatsheet toggle` | Toggle the keybinding reference |
-| `desktop-shell pick` | Open the wallpaper picker |
+| `desktop-shell calendar open` | Open the calendar |
+| `desktop-shell power-menu open` | Show power actions without executing one |
+| `desktop-shell wallpaper open` | Open the wallpaper picker |
 | `desktop-shell lock` | Start or refocus the lock screen; wait for compositor confirmation, failing if unconfirmed within 10 seconds after startup |
 | `desktop-shell lock status` | Print `true` only when the compositor has confirmed the session lock, otherwise `false` |
 | `desktop-shell clipboard open` | Open clipboard history |
 | `desktop-shell clipboard close` | Close clipboard history |
 | `desktop-shell clipboard toggle` | Toggle clipboard history |
+| `desktop-shell clipboard list` | List clipboard entries, including private content |
+| `desktop-shell clipboard copy <id>` | Copy an entry |
+| `desktop-shell clipboard delete <id>` | Remove an entry |
+| `desktop-shell clipboard wipe` | Clear the entire history |
 | `desktop-shell focus on` | Hide the bar and persist focus mode |
 | `desktop-shell focus off` | Leave focus mode and show the bar |
 | `desktop-shell bar show` | Reveal the bar |
 | `desktop-shell bar hide` | Conceal the bar |
+| `desktop-shell focus status` | Report persisted `enabled` and live `barVisible` (null if absent) |
+
+Calendar, power menu and cheat sheet support `open`, `close` and `toggle`.
+Bar visibility can change independently of the saved focus mode.
 
 ## Audio, Wi-Fi, media and notifications
 
 ### Audio
 
 ```console
-$ desktop-shell audio status-json
-$ desktop-shell audio devices-json
-$ desktop-shell audio streams-json
+$ desktop-shell audio status
 $ desktop-shell audio volume 35
 $ desktop-shell audio mute on input
 $ desktop-shell audio volume 60 <node-name-or-id>
@@ -208,18 +216,15 @@ Volume uses percentages from 0 to 150 and preserves mute. `audio mute` accepts
 and only a hardware/device node of that direction. It changes the PipeWire
 preference. Existing application streams may keep their current routing.
 
-Queries return defaults, devices and streams, including names, IDs, readiness,
-volume and mute. All-node inspection keeps the native tracker active for five
-seconds after the last request. Writes are issued once and succeed only after
-the requested state is observed, with a three-second observation budget after
-initial node synchronization. Success returns `{applied:true,node:...}`. A
-failure/timeout does not undo a request that may still take effect.
+`audio status` lists defaults, devices and streams with IDs, readiness, volume
+and mute state. It tracks all nodes for five seconds. Writes target one node
+and return `{accepted:true,...}` without polling for a state change. Inspect
+status separately to check the resulting state.
 
 ### Wi-Fi
 
 ```console
-$ desktop-shell wifi status-json
-$ desktop-shell wifi networks-json
+$ desktop-shell wifi status
 $ desktop-shell wifi scan
 $ desktop-shell wifi on
 $ desktop-shell wifi connect "Saved network"
@@ -227,27 +232,30 @@ $ desktop-shell wifi disconnect "Saved network"
 ```
 
 These commands use the control center's NetworkManager adapter and network
-model. `status-json` includes availability, hardware block, radio state, current
+model. `status` includes availability, hardware block, radio state, current
 SSID, signal, busy/scanning state and cached networks. Signals are percentages.
-`networks-json` returns the cached network list without starting a scan.
 
 `scan` enables discovery for 15 seconds, then releases it unless the Wi-Fi page
 still needs scanning. `connect` accepts a unique visible saved SSID; authenticate
-new networks through `wifi-page`. No password is accepted on the command line.
+new networks through `center wifi`. No password is accepted on the command line.
 `off` disables Wi-Fi and may disconnect this machine.
 
 Actions return `{accepted:true,...}` for the request. Connection, radio and
-scan completion are asynchronous; inspect `status-json` for the resulting state.
+scan completion are asynchronous; inspect `status` for the resulting state.
 A disabled, blocked, busy or unavailable adapter produces a clear error.
 
 ### Media
 
 ```console
-$ desktop-shell media status-json
-$ desktop-shell media players-json
+$ desktop-shell media status
+$ desktop-shell media show
 $ desktop-shell media pause
 $ desktop-shell media next org.mpris.MediaPlayer2.example
 ```
+
+`show` repeats the [Now Playing popup](user-guide.md#use-the-bar-and-control-center)
+for the current track without changing playback. It restarts the usual timer
+and respects Do Not Disturb and open panels. It fails if there is no current track.
 
 Controls are `play`, `pause`, `toggle`, `stop`, `next`, and `previous`. The
 optional player is its exact MPRIS D-Bus name; omission selects the same active
@@ -260,18 +268,19 @@ state separately to observe completion.
 ### DND and notification history
 
 ```console
-$ desktop-shell dnd status-json
+$ desktop-shell dnd status
 $ desktop-shell dnd on
 $ desktop-shell dnd off
 $ desktop-shell dnd toggle
-$ desktop-shell notifications status-json
-$ desktop-shell notifications list-json
+$ desktop-shell notifications status
+$ desktop-shell notifications list
 $ desktop-shell notifications dismiss <id>
 $ desktop-shell notifications clear
 ```
 
 DND commands share the UI's persisted preference and return `{dnd,count}`.
-Notification text is returned only by explicit `list-json`, with IDs, application,
+`dnd toggle` flips it in one operation in the shell.
+Notification text is returned only by explicit `list`, with IDs, application,
 summary, body and capture time in epoch milliseconds. History excludes transient
 notifications. `dismiss` addresses a current ID and fails when it no longer
 exists. `clear` uses the UI's existing undo window and final-dismiss behavior.
@@ -302,7 +311,7 @@ automatic critical-battery actions.
 
 ## Volume shortcuts and brightness
 
-The volume commands operate on the default PipeWire output through `pamixer`:
+Volume shortcuts use `pamixer` on the default output even when the shell is stopped:
 
 ```console
 $ desktop-shell volume up
@@ -314,17 +323,19 @@ Brightness uses a kernel backlight when one is usable, then DDC/CI when a
 writable monitor is detected:
 
 ```console
-$ desktop-shell brightness capabilities-json
+$ desktop-shell brightness capabilities
 $ desktop-shell brightness get
 $ desktop-shell brightness set 65
 $ desktop-shell brightness up
 $ desktop-shell brightness down
 ```
 
-For DDC/CI, `capabilities-json` includes `valuePath`, the atomically updated
+For kernel backlights, `capabilities` includes the current `percent`
+(or `null` if the read failed). The UI follows udev change events.
+
+For DDC/CI, `capabilities` includes `valuePath`, the atomically updated
 brightness cache. `get` initializes it; brightness writes update it. The UI
-watches this file for changes instead of polling it. Kernel backlights use
-udev change events.
+and `brightness watch` follow file changes without polling.
 
 `idle-dim` and `idle-restore` are intended for an idle daemon. Restore returns
 to the exact value captured by the preceding dim operation.
@@ -335,17 +346,19 @@ These commands expose the wallpaper picker and background selection to scripts.
 
 | Command | Description |
 | --- | --- |
-| `desktop-shell list-json` | List images in the configured wallpaper directory |
-| `desktop-shell current` | Print the selected wallpaper path |
-| `desktop-shell set <path>` | Select and apply an image |
-| `desktop-shell apply` | Reapply the selected image |
-| `desktop-shell preview <path>` | Apply a transient picker preview |
+| `desktop-shell wallpaper open` | Open the picker |
+| `desktop-shell wallpaper close` | Close the picker |
+| `desktop-shell wallpaper list` | List images in the configured wallpaper directory |
+| `desktop-shell wallpaper current` | Print the selected wallpaper path |
+| `desktop-shell wallpaper set <path>` | Select and apply an image |
+| `desktop-shell wallpaper reload` | Reapply the selected image |
+| `desktop-shell wallpaper preview <path>` | Apply a transient picker preview |
 
 The picker scans the configured wallpaper directory recursively and skips
 `.svg` and `.svgz` files. It waits for every connected output to load the image
 before saving it. When invoked directly, `set` accepts an explicit readable
 image path, saves it atomically, and lets the shell load it asynchronously.
-`apply` re-reads the saved selection. Optional greeter synchronization is best
+`reload` re-reads the saved selection. Optional greeter synchronization is best
 effort.
 
 ## Configuration and IPC
@@ -353,14 +366,16 @@ effort.
 ```console
 $ desktop-shell config path
 $ desktop-shell config show
-$ desktop-shell ipc list
-$ desktop-shell ipc call <target> <method> [arguments...]
+$ desktop-shell debug ipc list
+$ desktop-shell debug ipc call <target> <method> [arguments...]
+$ desktop-shell debug lock-preview open
+$ desktop-shell debug lock-preview close
 ```
 
-`config show` prints the fully generated JSON consumed by the running shell.
-The IPC commands are a debugging interface to Quickshell and may change when a
-QML surface is refactored; use the named shell commands in keybindings and
-scripts.
+`config show` prints the selected configuration. The `debug` interfaces can change
+with the QML implementation. Lock preview **does not lock** the session. Use
+named public commands in bindings and scripts; `internal` helpers are private
+to the service and its UI.
 
 ## Configured network controls
 
@@ -368,12 +383,15 @@ Each bar network control has a configured ID. Use it to query or toggle the
 provider:
 
 ```console
+$ desktop-shell network-control list
 $ desktop-shell network-control status <id>
 $ desktop-shell network-control toggle <id>
 $ desktop-shell network-control select <id> <profile-id>
 ```
 
-`status` reads the selected provider and `toggle` requests its state change.
+`list` returns IDs, labels and supported operations without running a provider
+or exposing its commands. `status` reads the selected provider and `toggle`
+requests its state change.
 [Network controls](configuration.md#network-controls) supports built-in Tailscale,
 system-service providers and custom command pairs. Tailscale reads LocalAPI and
 uses the existing operator's CLI rights; an inactive daemon requires the configured
@@ -388,7 +406,7 @@ prefix. The provider determines how selection changes the connection.
 ## Browser bridge
 
 ```console
-$ desktop-shell browser-tabs state-path
+$ desktop-shell debug browser-tabs state-path
 ```
 
 This prints the runtime snapshot path. `browser-tabs activate ...` is an
@@ -398,7 +416,7 @@ for installation and privacy details.
 ## Tailscale peers and Taildrop
 
 ```console
-$ desktop-shell tailscale status-json
+$ desktop-shell tailscale status
 $ desktop-shell tailscale open
 $ desktop-shell tailscale close
 $ desktop-shell tailscale toggle
@@ -407,7 +425,7 @@ $ desktop-shell tailscale send <peer-id> <file> [files...]
 $ desktop-shell tailscale receive <inbox-name> <absolute-destination>
 ```
 
-`status-json` reads daemon status, peer addresses, tags, routes, Taildrop
+`status` reads daemon status, peer addresses, tags, routes, Taildrop
 eligibility, and waiting files. Use a peer's stable `id` for `ping` and `send`.
 Status queries and file transfers work without a running shell.
 
@@ -463,9 +481,6 @@ again can produce a new alert. Files remain in the inbox until saved.
 
 ## Exit status
 
-Unknown public commands and invalid public arguments return `2` and print
-usage. Native-model command errors return `1`; unavailable or incompatible
-shell IPC returns `3`. Successful JSON writes explicitly distinguish observed
-`applied` state from asynchronously `accepted` requests. Backend inspection
-and device commands return the underlying failure status, except where an
-unavailable optional service is reported as empty state.
+Invalid usage returns `2`. Model errors return `1`; unavailable or invalid
+model IPC returns `3`. An accepted request does not guarantee completion.
+Device commands can also return the underlying tool's failure status.

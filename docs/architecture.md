@@ -6,7 +6,7 @@ to the runtime. Hyprland is the compositor integration.
 
 ## Processes and lifecycle
 
-`desktop-shell.service` runs `desktop-shell run`, which starts `src/shell.qml`.
+`desktop-shell.service` runs `desktop-shell start --foreground`, which starts `src/shell.qml`.
 That process owns bars, the launcher and switcher, the control center and
 notification server, clipboard and wallpaper pickers, and media notifications.
 Its systemd lifetime follows the configured graphical-session target.
@@ -26,13 +26,23 @@ outlive a shell restart.
 | --- | --- |
 | Entry points | `src/shell.qml`, `src/lock.qml`, `src/greeter.qml` |
 | UI and interaction | `src/modules/` |
-| CLI routing | `src/backend/desktop-shell.sh` |
-| Device, session, and file operations | `src/backend/lib/` |
+| Command entry point | `src/backend/main.rs` |
+| Clipboard list conversion and network snapshots | `src/backend/clipboard.rs` and `src/backend/network.rs` (Rust) |
+| Network controls, Tailscale and Taildrop | `src/backend/providers.rs` and `src/backend/tailscale/` |
+| Brightness and Bluetooth | `src/backend/brightness.rs`, `src/backend/brightness/ddc.rs` and `src/backend/bluetooth.rs` |
+| Display layouts, profiles and rollback | `src/backend/display/` (Rust) |
+| Configuration and Quickshell startup | `src/backend/config.rs` and `src/backend/startup.rs` |
+| Shell actions | `src/backend/actions.sh` and `src/backend/lib/` |
 | Compositor helpers | `src/hyprland/` |
 | Package and runtime dependencies | `nix/package.nix` |
 | User configuration and services | `nix/home-manager-module.nix` |
 | System PAM and greeter | `nix/nixos-module.nix` |
 | Browser bridge | `browser-extension/`, `nix/browser-tab-bridge.nix` |
+
+The Rust executable validates commands and handles structured data. It
+replaces itself with Bash for shell actions. QML calls packaged tools directly
+when no shell logic is needed. The service and QML use private `internal`
+commands for tasks such as startup checks, subscriptions and device sessions.
 
 Keep presentation and interaction state in QML. Use the backend for device
 commands, file operations, environment discovery, and validated display
@@ -44,7 +54,8 @@ come from their live services.
 
 `HyprlandAdapter.qml` centralizes compositor operations. Authoritative
 `j/clients` snapshots from Hyprland's request socket supply window identity and
-geometry. Quickshell's persistent model supplies change events. The bars and
+geometry. The bar and lock indicators use the same socket reader to query
+`j/devices` on keyboard layout changes. Quickshell supplies change events. The bars and
 switcher share the desktop-entry identity index in `ApplicationIndex.qml`.
 `LauncherSearch.js` indexes visible applications and clients when they change,
 then filters and ranks that index as the user types. `LauncherHistory.qml` owns
@@ -52,8 +63,8 @@ the usage file and merges launches that arrive during its initial read.
 
 `ProfileController.qml` launches and places profile applications. It serializes
 moves using compositor events and uses standard desktop-entry metadata for
-window identity. The CLI's profile inspection takes a separate snapshot;
-launch acceptance and verified placement are distinct results.
+window identity. Profile status uses the current Hyprland window model.
+Launch acceptance and placement are distinct results.
 An apply that encounters an earlier launch still opening retains its workspace
 targets and waits within that launch's reservation deadline before proceeding.
 
@@ -78,6 +89,13 @@ center closes.
 `ControlCenter.qml` coordinates panel navigation. Its audio, Bluetooth,
 brightness, display and Wi-Fi models live across page changes. The settings
 pages load on demand.
+
+`DisplayModel.qml` reads monitor state when the page opens and immediately
+after a layout operation. The display helper uses Hyprland's request socket
+and serializes changes with a runtime lock. It arms a systemd user timer
+before applying a test layout, so rollback survives the shell exiting.
+**Keep** verifies the connected displays and their live settings before
+saving the profile by physical identity, not connector name.
 
 `RamState.qml` reads `/proc/meminfo` asynchronously inside Quickshell. It
 publishes `MemTotal - MemAvailable` every five seconds while at least one
@@ -115,6 +133,9 @@ grab; closing releases input immediately even while the card fades. External
 choosers suspend the grab and hide the content without unmapping the layer,
 then restore the original input intent on return. Without the native grab,
 the layer retains its output-local dismissal area and keyboard-focus policy.
+When another task takes over an output, the launcher, cheat sheet and pickers
+unmap immediately so their exit cannot interrupt the incoming focus grab.
+
 Per-output views present their assigned notifications and OSD items without
 duplicating models or polling. The notification model reads the per-output
 task map to decide which popups to present or retire. This leaves sound and
@@ -151,21 +172,25 @@ UPower, and Hyprland. The shell owns one wallpaper layer per output and loads
 images asynchronously. Picker previews update those layers. A confirmed
 selection writes the saved path for the desktop, lock screen, and optional
 greeter integration. cliphist stores clipboard content.
-Optional Tailscale controls use LocalAPI for status and peers and the CLI for
-supported actions.
+The Tailscale badge and peer list share one LocalAPI status request. The
+backend streams Taildrop files over the daemon's Unix socket and uses the
+Tailscale CLI for `up` and `down`. The shell can cancel an inbox watch or
+upload by stopping the process that owns the socket.
 
 `BluetoothModel.qml` observes adapter and device changes through Quickshell.
 It owns the temporary pairing and discovery session during **Add device**.
-The host pairing agent handles authentication, and the backend owns
-radio actions.
+The host pairing agent handles authentication. The backend controls
+the radio and runs pairing and connection commands. A pairing session
+restores private mode on close, end of input or termination.
 
 The network popover follows physical uplink changes from NetworkManager and
-kernel route events. It watches IP configuration and reads interface counters
-while open, then stops the diagnostics when dismissed. VPN routes do not
-replace the displayed Wi-Fi or Ethernet link.
+kernel route events. One D-Bus snapshot provides device and connection details.
+The shell selects the Wi-Fi or Ethernet device with the lowest main-table
+default route metric, checking IPv4 before IPv6. VPN routes do not replace the
+displayed link. The popover watches IP configuration and reads interface
+counters while open, then stops the diagnostics when dismissed.
 
-`lib/commands.sh` exposes semantic JSON endpoints through the existing QML
-owners for audio, Wi-Fi, media, notifications, and profiles. Reads do not open
+`src/backend/ipc.rs` requests JSON directly from the QML models for audio, Wi-Fi, media, notifications, and profiles. Reads do not open
 panels or start the service. Producers, consumers, tests, and documentation
 share these contracts; change them together.
 
@@ -177,11 +202,11 @@ setup, operator rights, secrets, and privileged helpers. See
 
 ## Configuration and packaging
 
-Home Manager serializes typed options into one JSON file. The backend resolves
-that file through `lib/config-environment.jq` and passes values as NUL-delimited
-data, without evaluating shell code. It merges partial themes with the palette
-from `nix/theme.nix`. The theme and shell configuration are singletons in each
-Quickshell process.
+Home Manager serializes typed options into one JSON file. Commands that need
+configuration read it once. Shell and lock startup merge partial themes with
+the palette from `nix/theme.nix` and pass environment values directly to
+Quickshell. The network controls and cheat sheet watch the configuration file
+for changes.
 
 `nix/package.nix` assembles the QML tree, backend, defaults, and Lua files. Its
 wrapper supplies runtime commands and immutable source paths. Backend commands
@@ -201,9 +226,11 @@ launcher usage, telemetry, wallpaper selection, and confirmed display profiles. 
 launcher history stores desktop-entry IDs, counts, and timestamps. Invalid or
 missing state is treated as empty where it can be rebuilt.
 
-Clipboard watchers write directly to cliphist. The picker reads history when
-opened and watches the database for changes while visible. Image previews are
-decoded into memory for visible rows.
+Clipboard watchers write directly to cliphist. At startup the shell asks
+cliphist for its database path. The picker watches that path before listing
+entries through the clipboard helper, so writes during opening trigger a
+refresh. It stops watching on close and clears the list after the exit
+animation. Recycled rows discard their image previews before reuse.
 
 Transient IPC, browser-tab snapshots, and display rollback data live below
 `$XDG_RUNTIME_DIR/desktop-shell/`. The browser bridge's permissions, lifetime,

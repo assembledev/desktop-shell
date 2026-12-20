@@ -22,7 +22,8 @@ Scope {
     onRemoved: root.cancel()
   }
   HyprlandAdapter { id: hyprland }
-  HyprlandClientSnapshot {
+  HyprlandSnapshot {
+    query: "clients"
     id: clientSnapshot
     onSucceeded: function(clients) { root.acceptClientSnapshot(clients); }
     onFailed: function(reason) { root.rejectClientSnapshot(reason); }
@@ -48,9 +49,8 @@ Scope {
   readonly property var workspaceRows: SwitcherLayout.workspaceRows(workspaceItems)
   readonly property int panelInset: 16
   readonly property int cardGap: 12
-  readonly property size outputSize: Qt.size(placement.screen?.width || 0, placement.screen?.height || 0)
   readonly property int availableWidth: {
-    const width = outputSize.width || 1440;
+    const width = placement.screen?.width || 1440;
     return width - Math.min(64, width * 0.1);
   }
   readonly property int rowCapacity: Math.max(1, Math.floor((availableWidth - 2 * panelInset + cardGap) / (222 + cardGap)))
@@ -111,10 +111,18 @@ Scope {
     return indexed;
   }
 
-  onOutputSizeChanged: {
-    if (open) {
-      Hyprland.refreshMonitors();
-      refreshTimer.restart();
+  // A monitor snapshot also writes the active workspace. Requesting one on
+  // Alt-Tab can overwrite a newer focus event when Alt is released quickly.
+  Variants {
+    model: Quickshell.screens
+    Connections {
+      required property ShellScreen modelData
+      target: modelData
+      function onGeometryChanged() {
+        Hyprland.refreshMonitors();
+        if (root.open)
+          Qt.callLater(root.refreshState);
+      }
     }
   }
 
@@ -153,6 +161,13 @@ Scope {
 
   function windowByAddress(address) {
     return windowsByAddress[String(address || "")] ?? null;
+  }
+
+  function windowTitle(win) {
+    if (!win)
+      return "Windows";
+    const live = captureSourcesByAddress[addressOf(win)];
+    return (live?.title ?? win.title) || win.class || "Window";
   }
 
   function windowsForWorkspace(workspace) {
@@ -467,7 +482,7 @@ Scope {
   }
 
   function acceptClientSnapshot(clients) {
-    if (stateRefreshQueued) {
+    if (!open || stateRefreshQueued) {
       finishClientSnapshot();
       return;
     }
@@ -489,11 +504,11 @@ Scope {
     const queued = stateRefreshQueued;
     stateRefreshQueued = false;
     if (queued && open)
-      Qt.callLater(function() { if (root.open) refreshState(); });
+      Qt.callLater(root.refreshState);
   }
 
   function refreshState() {
-    if (!clientSnapshot.request())
+    if (open && !clientSnapshot.request())
       stateRefreshQueued = true;
   }
 
@@ -586,7 +601,6 @@ Scope {
       return;
     selectedAddress = address;
     hyprland.moveWindowToWorkspace(address, workspace);
-    refreshTimer.restart();
   }
 
   function swapWindow(address, targetAddress) {
@@ -594,12 +608,11 @@ Scope {
       return;
     selectedAddress = address;
     hyprland.swapWindow(address, targetAddress);
-    refreshTimer.restart();
+    Qt.callLater(root.refreshState);
   }
 
   function closeWindow(address) {
     hyprland.closeWindow(address);
-    refreshTimer.restart();
   }
 
   function finishDrag() {
@@ -623,12 +636,6 @@ Scope {
   }
 
   Timer {
-    id: refreshTimer
-    interval: 160
-    onTriggered: root.refreshState()
-  }
-
-  Timer {
     id: presentationTimer
     // A tap switches immediately without ever constructing the overview.
     // Holding Alt presents the visual navigator after the tap/hold boundary.
@@ -638,7 +645,6 @@ Scope {
         return;
       root.open = true;
       Hyprland.refreshWorkspaces();
-      Hyprland.refreshMonitors();
       root.refreshState();
     }
   }
@@ -655,8 +661,6 @@ Scope {
         || (event.name === "custom" && event.data === "desktop-shell:workspace-layout");
       if (layoutChanged)
         Hyprland.refreshWorkspaces();
-      if (root.open && event.name === "configreloaded")
-        Hyprland.refreshMonitors();
       if (event.name === "closewindow") {
         const address = HyprlandWindow.normalizedAddress(event.data);
         root.replaceFocusOrder(root.focusOrder.filter(item => item !== address));
@@ -665,13 +669,20 @@ Scope {
           root.repairSelection();
         }
       }
-      if (root.open && (layoutChanged
-          || ["openwindow", "closewindow", "movewindowv2", "windowtitlev2", "changefloatingmode"].includes(event.name))) {
-        if (clientSnapshot.pending)
-          root.stateRefreshQueued = true;
-        else
-          refreshTimer.restart();
+      if (!root.open)
+        return;
+      if (event.name === "windowtitlev2") {
+        // The preview already tracks the live title for Wayland toplevels.
+        const address = HyprlandWindow.normalizedAddress(event.data.split(",", 1)[0]);
+        if (root.captureSourcesByAddress[address])
+          return;
+      } else if (!layoutChanged && !["openwindow", "closewindow", "movewindowv2", "changefloatingmode"].includes(event.name)) {
+        return;
       }
+      if (clientSnapshot.pending)
+        root.stateRefreshQueued = true;
+      else
+        Qt.callLater(root.refreshState);
     }
   }
 
@@ -679,7 +690,6 @@ Scope {
 
   PanelWindow {
     screen: placement.screen
-    id: switcherWindow
     visible: surfaceTransition.presented && placement.screen !== null
     color: "transparent"
     exclusiveZone: 0
@@ -700,7 +710,6 @@ Scope {
       anchors.fill: parent
       active: surfaceTransition.presented
       sourceComponent: Rectangle {
-        id: switcherSurface
         color: Theme.surfaceScrim
         opacity: surfaceTransition.progress
         focus: true
@@ -803,7 +812,7 @@ Scope {
 
               Text {
                 Layout.fillWidth: true
-                text: root.selectedWindow?.title || root.selectedWindow?.class || "Windows"
+                text: root.windowTitle(root.selectedWindow)
                 color: Theme.textPrimary
                 font.family: Theme.uiFontFamily
                 font.pixelSize: 17

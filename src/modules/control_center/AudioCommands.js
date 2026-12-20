@@ -50,35 +50,50 @@ function setVolume(node, fraction, unmute) {
   return true;
 }
 
-function command(service, action, selector, value) {
+// Volume keys preserve mute and never increase the output above 100%.
+function stepVolume(node, delta) {
+  if (!node?.ready || !node.audio)
+    return;
+  const current = node.audio.volume;
+  if (delta > 0 && current >= 1)
+    return;
+  const next = Math.max(0, current + delta);
+  setVolume(node, delta > 0 ? Math.min(1, next) : next, false);
+}
+
+function command(service, action, selector, value, defer) {
   if (!service.ready)
     return failure("not-ready", "PipeWire is not ready");
   const node = select(service, selector);
   if (!node)
     return failure("not-found", "No unique audio node matches the target");
-  if (!node.ready)
-    return failure("not-ready", "Audio node is not ready");
+
+  let write;
   if (action === "volume") {
     const percent = Number(value);
-    if (String(value).trim().length === 0 || !setVolume(node, percent / 100, false))
+    if (!String(value).trim() || !Number.isFinite(percent) || percent < 0 || percent > 150)
       return failure("invalid-argument", "Volume must be between 0 and 150 percent");
-    return { accepted: true, target: String(node.id), name: String(node.name), volume: percent };
-  }
-  if (action === "mute") {
+    write = () => setVolume(node, percent / 100, false);
+  } else if (action === "mute") {
     if (!["on", "off", "toggle"].includes(value))
       return failure("invalid-argument", "Mute must be on, off or toggle");
-    const muted = value === "toggle" ? !node.audio.muted : value === "on";
-    node.audio.muted = muted;
-    return { accepted: true, target: String(node.id), name: String(node.name), muted: muted };
-  }
-  if (action === "default") {
+    write = () => { node.audio.muted = value === "toggle" ? !node.audio.muted : value === "on"; };
+  } else if (action === "default") {
     if (node.isStream || !["output", "input"].includes(value) || node.isSink !== (value === "output"))
       return failure("invalid-argument", "Default target must be a device of the requested direction");
-    if (value === "output")
-      service.preferredDefaultAudioSink = node;
-    else
-      service.preferredDefaultAudioSource = node;
-    return { accepted: true, target: String(node.id), name: String(node.name), direction: value };
+    write = () => {
+      if (value === "output")
+        service.preferredDefaultAudioSink = node;
+      else
+        service.preferredDefaultAudioSource = node;
+    };
+  } else {
+    return failure("invalid-argument", "Unknown audio operation");
   }
-  return failure("invalid-argument", "Unknown audio operation");
+
+  if (node.ready)
+    write();
+  else
+    defer(node, write);
+  return { accepted: true, target: String(node.id), name: String(node.name) };
 }

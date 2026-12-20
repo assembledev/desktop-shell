@@ -1,3 +1,5 @@
+pragma ComponentBehavior: Bound
+
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -33,6 +35,10 @@ Scope {
       node.audio.muted = !node.audio.muted;
   }
 
+  function stepVolume(delta) {
+    AudioCommands.stepVolume(sink, delta);
+  }
+
   Timer {
     interval: 600
     running: true
@@ -45,6 +51,28 @@ Scope {
     objects: active || audioInspection.running ? Pipewire.nodes.values : [sink, source]
   }
 
+  // A non-default device or stream can be unbound while the mixer is closed.
+  // Wait for that node's first update, never for a replacement with the same ID.
+  Component {
+    id: pendingWrite
+    Scope {
+      id: pending
+      required property var node
+      required property var write
+      PwObjectTracker { objects: [pending.node] }
+      Timer { interval: 3000; running: true; onTriggered: pending.destroy() }
+      Connections {
+        target: pending.node
+        function onReadyChanged() {
+          if (pending.node?.ready) {
+            pending.write();
+            pending.destroy();
+          }
+        }
+      }
+    }
+  }
+
   IpcHandler {
     target: "audio"
     function status(): string {
@@ -52,8 +80,8 @@ Scope {
       return JSON.stringify(AudioCommands.snapshot(Pipewire));
     }
     function command(action: string, target: string, value: string): string {
-      audioInspection.restart();
-      return JSON.stringify(AudioCommands.command(Pipewire, action, target, value));
+      return JSON.stringify(AudioCommands.command(Pipewire, action, target, value,
+        (node, write) => pendingWrite.createObject(root, { node, write })));
     }
   }
 

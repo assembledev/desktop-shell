@@ -77,7 +77,7 @@ $ uwsm app -- firefox.desktop
 ```
 
 For a launch profile, check its configured entry IDs and workspaces with
-`desktop-shell profile status-json <name>`.
+`desktop-shell profile status <name>`.
 
 ## Wi-Fi, Bluetooth, audio, or wallpapers are unavailable
 

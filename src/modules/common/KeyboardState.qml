@@ -1,23 +1,24 @@
 import QtQuick
 import Quickshell
 import Quickshell.Hyprland
-import Quickshell.Io
 import "../config"
 
 Scope {
   id: root
 
-  property string backend: Quickshell.env("DESKTOP_SHELL_BACKEND")
-  property var data: ({ name: "", layout: "", index: -1 })
-  readonly property string label: Number(data.index) >= 0
-    ? ShellConfig.keyboardLayoutLabel(data.index) : "--"
+  property int layoutIndex: -1
+  readonly property string label: layoutIndex >= 0 ? ShellConfig.keyboardLayoutLabel(layoutIndex) : "--"
   property bool refreshPending: false
 
   function refresh() {
-    if (sample.running)
-      refreshPending = true;
+    refreshPending = !sample.request();
+  }
+
+  function finish(index) {
+    if (refreshPending)
+      refresh();
     else
-      sample.running = true;
+      layoutIndex = Number.isInteger(index) ? index : -1;
   }
 
   Timer {
@@ -36,24 +37,12 @@ Scope {
     }
   }
 
-  Process {
+  HyprlandSnapshot {
     id: sample
-    command: [root.backend, "bar", "keyboard-json"]
-    stdout: StdioCollector {
-      onStreamFinished: {
-        try {
-          const next = JSON.parse(text);
-          root.data = next && Number.isInteger(next.index) ? next : ({ index: -1 });
-        } catch (error) {
-          root.data = ({ index: -1 });
-        }
-      }
+    query: "devices"
+    onSucceeded: function(devices) {
+      root.finish(devices.keyboards.find(k => k.main === true)?.active_layout_index);
     }
-    onExited: {
-      if (root.refreshPending) {
-        root.refreshPending = false;
-        root.refresh();
-      }
-    }
+    onFailed: root.finish(-1)
   }
 }

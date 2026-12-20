@@ -31,7 +31,7 @@ Scope {
   }
   Process {
     id: collector
-    command: [root.backend, "bar", "vram-json"]
+    command: [root.backend, "internal", "bar", "vram"]
     onStarted: root.output = ""
     stdout: StdioCollector { onStreamFinished: root.output = text }
     onExited: function(code) {

@@ -36,7 +36,7 @@ $XDG_RUNTIME_DIR/desktop-shell/
 └── browser-tabs.sock
 ```
 
-The directory is mode `0700`. `desktop-shell run` creates it before starting
+The directory is mode `0700`. `desktop-shell start --foreground` creates it before starting
 QML, so the launcher can watch for a browser connection even when the browser
 starts later. The snapshot is removed when the browser-native connection closes.
 Activation requests include a per-connection session ID so stale launcher results
@@ -73,7 +73,7 @@ the add-on manager.
 After installation, restart the browser and verify the bridge:
 
 ```console
-$ desktop-shell browser-tabs state-path
+$ desktop-shell debug browser-tabs state-path
 ```
 
 The printed snapshot appears only while the extension is connected. If it does

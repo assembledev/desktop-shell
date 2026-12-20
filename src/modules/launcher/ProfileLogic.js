@@ -11,7 +11,7 @@ function applicationForEntryId(applications, entryId) {
 
 function matchingWindows(app, windows) {
   return (windows || []).filter(function(win) {
-    return LauncherSearch.appWindowManageableTechnicalIdentityScore(app, win) >= 0;
+    return LauncherSearch.appWindowIdentityScore(app, win) >= 0;
   });
 }
 

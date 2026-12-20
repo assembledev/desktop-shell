@@ -15,11 +15,9 @@ in
   inherit
     accent
     bgHover
-    bgHoverAlt
     bgMuted
     bgRaised
     bgSolid
-    bgToast
     border
     selectedBg
     ;
@@ -50,7 +48,6 @@ in
   surfaceScrim = withAlpha "46" bgSolid;
   surface = withAlpha "db" bgSolid;
   surfaceRaised = withAlpha "b8" bgRaised;
-  surfaceSoft = withAlpha "9f" bgRaised;
   surfaceHover = withAlpha "bd" bgHover;
   surfaceMuted = withAlpha "ad" bgMuted;
   surfaceMutedHover = withAlpha "bc" bgHoverAlt;

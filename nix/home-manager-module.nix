@@ -224,7 +224,6 @@ let
     else
       import ./package.nix {
         inherit pkgs;
-        source = ../.;
         inherit (cfg) hyprlandPackage;
       };
   builtinTailscale =
@@ -632,8 +631,8 @@ in
           ];
         };
         Service = {
-          ExecStart = "${command} run";
-          ExecStartPost = "${command} wait-ready";
+          ExecStart = "${command} start --foreground";
+          ExecStartPost = "${command} internal wait-ready";
           Restart = "on-failure";
           RestartSec = 1;
           TimeoutStartSec = 8;
@@ -677,7 +676,7 @@ in
         };
         Service = {
           Type = "oneshot";
-          ExecStart = "${command} bluetooth session-close";
+          ExecStart = "${command} internal bluetooth session-close";
           RemainAfterExit = true;
           TimeoutStartSec = 2;
         };

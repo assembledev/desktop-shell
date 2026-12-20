@@ -27,7 +27,7 @@ manager stay in your configuration.
   profiles, and optional browser-tab search.
 - A spatial Alt-Tab overview with live workspace previews and drag-to-workspace.
 - A control center for notifications, Wi-Fi, Bluetooth, PipeWire audio, displays,
-  brightness, and power controls.
+  and brightness.
 - Clipboard search, a wallpaper picker, media notifications, focus mode, and a
   keybinding reference.
 - A separate PAM-backed lock screen and an optional greetd login screen.

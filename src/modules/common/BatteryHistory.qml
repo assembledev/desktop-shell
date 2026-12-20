@@ -46,7 +46,7 @@ Scope {
 
   Process {
     id: history
-    command: [root.backend, "bar", "battery-analysis", JSON.stringify(root.currentSample)]
+    command: [root.backend, "internal", "bar", "battery-analysis", JSON.stringify(root.currentSample)]
     onExited: function(code) {
       if (code !== 0)
         console.warn("battery: could not update drain history");

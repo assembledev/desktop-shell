@@ -1,16 +1,23 @@
 {
   pkgs,
   lib ? pkgs.lib,
-  source ? ../.,
   hyprlandPackage ? pkgs.hyprland,
 }:
 
 let
-  sources = import ./source-files.nix { inherit lib source; };
-  defaultConfig = pkgs.writeText "desktop-shell-default-config.json" (
+  browserTabBridge = import ./browser-tab-bridge.nix { inherit pkgs; };
+  defaultConfig = pkgs.writeTextDir "share/desktop-shell/default-config.json" (
     builtins.toJSON (import ./default-config.nix)
   );
-  browserTabBridge = import ./browser-tab-bridge.nix { inherit pkgs source; };
+  qmlSource = lib.fileset.toSource {
+    root = ../src;
+    fileset = lib.fileset.unions [
+      ../src/modules
+      ../src/greeter.qml
+      ../src/lock.qml
+      ../src/shell.qml
+    ];
+  };
   qml =
     pkgs.runCommand "desktop-shell-qml"
       {
@@ -18,7 +25,7 @@ let
       }
       ''
         export LANG=C.UTF-8
-        mapfile -d $'\0' -t files < <(find ${sources.qml}/src -type f -name '*.qml' -print0)
+        mapfile -d $'\0' -t files < <(find ${qmlSource} -type f -name '*.qml' -print0)
         qmllint \
           --ignore-settings \
           --import error \
@@ -31,99 +38,87 @@ let
           -I ${pkgs.quickshell}/lib/qt-6/qml \
           "''${files[@]}"
 
-        mkdir -p "$out/share/desktop-shell/qml"
-        cp -R ${sources.qml}/src/modules "$out/share/desktop-shell/qml/modules"
-        cp \
-          ${sources.qml}/src/greeter.qml \
-          ${sources.qml}/src/lock.qml \
-          ${sources.qml}/src/shell.qml \
-          "$out/share/desktop-shell/qml/"
+        mkdir -p "$out/share/desktop-shell"
+        cp -R ${qmlSource} "$out/share/desktop-shell/qml"
       '';
   hyprland = pkgs.runCommand "desktop-shell-hyprland" { nativeBuildInputs = [ pkgs.lua5_4 ]; } ''
-    for file in ${sources.hyprland}/src/hyprland/*.lua; do luac -p "$file"; done
-    mkdir -p "$out/share/desktop-shell/hyprland"
-    cp ${sources.hyprland}/src/hyprland/*.lua "$out/share/desktop-shell/hyprland/"
-  '';
-  backend = pkgs.runCommand "desktop-shell-backend" { } ''
-    mkdir -p "$out/libexec/desktop-shell"
-    cp -R ${sources.backend}/src/backend/. "$out/libexec/desktop-shell/"
-    chmod +x "$out/libexec/desktop-shell/desktop-shell.sh"
-  '';
-  configPayload = pkgs.runCommand "desktop-shell-config" { } ''
+    for file in ${../src/hyprland}/*.lua; do luac -p "$file"; done
     mkdir -p "$out/share/desktop-shell"
-    install -Dm0644 ${defaultConfig} "$out/share/desktop-shell/default-config.json"
+    cp -R ${../src/hyprland} "$out/share/desktop-shell/hyprland"
   '';
-  payload = pkgs.symlinkJoin {
-    name = "desktop-shell-payload";
-    paths = [
-      qml
-      backend
-      hyprland
-      configPayload
+  backend = pkgs.rustPlatform.buildRustPackage {
+    pname = "desktop-shell";
+    version = (builtins.fromTOML (builtins.readFile ../src/backend/Cargo.toml)).package.version;
+    src = lib.fileset.toSource {
+      root = ../src/backend;
+      fileset = lib.fileset.unions [
+        ../src/backend/Cargo.toml
+        ../src/backend/Cargo.lock
+        (lib.fileset.fileFilter (file: file.hasExt "rs") ../src/backend)
+      ];
+    };
+    cargoLock.lockFile = ../src/backend/Cargo.lock;
+  };
+  scripts = lib.fileset.toSource {
+    root = ../src/backend;
+    fileset = lib.fileset.unions [
+      ../src/backend/actions.sh
+      ../src/backend/lib
     ];
   };
-  cli = pkgs.writeShellApplication {
-    name = "desktop-shell";
-    runtimeInputs =
-      with pkgs;
-      [
-        brightnessctl
-        bluez
-        cliphist
-        coreutils
-        curl
-        ddcutil
-        findutils
-        gawk
-        glib
-        gnugrep
-        gnused
-        imagemagick
-        inotify-tools
-        iproute2
-        iputils
-        iw
-        jq
-        libnotify
-        networkmanager
-        nix
-        pamixer
-        pipewire
-        procps
-        quickshell
-        systemd
-        util-linux
-        uwsm
-        wl-clipboard
-      ]
-      ++ [ hyprlandPackage ];
-    text = ''
-      export LC_ALL=C.UTF-8
-      export DESKTOP_SHELL_EXECUTABLE="$0"
-      export DESKTOP_SHELL_QML=${lib.escapeShellArg "${qml}/share/desktop-shell/qml"}
-      export DESKTOP_SHELL_DEFAULT_CONFIG=${lib.escapeShellArg "${configPayload}/share/desktop-shell/default-config.json"}
-      export DESKTOP_SHELL_BROWSER_BRIDGE=${lib.escapeShellArg "${browserTabBridge.host}/bin/desktop-shell-browser-bridge"}
-      export DESKTOP_SHELL_NOTIFICATION_SOUND=${lib.escapeShellArg "${pkgs.sound-theme-freedesktop}/share/sounds/freedesktop/stereo/message-new-instant.oga"}
-      exec ${pkgs.bash}/bin/bash ${backend}/libexec/desktop-shell/desktop-shell.sh "$@"
-    '';
-  };
+  runtime = lib.makeBinPath (
+    with pkgs;
+    [
+      bash
+      brightnessctl
+      bluez
+      cliphist
+      coreutils
+      curl
+      ddcutil
+      findutils
+      gawk
+      glib
+      imagemagick
+      inotify-tools
+      iproute2
+      iputils
+      jq
+      libnotify
+      networkmanager
+      nix
+      pamixer
+      pipewire
+      procps
+      quickshell
+      systemd
+      util-linux
+      uwsm
+      wl-clipboard
+      hyprlandPackage
+    ]
+  );
+  cli = pkgs.runCommand "desktop-shell-cli" { nativeBuildInputs = [ pkgs.makeBinaryWrapper ]; } ''
+    makeWrapper ${backend}/bin/desktop-shell "$out/bin/desktop-shell" \
+      --prefix PATH : "${runtime}" \
+      --set LC_ALL C.UTF-8 \
+      --set DESKTOP_SHELL_EXECUTABLE "$out/bin/desktop-shell" \
+      --set DESKTOP_SHELL_ACTIONS ${scripts}/actions.sh \
+      --set DESKTOP_SHELL_QML ${qml}/share/desktop-shell/qml \
+      --set DESKTOP_SHELL_DEFAULT_CONFIG ${defaultConfig}/share/desktop-shell/default-config.json \
+      --set DESKTOP_SHELL_BROWSER_BRIDGE ${browserTabBridge.host}/bin/desktop-shell-browser-bridge \
+      --set DESKTOP_SHELL_NOTIFICATION_SOUND ${pkgs.sound-theme-freedesktop}/share/sounds/freedesktop/stereo/message-new-instant.oga
+  '';
 in
 pkgs.symlinkJoin {
-  name = "desktop-shell";
+  inherit (backend) pname version;
   paths = [
     cli
-    payload
+    qml
+    hyprland
+    defaultConfig
   ];
-  passthru = {
-    inherit
-      backend
-      browserTabBridge
-      configPayload
-      hyprland
-      payload
-      qml
-      ;
-  };
+  passthru = { inherit browserTabBridge backend qml; };
   meta = {
     description = "A keyboard-first Quickshell desktop shell for Hyprland";
     license = lib.licenses.gpl3Plus;

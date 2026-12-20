@@ -79,10 +79,7 @@ export HYPRLAND_INSTANCE_SIGNATURE=explicit WAYLAND_DISPLAY=explicit-display
 ensure_hypr_env
 test ! -s "$HYPR_ENV_CALLS"
 
-# Discovery failures must stop runtime commands even inside an if condition,
-# where Bash disables implicit errexit handling in called functions.
-# shellcheck source=../src/backend/lib/commands.sh
-source "$source_root/src/backend/lib/commands.sh"
+# Ambiguous discovery must stop before contacting a shell.
 export HYPR_ENV_UNEXPECTED="$test_root/unexpected-ipc"
 printf '#!%s\n' "$(command -v bash)" >"$test_root/bin/quickshell"
 cat >>"$test_root/bin/quickshell" <<'MOCK'
@@ -93,7 +90,7 @@ chmod +x "$test_root/bin/quickshell"
 unset HYPRLAND_INSTANCE_SIGNATURE WAYLAND_DISPLAY
 printf '%s\n' "$two" >"$HYPR_ENV_FIXTURE"
 export HYPR_ENV_LIVE='aaa-live bbb-live' HYPR_ENV_HANG=''
-if runtime_json test status >/dev/null 2>&1; then
+if "$DESKTOP_SHELL_EXECUTABLE" media status >/dev/null 2>&1; then
   printf 'ambiguous environment must stop runtime IPC\n' >&2
   exit 1
 fi

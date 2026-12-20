@@ -10,9 +10,9 @@ The shell's Lua integration supplies contextual popup Escape handling.
 | Key | Command or event | Action |
 | --- | --- | --- |
 | `Alt+Space` | `desktop-shell launcher toggle` | Open the launcher |
-| `Super+N` | `desktop-shell toggle` | Toggle the control center |
+| `Super+N` | `desktop-shell center toggle` | Toggle the control center |
 | `Super+V` | `desktop-shell clipboard open` | Open clipboard history |
-| `Super+W` | `desktop-shell pick` | Open the wallpaper picker |
+| `Super+W` | `desktop-shell wallpaper open` | Open the wallpaper picker |
 | `Super+/` | `desktop-shell cheatsheet toggle` | Open the keybinding reference |
 | `Super+L` | `desktop-shell lock` | Lock the session |
 | `Alt+Tab` | `desktop-shell:window-switcher:next` | Select the next window |
@@ -22,6 +22,9 @@ The shell's Lua integration supplies contextual popup Escape handling.
 | `XF86AudioRaiseVolume` | `desktop-shell volume up` | Raise output volume |
 | `XF86AudioLowerVolume` | `desktop-shell volume down` | Lower output volume |
 | `XF86AudioMute` | `desktop-shell volume mute` | Toggle output mute |
+| `XF86AudioPlay` | `desktop-shell:media:toggle` | Play or pause the active player |
+| `XF86AudioPrev` | `desktop-shell:media:previous` | Previous track |
+| `XF86AudioNext` | `desktop-shell:media:next` | Next track |
 | `XF86MonBrightnessUp` | `desktop-shell brightness up` | Raise brightness |
 | `XF86MonBrightnessDown` | `desktop-shell brightness down` | Lower brightness |
 
@@ -31,9 +34,17 @@ The example binds both Alt keycodes and allows other shortcuts to see releases.
 
 ## Hyprland Lua example
 
-For the launcher, clipboard history, and control center, native events avoid
-starting a command process for each shortcut. These bindings require the shell
-service to be running; the CLI commands above can also start it when needed.
+Hyprland events go directly to the running shell without starting a command
+process per keypress. `desktopShell.shortcut(event, fallback)` sends the
+event while the shell's wallpaper layer is mapped, even with the bar hidden.
+Otherwise it runs the fallback command. Panel commands start the shell if
+needed. Volume keys adjust the default output by two percentage points
+and preserve mute. Alt-Arrow falls back to directional focus in Hyprland.
+
+Media events target the active player in `desktop-shell media status`.
+For playback without the shell, install `playerctl` and use a fallback such as
+`desktopShell.shortcut("media:toggle", "playerctl play-pause")` in the binding
+callback. Alt-Tab requires the running shell.
 
 Add this fragment to your Hyprland configuration alongside your application
 and workspace bindings.
@@ -43,11 +54,15 @@ local function shell(command)
   return hl.dsp.exec_cmd("desktop-shell " .. command)
 end
 
-hl.bind("ALT + SPACE", hl.dsp.event("desktop-shell:launcher:toggle"))
-hl.bind("SUPER + N", hl.dsp.event("desktop-shell:control-center:toggle"))
-hl.bind("SUPER + V", hl.dsp.event("desktop-shell:clipboard-history:open"))
-hl.bind("SUPER + W", shell("pick"))
-hl.bind("SUPER + slash", shell("cheatsheet toggle"))
+local function shortcut(event, command)
+  return function() desktopShell.shortcut(event, "desktop-shell " .. command) end
+end
+
+hl.bind("ALT + SPACE", shortcut("launcher:toggle", "launcher toggle"))
+hl.bind("SUPER + N", shortcut("control-center:toggle", "center toggle"))
+hl.bind("SUPER + V", shortcut("clipboard-history:open", "clipboard open"))
+hl.bind("SUPER + W", shortcut("wallpaper:open", "wallpaper open"))
+hl.bind("SUPER + slash", shortcut("cheatsheet:toggle", "cheatsheet toggle"))
 hl.bind("SUPER + L", shell("lock"))
 
 local function switcher(action)
@@ -62,14 +77,16 @@ for _, key in ipairs({ "code:64", "code:108" }) do
   })
 end
 
-hl.bind("ALT + left", switcher("direction:l"))
-hl.bind("ALT + right", switcher("direction:r"))
-hl.bind("ALT + up", switcher("direction:u"))
-hl.bind("ALT + down", switcher("direction:d"))
+for key, dir in pairs({ left = "l", right = "r", up = "u", down = "d" }) do
+  hl.bind("ALT + " .. key, shortcut("window-switcher:direction:" .. dir, "direction " .. dir))
+end
 
-hl.bind("XF86AudioRaiseVolume", shell("volume up"), { repeating = true })
-hl.bind("XF86AudioLowerVolume", shell("volume down"), { repeating = true })
-hl.bind("XF86AudioMute", shell("volume mute"))
+hl.bind("XF86AudioRaiseVolume", shortcut("volume:up", "volume up"), { repeating = true })
+hl.bind("XF86AudioLowerVolume", shortcut("volume:down", "volume down"), { repeating = true })
+hl.bind("XF86AudioMute", shortcut("volume:mute", "volume mute"))
+hl.bind("XF86AudioPlay", hl.dsp.event("desktop-shell:media:toggle"))
+hl.bind("XF86AudioPrev", hl.dsp.event("desktop-shell:media:previous"))
+hl.bind("XF86AudioNext", hl.dsp.event("desktop-shell:media:next"))
 hl.bind("XF86MonBrightnessUp", shell("brightness up"), { repeating = true })
 hl.bind("XF86MonBrightnessDown", shell("brightness down"), { repeating = true })
 ```

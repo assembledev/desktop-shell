@@ -120,8 +120,8 @@ Item {
         }
         y: {
           if (expandedLayout || count < 3)
-            return (parent.height - height) / 2;
-          return (parent.height - height - 16) / 2 + (index === 2 ? 8 : index * 16);
+            return (portrait.height - height) / 2;
+          return (portrait.height - height - 16) / 2 + (index === 2 ? 8 : index * 16);
         }
         z: index
         asynchronous: false

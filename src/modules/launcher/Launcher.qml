@@ -21,10 +21,11 @@ Scope {
         session: view.browserTabState?.session || "",
         generatedAt: view.browserTabState?.generatedAt || 0 });
     }
-    function profileReady(profile: string): bool { return view.profileReady(profile); }
-    function applyProfile(profile: string): void { view.applyProfile(profile); }
-    function profileStatus(profile: string, refresh: bool): string {
-      return JSON.stringify(view.profileStatus(profile, refresh));
+    function applyProfile(profile: string): bool {
+      return view.profiles.applyProfile(profile);
+    }
+    function profileStatus(profile: string): string {
+      return JSON.stringify(view.profiles.commandStatus(profile));
     }
   }
 

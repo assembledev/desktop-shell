@@ -70,8 +70,8 @@ TestCase {
       hidden: true,
       workspace: { id: 1 }
     };
-    verify(LauncherSearch.appWindowTechnicalIdentityScore(applications[0], hidden) >= 0);
-    compare(LauncherSearch.appWindowManageableTechnicalIdentityScore(applications[0], hidden), -1);
+    const visible = Object.assign({}, hidden, { hidden: false });
+    verify(LauncherSearch.appWindowIdentityScore(applications[0], visible) >= 0);
     compare(LauncherSearch.appWindowIdentityScore(applications[0], hidden), -1);
     compare(ProfileLogic.matchingWindows(applications[0], [hidden]).length, 0);
   }

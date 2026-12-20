@@ -51,11 +51,10 @@ Scope {
   }
 
   function refresh() {
-    sample.refreshPending = sample.running;
-    if (sample.refreshPending)
+    if (sample.running)
       return;
     sample.revision = snapshotRevision;
-    sample.exec(["timeout", "--kill-after=1s", "5s", backend, "network", "snapshot", detailsActive ? "details" : "link"]);
+    sample.exec(["timeout", "--kill-after=1s", "5s", backend, "internal", "network", "snapshot", detailsActive ? "details" : "link"]);
   }
 
   function resetCounters() {
@@ -79,7 +78,7 @@ Scope {
     if (!detailsActive || !connected || probe.running)
       return;
     probe.requestEpoch = epoch;
-    probe.exec(["timeout", "--kill-after=1s", "3s", backend, "network", "ping"]);
+    probe.exec(["timeout", "--kill-after=1s", "3s", backend, "internal", "network", "ping"]);
   }
 
   function refreshPublicIP() {
@@ -87,7 +86,7 @@ Scope {
     if (!detailsActive || !connected || publicProbe.running)
       return;
     publicProbe.requestEpoch = epoch;
-    publicProbe.exec(["timeout", "--kill-after=1s", "10s", backend, "network", "public-ip"]);
+    publicProbe.exec(["timeout", "--kill-after=1s", "10s", backend, "internal", "network", "public-ip"]);
   }
 
   function snapshot() {
@@ -104,8 +103,14 @@ Scope {
     resetCounters();
     probeReset();
     ipConfigMonitor.running = detailsActive;
-    if (detailsActive || sample.running)
+    if (detailsActive) {
+      // Only debounce bursts of route changes. A user just asked for details.
+      snapshotTimer.stop();
+      snapshotRevision++;
+      refresh();
+    } else if (sample.running) {
       scheduleRefresh();
+    }
     if (!detailsActive && data.detailed)
       data = Object.assign({}, data, { detailed: false });
     refreshPing();
@@ -179,16 +184,14 @@ Scope {
   }
   Process {
     id: sample
-    property bool refreshPending: false
-    onRunningChanged: {
-      if (!running && refreshPending)
-        root.refresh();
-    }
     property int revision: 0
     stdout: StdioCollector { id: sampleOutput }
     onExited: function(exitCode) {
-      if (revision !== root.snapshotRevision)
+      if (revision !== root.snapshotRevision) {
+        if (!snapshotTimer.running)
+          Qt.callLater(root.refresh);
         return;
+      }
       let next;
       try {
         next = exitCode === 0 ? JSON.parse(sampleOutput.text) : null;

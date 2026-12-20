@@ -14,38 +14,16 @@ Scope {
   required property var profiles
   required property var presentationWindows
 
-  property var commandWindows: []
-  property bool commandSnapshotReady: false
-  property string commandSnapshotError: ""
-  property var lastApplyResults: ({})
-
-  HyprlandClientSnapshot {
-    id: commandSnapshot
-    onSucceeded: function(clients) {
-      root.commandWindows = clients;
-      root.commandSnapshotReady = true;
-    }
-    onFailed: function(reason) { root.commandSnapshotError = reason; }
-  }
-
-  function commandStatus(profileId, refresh) {
-    if (profileApplications(profileId).length === 0)
+  function commandStatus(profileId) {
+    const entries = profileApplications(profileId);
+    if (!entries.length)
       return { error: { code: "not-found", message: "Unknown profile" } };
-    if (refresh) {
-      if (!commandSnapshot.request())
-        return { error: { code: "busy", message: "A profile inspection is already in progress" } };
-      commandSnapshotReady = false;
-      commandSnapshotError = "";
-    }
-    if (commandSnapshotError.length > 0)
-      return { error: { code: "unavailable", message: commandSnapshotError } };
-    const state = ProfileLogic.snapshot(profileApplications(profileId), applications, commandWindows);
+    const state = ProfileLogic.snapshot(entries, applications, currentWindows());
     return {
-      id: profileId, snapshotReady: commandSnapshotReady, entriesReady: profileReady(profileId),
+      id: profileId, entriesReady: ProfileLogic.profileReady(entries, applications),
       open: state.open, placed: state.placed, total: state.total,
-      converged: commandSnapshotReady && state.total > 0 && state.placed === state.total,
-      applying: activeProfileId === profileId, queued: queuedProfileId === profileId,
-      lastResult: lastApplyResults[profileId] || null
+      converged: state.placed === state.total,
+      applying: activeProfileId === profileId, queued: queuedProfileId === profileId
     };
   }
 
@@ -70,7 +48,8 @@ Scope {
   property double launchWaitDeadline: 0
 
   HyprlandAdapter { id: hyprland }
-  HyprlandClientSnapshot {
+  HyprlandSnapshot {
+    query: "clients"
     id: clientSnapshot
     onSucceeded: function(clients) { root.preparePlan(clients); }
     onFailed: function(reason) { root.retryApply("native snapshot failed: " + reason); }
@@ -103,15 +82,6 @@ Scope {
     const active = Hyprland.activeToplevel
       || (Hyprland.toplevels.values || []).find(function(toplevel) { return toplevel?.activated; });
     return HyprlandWindow.normalizedAddress(active?.address || "");
-  }
-
-  function snapshot(profileId) {
-    const entries = profileApplications(profileId);
-    return ProfileLogic.snapshot(entries, applications, presentationWindows || []);
-  }
-
-  function summary(profileId) {
-    return summaryText(snapshot(profileId));
   }
 
   function summaryText(state) {
@@ -175,10 +145,8 @@ Scope {
       console.error("launcher: unknown or empty profile: " + profileId);
       return false;
     }
-    if (!profileReady(profileId)) {
-      console.error("launcher: desktop entries are not ready for profile: " + profileId);
+    if (!ProfileLogic.profileReady(entries, applications))
       return false;
-    }
 
     if (activeProfileId.length > 0) {
       if (profileId !== activeProfileId)
@@ -226,9 +194,6 @@ Scope {
     moveQueue = [];
     currentMove = null;
     pendingLaunches = [];
-    const results = Object.assign({}, lastApplyResults);
-    results[profileId] = { success: success, finishedAt: Date.now() };
-    lastApplyResults = results;
     applyFinished(profileId, success);
 
     const queued = queuedProfileId;

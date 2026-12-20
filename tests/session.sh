@@ -30,17 +30,20 @@ trap 'rm -rf -- "$test_root"' EXIT
 
 ensure_hypr_env() { :; }
 hyprctl() { printf '%s\n' "$device_json"; }
-device_json='{"keyboards":[{"main":true,"name":"test","layout":"us,ru","active_layout_index":1}]}'
-keyboard_json | jq -e '.name == "test" and .index == 1' >/dev/null
+device_json='{"keyboards":[{"main":true,"name":"test","active_layout_index":1}]}'
+lock_prepare_keyboard
+test "$lock_restore_keyboard:$lock_restore_index" = test:1
 device_json='{"keyboards":[]}'
-keyboard_json | jq -e '.index == -1' >/dev/null
+lock_prepare_keyboard
+test "$lock_restore_keyboard:$lock_restore_index" = :0
 device_json='invalid'
-keyboard_json | jq -e '.name == "" and .layout == "" and .index == -1' >/dev/null
+lock_prepare_keyboard
+test "$lock_restore_keyboard:$lock_restore_index" = :0
 
 # A transient lock service must keep the requesting session's connection even
 # when the systemd user manager still points at an exited compositor.
 (
-  desktop_shell_executable=desktop-shell
+  DESKTOP_SHELL_EXECUTABLE=desktop-shell
   export XDG_RUNTIME_DIR="$test_root/runtime"
   export WAYLAND_DISPLAY=wayland-live
   export HYPRLAND_INSTANCE_SIGNATURE=live-instance

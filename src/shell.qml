@@ -56,6 +56,8 @@ ShellRoot {
     }
     next[output] = task;
     activeTasks = next;
+    // Unmap exclusive layers before the replacement grabs focus. A late
+    // unmap can clear the new grab on an empty workspace.
     if (previous && previous !== task)
       previous.cancelTask();
   }
@@ -76,6 +78,9 @@ ShellRoot {
   IpcHandler {
     target: "desktopShell"
     function ping(): bool { return true; }
+    function identity(): string {
+      return JSON.stringify({ version: Quickshell.env("DESKTOP_SHELL_VERSION"), build: Quickshell.env("DESKTOP_SHELL_BACKEND") });
+    }
   }
 
   BarState {
@@ -114,7 +119,7 @@ ShellRoot {
     id: calendar
     barSurface: root.barFor(screen)?.surface || null
   }
-  CheatSheet { taskHost: root }
+  CheatSheet { id: cheatSheet; taskHost: root }
   ClipboardHistory { taskHost: root }
   ControlCenter {
     batteryState: barState.batteryState
@@ -163,8 +168,17 @@ ShellRoot {
   Connections {
     target: Hyprland
     function onRawEvent(event) {
+      if (event.name !== "custom")
+        return;
+      switch (event.data) {
+      case "desktop-shell:cheatsheet:toggle": return cheatSheet.toggle();
+      case "desktop-shell:wallpaper:open": return wallpaperPicker.openPicker();
+      case "desktop-shell:media:toggle": return mediaWatcher.control("toggle");
+      case "desktop-shell:media:previous": return mediaWatcher.control("previous");
+      case "desktop-shell:media:next": return mediaWatcher.control("next");
+      }
       const prefix = "desktop-shell:dismiss-shell-popup:";
-      if (event.name === "custom" && String(event.data || "").startsWith(prefix)) {
+      if (String(event.data || "").startsWith(prefix)) {
         const output = String(event.data).slice(prefix.length);
         root.activeTasks[output]?.cancelTask();
       }
@@ -183,6 +197,6 @@ ShellRoot {
     dnd: controlCenter.inbox.dnd
   }
   WallpaperBackground { id: wallpaperBackground }
-  WallpaperPicker { taskHost: root; wallpaper: wallpaperBackground }
+  WallpaperPicker { id: wallpaperPicker; taskHost: root; wallpaper: wallpaperBackground }
   WindowSwitcher { taskHost: root }
 }

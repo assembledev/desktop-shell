@@ -53,9 +53,9 @@ Scope {
 
   IpcHandler {
     target: "desktopBar"
+    function visible(): bool { return root.barOpen; }
     function reveal(): void { root.barOpen = true; }
     function conceal(): void { root.barOpen = false; }
-    function toggle(): void { root.barOpen = !root.barOpen; }
     function powerOpen(): void { root.powerRequested("open"); }
     function powerClose(): void { root.powerRequested("close"); }
     function powerToggle(): void { root.powerRequested("toggle"); }
@@ -101,7 +101,7 @@ Scope {
   property bool canHibernate: false
   Process {
     running: batterySampler.available
-    command: [root.backend, "bar", "session", "capabilities"]
+    command: [root.backend, "internal", "session", "capabilities"]
     stdout: StdioCollector {
       onStreamFinished: {
         try { root.canHibernate = JSON.parse(text).hibernate === true; }

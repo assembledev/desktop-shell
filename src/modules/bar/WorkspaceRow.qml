@@ -23,7 +23,6 @@ RowLayout {
 
   readonly property var monitor: screen ? Hyprland.monitorFor(screen) : null
   readonly property bool outputFocused: ShellConfig.focusedOutputName === String(screen?.name || "")
-  readonly property string activeTitle: currentWorkspaceTitle()
   property int workspaceIconRevision: 0
 
   HyprlandAdapter {
@@ -54,29 +53,23 @@ RowLayout {
     return Number.isFinite(value) ? value : 999999;
   }
 
-  function toplevelWindowData(toplevel) {
-    const ipc = toplevel?.lastIpcObject || {};
-    return {
-      hidden: Boolean(ipc.hidden),
-      class: String(toplevel?.wayland?.appId || ipc.class || ""),
-      initialClass: String(ipc.initialClass || ""),
-      title: String(toplevel?.title || ipc.title || ""),
-      initialTitle: String(ipc.initialTitle || "")
-    };
-  }
-
   function applicationForToplevel(toplevel) {
-    const win = toplevelWindowData(toplevel);
-    const best = ApplicationIndex.forWindow(win);
+    const ipc = toplevel?.lastIpcObject || {};
+    const appId = String(toplevel?.wayland?.appId || ipc.class || "");
+    const best = ApplicationIndex.forWindow({
+      hidden: Boolean(ipc.hidden),
+      class: appId,
+      initialClass: String(ipc.initialClass || "")
+    });
 
     if (best)
       return {
-        key: String(best.id || best.name || win.class),
+        key: String(best.id || best.name || appId),
         icon: String(best.icon || "")
       };
 
     return {
-      key: "window:" + String(win.class || win.title),
+      key: "window:" + (appId || toplevel?.title || ipc.title || ""),
       icon: ""
     };
   }
@@ -176,7 +169,7 @@ RowLayout {
         root.workspaceIconRevision;
         return root.workspaceApplications(workspaceId);
       }
-      activeTitle: active && root.expandActive ? root.activeTitle : ""
+      activeTitle: active && root.expandActive ? root.currentWorkspaceTitle() : ""
       activeColor: root.outputFocused ? Theme.info : Theme.textMuted
       textColor: Theme.textPrimary
       mutedColor: Theme.textMuted
@@ -240,7 +233,6 @@ RowLayout {
     }
 
     MouseArea {
-      id: wsPointer
       anchors.fill: parent
       hoverEnabled: true
       cursorShape: Qt.PointingHandCursor

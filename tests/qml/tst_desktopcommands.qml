@@ -47,11 +47,28 @@ TestCase {
     verify(!api.defaultAudioSink.audio.muted);
   }
 
+  function test_volume_keys_preserve_mute_and_limit_boost() {
+    const sink = service().defaultAudioSink;
+    sink.audio.volume = 0.99;
+    Audio.stepVolume(sink, 0.02);
+    compare(sink.audio.volume, 1);
+    verify(sink.audio.muted);
+    sink.audio.volume = 1.2;
+    Audio.stepVolume(sink, 0.02);
+    compare(sink.audio.volume, 1.2);
+    Audio.stepVolume(sink, -0.02);
+    compare(sink.audio.volume, 1.18);
+    sink.audio.volume = 0.01;
+    Audio.stepVolume(sink, -0.02);
+    compare(sink.audio.volume, 0);
+  }
+
   function test_audio_mute_default_and_disappearing_targets() {
     const api = service();
     verify(Audio.command(api, "mute", "input", "off").accepted);
     verify(!api.defaultAudioSource.audio.muted);
-    verify(Audio.command(api, "mute", "input", "toggle").muted);
+    verify(Audio.command(api, "mute", "input", "toggle").accepted);
+    verify(api.defaultAudioSource.audio.muted);
     compare(Audio.command(api, "mute", "input", "garbage").error.code, "invalid-argument");
     compare(Audio.command(api, "default", "3", "input").error.code, "invalid-argument");
     compare(Audio.command(api, "default", "mic", "output").error.code, "invalid-argument");
@@ -59,7 +76,11 @@ TestCase {
     compare(api.preferredDefaultAudioSource, api.defaultAudioSource);
     api.defaultAudioSource.ready = false;
     verify(!Audio.snapshot(api).ready);
-    compare(Audio.command(api, "volume", "input", "50").error.code, "not-ready");
+    let write;
+    verify(Audio.command(api, "volume", "input", "50", (node, apply) => { write = apply; }).accepted);
+    api.defaultAudioSource.ready = true;
+    write();
+    compare(api.defaultAudioSource.audio.volume, 0.5);
     api.nodes.values = [];
     compare(Audio.command(api, "mute", "3", "off").error.code, "not-found");
   }

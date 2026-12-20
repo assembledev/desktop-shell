@@ -59,7 +59,12 @@ Scope {
       brightnessWatchProc.running = false;
     }
     if (supported) {
-      refreshBrightness();
+      if (backend === "backlight" && Number.isFinite(capabilities.percent) && !brightnessBusy) {
+        brightnessReadError = "";
+        updateBrightness(capabilities.percent);
+      } else {
+        refreshBrightness();
+      }
       if (backend === "backlight" && !brightnessWatchProc.running)
         brightnessWatchProc.running = true;
     }
@@ -142,7 +147,6 @@ Scope {
   }
 
   FileView {
-    id: brightnessValueFile
     path: root.brightnessBackend === "ddc" && root.brightnessReady ? root.brightnessValuePath : ""
     preload: path.length > 0
     watchChanges: path.length > 0
@@ -158,7 +162,7 @@ Scope {
     property string output: ""
     property bool requested: false
     property bool refreshPending: false
-    command: [backend, "brightness", "capabilities-json"]
+    command: [backend, "brightness", "capabilities"]
     stdout: StdioCollector {
       onStreamFinished: brightnessBackendProc.output = text
     }
@@ -176,7 +180,7 @@ Scope {
 
   Process {
     id: brightnessWatchProc
-    command: [backend, "brightness", "watch"]
+    command: [backend, "internal", "brightness", "watch"]
     stdout: SplitParser {
       splitMarker: "\n"
       onRead: function (data) {

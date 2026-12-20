@@ -49,7 +49,6 @@ Scope {
   }
   WifiModel {
     id: wifiModel
-    backend: root.backend
     scannerActive: root.open && root.page === "wifi"
   }
 
@@ -71,7 +70,6 @@ Scope {
   }
   NotificationModel {
     id: notificationModel
-    backend: root.backend
     preferencesDir: root.preferencesDir
     active: root.open
     activeTasks: root.taskHost?.activeTasks || ({})
@@ -92,7 +90,7 @@ Scope {
   property var osdEntries: []
   readonly property var osdKinds: ({
       brightness: {
-        icon: "󰃠",
+        icon: "sun",
         accent: Theme.utility
       },
       volume: {
@@ -100,7 +98,7 @@ Scope {
         accent: AudioStatus.accent(audioModel.sink?.audio, Theme)
       },
       fallback: {
-        icon: "󰘳",
+        icon: "control",
         accent: Theme.special
       }
     })
@@ -260,7 +258,7 @@ Scope {
       return;
     }
     systemStatusProc.refreshPending = false;
-    systemStatusProc.exec(Backend.command(backend, ["system", "status-json"]));
+    systemStatusProc.exec(Backend.command(backend, ["system", "status"]));
   }
 
   onPageChanged: {
@@ -312,7 +310,7 @@ Scope {
   }
 
   Process {
-    command: [root.backend, "system", "watch"]
+    command: [root.backend, "internal", "system", "watch"]
     running: root.backend.length > 0
     stdout: SplitParser { onRead: Qt.callLater(root.refreshSystemInfo) }
     stderr: SplitParser {
@@ -329,7 +327,6 @@ Scope {
   }
 
   Timer {
-    id: focusHideTimer
     interval: 1800
     running: root.canHideFocusBar
     onTriggered: {
@@ -361,31 +358,36 @@ Scope {
       root.openPanel();
     }
     function displayPage() {
+      const refresh = displayModel.active;
       root.page = "display";
       root.openPanel();
-      displayModel.refreshDisplays();
+      if (refresh)
+        displayModel.refreshDisplays();
     }
     function close() {
       root.open = false;
-    }
-    function dnd() {
-      notificationModel.toggleDnd();
     }
   }
 
   Connections {
     target: Hyprland
     function onRawEvent(event) {
+      if (event.name !== "custom")
+        return;
+      switch (event.data) {
+      case "desktop-shell:volume:up": return audioModel.stepVolume(0.02);
+      case "desktop-shell:volume:down": return audioModel.stepVolume(-0.02);
+      case "desktop-shell:volume:mute": return audioModel.toggleNodeMute(audioModel.sink);
+      case "desktop-shell:control-center:toggle": return root.toggleOpen();
+      }
       const activatePrefix = "desktop-shell:activate-notification-popup:";
-      if (event.name === "custom" && String(event.data || "").startsWith(activatePrefix)) {
+      if (String(event.data || "").startsWith(activatePrefix)) {
         root.notificationPopupActivateRequested(String(event.data).slice(activatePrefix.length));
         return;
       }
       const prefix = "desktop-shell:dismiss-notification-popups:";
-      if (event.name === "custom" && String(event.data || "").startsWith(prefix))
+      if (String(event.data || "").startsWith(prefix))
         root.notificationPopupsCloseRequested(String(event.data).slice(prefix.length));
-      else if (event.name === "custom" && event.data === "desktop-shell:control-center:toggle")
-        root.toggleOpen();
     }
   }
 
@@ -413,57 +415,55 @@ Scope {
         enabled: root.open
         onClicked: root.open = false
       }
+    }
+
+    Rectangle {
+      id: panel
+      opacity: mainSurfaceTransition.panelOpacity
+      width: Math.min(436, parent.width)
+      height: parent.height
+      anchors.right: parent.right
+      anchors.top: parent.top
+      anchors.bottom: parent.bottom
+      color: Theme.surface
+      clip: true
 
       Rectangle {
-        id: panel
-        width: Math.min(436, parent.width)
-        height: parent.height
-        anchors.right: parent.right
+        anchors.left: parent.left
         anchors.top: parent.top
         anchors.bottom: parent.bottom
-        color: Theme.surface
-        border.color: "transparent"
-        border.width: 0
-        radius: 0
-        clip: true
+        width: 1
+        color: Theme.borderMuted
+      }
 
-        Rectangle {
-          anchors.left: parent.left
-          anchors.top: parent.top
-          anchors.bottom: parent.bottom
-          width: 1
-          color: Theme.borderMuted
+      MouseArea {
+        anchors.fill: parent
+        onClicked: function (mouse) {
+          mouse.accepted = true;
+        }
+      }
+
+      ColumnLayout {
+        anchors.fill: parent
+        anchors.leftMargin: 20
+        anchors.rightMargin: 20
+        anchors.topMargin: 20
+        anchors.bottomMargin: 16
+        spacing: 12
+
+        ControlHeader {
+          id: mainHeader
+          Layout.fillWidth: true
+          pageTitle: root.page === "audio" ? "Sound" : root.page === "wifi" ? "Wi-Fi" : (root.page === "bluetooth" ? "Bluetooth" : (root.page === "display" ? "Displays" : "Control Center"))
+          backVisible: root.page !== "main"
+          onBack: root.page = "main"
         }
 
-        MouseArea {
-          anchors.fill: parent
-          onClicked: function (mouse) {
-            mouse.accepted = true;
-          }
-        }
-
-        ColumnLayout {
-          anchors.fill: parent
-          anchors.leftMargin: 20
-          anchors.rightMargin: 20
-          anchors.topMargin: 20
-          anchors.bottomMargin: 16
-          spacing: 12
-
-          ControlHeader {
-            id: mainHeader
-            Layout.fillWidth: true
-            pageTitle: root.page === "audio" ? "Sound" : root.page === "wifi" ? "Wi-Fi" : (root.page === "bluetooth" ? "Bluetooth" : (root.page === "display" ? "Displays" : "Control Center"))
-            backVisible: root.page !== "main"
-            onBack: root.page = "main"
-          }
-
-          Loader {
-            id: pageLoader
-            Layout.fillWidth: true
-            Layout.fillHeight: true
-            sourceComponent: root.page === "audio" ? audioPage : root.page === "wifi" ? wifiPage : (root.page === "bluetooth" ? bluetoothPage : (root.page === "display" ? displayPage : mainPage))
-          }
+        Loader {
+          id: pageLoader
+          Layout.fillWidth: true
+          Layout.fillHeight: true
+          sourceComponent: root.page === "audio" ? audioPage : root.page === "wifi" ? wifiPage : (root.page === "bluetooth" ? bluetoothPage : (root.page === "display" ? displayPage : mainPage))
         }
       }
     }
@@ -488,13 +488,8 @@ Scope {
         entries: root.osdEntries
         outputName: String(osdWindow.modelData.name)
       }
-      MotionTransition {
-        id: osdSurfaceTransition
-        enterRole: MotionNumberAnimation.PopoverEnter
-        requested: osdRows.count > 0
-      }
       screen: modelData
-      visible: osdSurfaceTransition.presented
+      visible: osdRows.count > 0
       color: "transparent"
       exclusiveZone: 0
       WlrLayershell.namespace: "quickshell:controlCenterOsd"
@@ -512,7 +507,7 @@ Scope {
       Rectangle {
         id: osdBox
         width: 276
-        height: root.osdVerticalPadding + osdRows.count * root.osdRowHeight + Math.max(0, osdRows.count - 1) * root.osdRowSpacing
+        height: root.osdVerticalPadding + root.osdRowHeight + Math.max(0, osdRows.count - 1) * (root.osdRowHeight + root.osdRowSpacing)
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: parent.height * 0.26
@@ -520,7 +515,6 @@ Scope {
         color: Theme.surface
         border.color: Theme.borderSubtle
         border.width: 1
-        opacity: osdSurfaceTransition.progress
         Behavior on height {
           MotionNumberAnimation {
             role: MotionNumberAnimation.Content
@@ -670,7 +664,6 @@ Scope {
       }
 
       Rectangle {
-        id: focusEdge
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
@@ -896,34 +889,25 @@ Scope {
     }
   }
 
-  component StatusLabel: Text {
-    property string glyph: ""
-    property string label
-    property bool active: false
-    property color accent: Theme.accent
-    text: label
-    color: Theme.textSecondary
-    font.family: Theme.uiFontFamily
-    font.pixelSize: 10
-  }
-
   component Bar: Rectangle {
     property real value: 0
     property color accent: Theme.accent
     implicitHeight: 8
     radius: 4
     color: Theme.surfaceMuted
+
+    Behavior on value {
+      MotionNumberAnimation {
+        role: MotionNumberAnimation.FocusTravel
+      }
+    }
+
     Rectangle {
       width: parent.width * root.clamp(parent.value, 0, 1)
       height: parent.height
       radius: parent.radius
       color: parent.accent
 
-      Behavior on width {
-        MotionNumberAnimation {
-          role: MotionNumberAnimation.FocusTravel
-        }
-      }
       Behavior on color {
         MotionColorAnimation {
           role: MotionNumberAnimation.Content
@@ -966,7 +950,7 @@ Scope {
     property var notification
     property real visualSize: 28
     readonly property bool hasImage: notificationImage.status === Image.Ready
-    property string fallbackIcon: notificationModel.notificationIsCritical(notification) ? "" : ""
+    property string fallbackIcon: notificationModel.notificationIsCritical(notification) ? "warning" : "bell"
     property color accent: notificationModel.notificationIsCritical(notification) ? Theme.danger : Theme.info
 
     implicitWidth: visualSize

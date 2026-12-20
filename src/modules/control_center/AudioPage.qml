@@ -61,7 +61,7 @@ Flickable {
   }
 
   function streamIcon(node) {
-    return streamProperty(node, "media.class") === "Stream/Input/Audio" ? "" : "󰎆";
+    return streamProperty(node, "media.class") === "Stream/Input/Audio" ? "mic" : "music";
   }
 
   function streamAccent(node) {
@@ -250,7 +250,7 @@ Flickable {
         }
 
         IconButton {
-          glyph: audioSection.expanded ? "" : ""
+          glyph: audioSection.expanded ? "up" : "down"
           tooltip: (audioSection.expanded ? "Hide " : "Show ") + audioSection.title.toLowerCase() + " devices"
           onClicked: audioSection.toggleExpanded()
         }
@@ -280,7 +280,7 @@ Flickable {
           model: audioSection.devices
           delegate: DeviceChoiceRow {
             required property var modelData
-            glyph: audioSection.title === "Input" ? "" : ""
+            glyph: audioSection.title === "Input" ? "mic" : "speaker"
             node: modelData
             active: modelData === audioSection.current
             accent: audioSection.accent
@@ -329,7 +329,7 @@ Flickable {
         elide: Text.ElideRight
       }
       ShellSymbol {
-        symbol: deviceRow.active ? "" : ""
+        symbol: deviceRow.active ? "check" : ""
         tint: deviceRow.accent
         size: 13
         Layout.preferredWidth: 18

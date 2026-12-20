@@ -77,6 +77,7 @@ local function setup(initialLayers, stateHome)
     hl.dsp.window[kind] = function(options) return action(kind, options) end
   end
   hl.dsp.event = function(name) return action("event", name) end
+  hl.dsp.exec_cmd = function(command) return action("exec", command) end
   hl.dsp.layout = function(message) return action("layout", message) end
   hl.dispatch = function(request)
     table.insert(state.actions, request)
@@ -146,6 +147,18 @@ local function test(name, callback)
   assert(ok, name .. ": " .. tostring(failure))
   tests = tests + 1
 end
+
+test("shortcuts choose exactly one route, independent of bar visibility", function()
+  local s = setup()
+  local wallpaper = s.layer("quickshell:wallpaper", { mapped = false })
+  s.api.shortcut("volume:up", "desktop-shell volume up")
+  equal(s.actions[1].options, "desktop-shell volume up")
+  wallpaper.mapped = true
+  s.layer("quickshell:wallpaper")
+  s.api.shortcut("volume:up", "desktop-shell volume up")
+  equal(s.events[1], "desktop-shell:volume:up")
+  equal(#s.actions, 2)
+end)
 
 test("loader exposes API and registers shell rules and handlers", function()
   desktopWindowPopout = nil

@@ -226,7 +226,6 @@ Item {
       }
 
       Rectangle {
-        id: passwordField
         width: parent.width
         height: 56
         radius: 10

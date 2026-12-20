@@ -20,7 +20,7 @@ ClippingRectangle {
   readonly property var windowData: controller.windowByAddress(address)
   readonly property var previewSource: controller.captureSourcesByAddress[HyprlandWindow.normalizedAddress(address)] ?? null
   readonly property string applicationIcon: controller.iconSource(windowData)
-  readonly property string title: windowData?.title || windowData?.class || "Window"
+  readonly property string title: controller.windowTitle(windowData)
   readonly property bool selected: address === controller.selectedAddress
   readonly property bool dragging: address === controller.draggingAddress
   readonly property bool dropTarget: controller.dropWindow === address

@@ -44,14 +44,14 @@ wallpaper_path() {
 preview_wallpaper() {
   local path
   path="$(wallpaper_path "$1")" || return
-  desktop_shell_ipc_call wallpaper preview "$path"
+  action_call wallpaper preview "$path"
 }
 
 reload_wallpaper() {
   local path
   path="$(read_current_wallpaper)" || return
   wallpaper_path "$path" >/dev/null || return
-  desktop_shell_ipc_call wallpaper reload
+  action_call wallpaper reload
 }
 
 apply_wallpaper() {

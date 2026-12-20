@@ -193,7 +193,7 @@ Scope {
     if (!sending) return;
     if (sendIndex >= files.length) { transferState = "sent"; model.refresh(); return; }
     uploadInFlight = true;
-    send.exec([model.backend, "tailscale", "send-file", transferPeerId, files[sendIndex].path]);
+    send.exec([model.backend, "tailscale", "send", transferPeerId, files[sendIndex].path]);
   }
   function cancelSend() {
     transferEpoch++;
@@ -516,7 +516,7 @@ Scope {
         Qt.callLater(root.nextReceive);
         const paths = selectedFiles.map(value => Status.localPath(value));
         if (paths.length === 0 || paths.some(path => !path)) { root.error = "Choose local files."; return; }
-        info.exec([root.model.backend, "tailscale", "file-info"].concat(paths));
+        info.exec([root.model.backend, "internal", "tailscale", "file-info"].concat(paths));
       }
       onRejected: { root.choosingFiles = false; Qt.callLater(root.nextReceive); }
     }

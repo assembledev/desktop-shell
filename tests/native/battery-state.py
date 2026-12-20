@@ -32,13 +32,14 @@ if len(sys.argv) == 1:
 <allow receive_sender="*"/></policy></busconfig>''')
         (root / "backend").write_text("#!" + shutil.which("bash") + '''
 set -eu
-printf '%s\\n' "${3:-}" >>"$TEST_BATTERY_STATE/samples"
+test "$1 $2 $3" = "internal bar battery-analysis"
+printf '%s\\n' "$4" >>"$TEST_BATTERY_STATE/samples"
 if [ -e "$TEST_BATTERY_STATE/delay" ]; then
   rm "$TEST_BATTERY_STATE/delay"
   touch "$TEST_BATTERY_STATE/started"
   sleep 0.4
 fi
-exec bash "$TEST_SOURCE_ROOT/src/backend/desktop-shell.sh" "$@"
+exec bash "$TEST_SOURCE_ROOT/src/backend/actions.sh" battery "$4"
 ''')
         (root / "backend").chmod(0o700)
         sys.exit(subprocess.call(["dbus-run-session", "--config-file=" + str(config), "--",

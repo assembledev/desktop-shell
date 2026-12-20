@@ -27,7 +27,8 @@ Scope {
     ? JSON.stringify([selectedId, selected.addresses]) : ""
   readonly property var online: data.peers.filter(peer => peer.online)
   readonly property var offline: data.peers.filter(peer => !peer.online)
-  readonly property bool fresh: observedAt > 0 && now - observedAt < (detailsActive ? 7000 : 35000)
+  readonly property double expiresAt: observedAt + (detailsActive ? 7000 : 35000)
+  readonly property bool fresh: observedAt > 0 && now < expiresAt
   readonly property bool connected: fresh && data.available && data.connected
   readonly property bool canSend: connected && selected !== null && selected.canSend && selected.online && !selected.expired
   readonly property bool hasProbe: connected && Boolean(selected?.online) && Status.probeMatches(probe, selectedId, now)
@@ -46,7 +47,7 @@ Scope {
     }
     if (sample.running) { refreshPending = true; return; }
     refreshPending = false;
-    sample.exec(["timeout", "--kill-after=1s", "10s", backend, "tailscale", "peers-json"]);
+    sample.exec(["timeout", "--kill-after=1s", "10s", backend, "internal", "tailscale", "peers"]);
   }
   function updatePeers(next) {
     now = Date.now();
@@ -60,7 +61,7 @@ Scope {
     inboxTimer.stop();
     inbox.requestEpoch = inboxEpoch;
     inbox.waitSeconds = knownInbox !== null && data.inboxAvailable === true && data.files.length === 0 ? 3600 : 0;
-    inbox.exec([backend, "tailscale", "inbox-json", String(inbox.waitSeconds)]);
+    inbox.exec([backend, "internal", "tailscale", "inbox", String(inbox.waitSeconds)]);
   }
   function refreshProbe() {
     if (!probeKey || ping.running) return;
@@ -86,6 +87,7 @@ Scope {
     if (standaloneMonitoring) Qt.callLater(function() { if (standaloneMonitoring) refresh(); });
   }
   onDetailsActiveChanged: {
+    now = Date.now();
     if (detailsActive) {
       if (enabled) refresh();
       refreshInbox();
@@ -96,7 +98,13 @@ Scope {
     if (monitoring) refreshInbox();
     else { inboxTimer.stop(); inbox.running = false; }
   }
-  Timer { interval: 1000; running: root.enabled || root.detailsActive; repeat: true; onTriggered: root.now = Date.now() }
+  Timer {
+    // Closed panels only need to wake if the next status sample never arrives.
+    interval: root.detailsActive ? 1000 : Math.max(1, root.expiresAt - root.now)
+    running: root.monitoring && root.fresh
+    repeat: true
+    onTriggered: root.now = Date.now()
+  }
   Timer { interval: root.detailsActive ? 2000 : 15000; running: root.standaloneMonitoring; repeat: true; onTriggered: root.refresh() }
   Timer { id: probeTimer; interval: 2000; repeat: true; onTriggered: root.refreshProbe() }
   Timer {

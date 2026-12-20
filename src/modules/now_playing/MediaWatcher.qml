@@ -21,13 +21,24 @@ Scope {
   property MprisPlayer preferredPlayer: null
   signal announced(var track)
 
+  function control(action, player = "active") {
+    return MediaCommands.command(players, selectedPlayer(), action, player);
+  }
+
   IpcHandler {
     target: "media"
     function status(): string {
       return JSON.stringify(MediaCommands.snapshot(root.players, root.selectedPlayer(), root.durationFor));
     }
+    function showTrack(): string {
+      const player = root.displayPlayer;
+      if (!player || player.playbackState === MprisPlaybackState.Stopped)
+        return JSON.stringify({ error: { code: "not-found", message: "No current track" } });
+      root.announced(root.currentTrack);
+      return JSON.stringify({ accepted: true, player: player.dbusName, action: "show" });
+    }
     function command(action: string, player: string): string {
-      return JSON.stringify(MediaCommands.command(root.players, root.selectedPlayer(), action, player));
+      return JSON.stringify(root.control(action, player));
     }
   }
 

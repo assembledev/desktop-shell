@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Io
 import Quickshell.Hyprland
 import "Backend.js" as Backend
+import "DisplayGeometry.js" as Geometry
 
 Scope {
   id: root
@@ -11,7 +12,7 @@ Scope {
   required property bool active
   signal outputsChanged()
 
-  Component.onCompleted: displayRestoreProc.running = true
+  Component.onCompleted: run("restore")
   onActiveChanged: if (active) refreshDisplays()
 
   property bool displaysReady: false
@@ -27,15 +28,23 @@ Scope {
   property int displayConfirmSeconds: 0
   property bool displayRefreshPending: false
   readonly property bool displayEditorLocked: displayPendingToken.length > 0 || displayOperation.length > 0
-  readonly property bool displayHasChanges: displayPrimary !== displayInitialPrimary || displays.some(function (output) {
-    const draft = displayDraft[output.name] || {};
-    return String(draft.mode) !== String(output.mode) || Number(draft.scale) !== Number(output.scale) || String(draft.position) !== String(output.position || "0x0");
+  readonly property bool displayHasChanges: displayPrimary !== displayInitialPrimary || displays.some(output => {
+    const change = displayDraft[output.name];
+    return change && Object.keys(change).some(field => change[field] !== output[field]);
   })
+  readonly property string displayCurrentPreset: {
+    const enabled = displays.filter(output => output.enabled);
+    if (!enabled.length)
+      return "";
+    if (enabled.some(output => output.mirror))
+      return "duplicate";
+    if (enabled.every(output => output.internal))
+      return "internal";
+    return enabled.every(output => !output.internal) ? "external" : "extend";
+  }
 
   function displayOutput(name) {
-    return displays.find(function (output) {
-      return String(output?.name || "") === String(name || "");
-    }) || null;
+    return displays.find(output => output.name === name) || null;
   }
 
   function selectedDisplayOutput() {
@@ -43,8 +52,7 @@ Scope {
   }
 
   function displayName(output) {
-    const description = String(output?.description || "").trim();
-    return description.length > 0 ? description : String(output?.name || "Display");
+    return output?.description || output?.name || "Display";
   }
 
   function displayModeLabel(mode) {
@@ -52,195 +60,100 @@ Scope {
   }
 
   function displayDraftValue(name, field, fallback) {
-    const outputDraft = displayDraft[String(name || "")] || {};
-    return outputDraft[field] === undefined ? fallback : outputDraft[field];
+    return displayDraft[name]?.[field] ?? fallback;
   }
 
   function setDisplayDraftValue(name, field, value) {
     const next = Object.assign({}, displayDraft);
-    const outputDraft = Object.assign({}, next[String(name)] || {});
-    outputDraft[field] = value;
-    next[String(name)] = outputDraft;
+    next[name] = Object.assign({}, next[name], { [field]: value });
     displayDraft = next;
-  }
-
-  function parseDisplayPosition(position) {
-    const match = /^(-?\d+)x(-?\d+)$/.exec(String(position || ""));
-    return match ? {
-      x: Number(match[1]),
-      y: Number(match[2])
-    } : {
-      x: 0,
-      y: 0
-    };
   }
 
   function moveDisplayDraft(name, x, y) {
     const next = Object.assign({}, displayDraft);
-    const moved = Object.assign({}, next[String(name)] || {});
-    moved.position = Math.round(x) + "x" + Math.round(y);
-    next[String(name)] = moved;
+    next[name] = Object.assign({}, next[name], { position: Math.round(x) + "x" + Math.round(y) });
 
-    let minX = Number.POSITIVE_INFINITY;
-    let minY = Number.POSITIVE_INFINITY;
-    for (let i = 0; i < displays.length; i++) {
-      const output = displays[i];
-      if (!output.enabled)
-        continue;
-      const draft = next[String(output.name)] || {};
-      const position = parseDisplayPosition(draft.position === undefined ? output.position : draft.position);
-      minX = Math.min(minX, position.x);
-      minY = Math.min(minY, position.y);
-    }
-    if (!Number.isFinite(minX) || !Number.isFinite(minY))
-      return;
-
-    for (let i = 0; i < displays.length; i++) {
-      const output = displays[i];
-      if (!output.enabled)
-        continue;
-      const key = String(output.name);
-      const draft = Object.assign({}, next[key] || {});
-      const position = parseDisplayPosition(draft.position === undefined ? output.position : draft.position);
-      draft.position = Math.round(position.x - minX) + "x" + Math.round(position.y - minY);
-      next[key] = draft;
+    // Keep the top-left corner of the whole arrangement at the origin.
+    const enabled = displays.filter(output => output.enabled);
+    const bounds = Geometry.bounds(enabled, next);
+    if (bounds.minX || bounds.minY) {
+      for (const output of enabled) {
+        const change = next[output.name];
+        const at = Geometry.position(change?.position ?? output.position);
+        next[output.name] = Object.assign({}, change, {
+          position: (at.x - bounds.minX) + "x" + (at.y - bounds.minY)
+        });
+      }
     }
     displayDraft = next;
   }
 
-  function rebuildDisplayDraft() {
-    const next = {};
-    for (let i = 0; i < displays.length; i++) {
-      const output = displays[i];
-      next[String(output.name)] = {
-        mode: String(output.mode),
-        scale: Number(output.scale),
-        position: String(output.position || "0x0")
-      };
-    }
-    displayDraft = next;
-  }
-
-  function displayCurrentPreset() {
-    const active = displays.filter(function (output) {
-      return Boolean(output.enabled);
-    });
-    if (active.length === 0)
-      return "";
-    if (active.some(function (output) {
-      return String(output.mirror || "").length > 0;
-    }))
-      return "duplicate";
-    if (active.every(function (output) {
-      return Boolean(output.internal);
-    }))
-      return "internal";
-    if (active.every(function (output) {
-      return !output.internal;
-    }))
-      return "external";
-    return "extend";
+  function setPending(pending) {
+    displayPendingToken = pending?.token || "";
+    displayConfirmSeconds = Math.max(0, pending?.expiresIn || 0);
+    if (displayPendingToken && (displayConfirmSeconds > 0 || !displayError))
+      displayConfirmTimer.restart();
+    else
+      displayConfirmTimer.stop();
   }
 
   function adoptDisplaySnapshot(snapshot) {
-    if (!snapshot || !Array.isArray(snapshot.outputs))
-      return;
-
     displays = snapshot.outputs;
-    displayProfileAvailable = Boolean(snapshot.profileAvailable);
-    const selected = displayOutput(displayPrimary);
-    if (!selected || !selected.enabled) {
-      const focused = displays.find(function (output) {
-        return Boolean(output.focused && output.enabled);
-      });
-      const active = displays.find(function (output) {
-        return Boolean(output.enabled);
-      });
-      displayPrimary = String((focused || active || displays[0])?.name || "");
+    displayProfileAvailable = snapshot.profileAvailable;
+    if (!displayOutput(displayPrimary)?.enabled) {
+      const focused = displays.find(output => output.enabled && output.focused);
+      const enabled = displays.find(output => output.enabled);
+      displayPrimary = (focused || enabled || displays[0])?.name || "";
     }
-    const selectedOutput = displayOutput(displaySelected);
-    if (!selectedOutput || !selectedOutput.enabled)
+    if (!displayOutput(displaySelected)?.enabled)
       displaySelected = displayPrimary;
     displayInitialPrimary = displayPrimary;
-    rebuildDisplayDraft();
+    displayDraft = {};
     displaysReady = true;
-
-    if (snapshot.pending && snapshot.pending.token) {
-      displayPendingToken = String(snapshot.pending.token);
-      displayConfirmSeconds = Math.max(0, Number(snapshot.pending.expiresIn || 0));
-      if (displayConfirmSeconds > 0)
-        displayConfirmTimer.restart();
-    } else if (displayPendingToken.length > 0) {
-      displayPendingToken = "";
-      displayConfirmSeconds = 0;
-      displayConfirmTimer.stop();
-    }
+    setPending(snapshot.pending);
   }
 
   function refreshDisplays() {
-    if (displayStatusProc.running) {
+    // Every write triggers its own readback. Ignore older snapshots in flight.
+    if (displayOperation)
+      return;
+    if (status.running) {
       displayRefreshPending = true;
       return;
     }
     displayRefreshPending = false;
-    displayStatusProc.output = "";
-    displayStatusProc.errorOutput = "";
-    displayStatusProc.running = true;
+    status.running = true;
   }
 
-  function finishDisplayRefresh() {
-    if (displayRefreshPending) {
-      displayRefreshPending = false;
-      Qt.callLater(root.refreshDisplays);
-    }
-  }
-
-  function displayRequest(preset) {
-    return {
-      preset: preset,
-      primary: displayPrimary,
-      changes: displayDraft
-    };
+  function run(action, arg) {
+    if (displayOperation)
+      return;
+    displayError = "";
+    displayOperation = action;
+    const command = [backend, "display", action];
+    if (arg !== undefined)
+      command.push(arg);
+    operation.exec(command);
   }
 
   function applyDisplayPreset(preset) {
-    if (displayOperation.length > 0 || displayPendingToken.length > 0)
-      return;
-    displayError = "";
-    displayOperation = "apply";
-    displayApplyProc.output = "";
-    displayApplyProc.errorOutput = "";
-    displayApplyProc.exec([backend, "display", "apply", JSON.stringify(displayRequest(preset))]);
-  }
-
-  function cleanDisplayError(text, fallback) {
-    const cleaned = String(text || "").replace(/^jq: error \(at [^)]*\):\s*/m, "").replace(/^desktop-shell:\s*/m, "").trim();
-    return cleaned.length > 0 ? cleaned : fallback;
+    if (!displayEditorLocked)
+      run("apply", JSON.stringify({ preset, primary: displayPrimary, changes: preset === "custom" ? displayDraft : {} }));
   }
 
   function keepDisplayLayout() {
-    if (displayPendingToken.length === 0 || displayOperation.length > 0)
-      return;
-    displayOperation = "keep";
-    displayDecisionProc.errorOutput = "";
-    displayDecisionProc.exec([backend, "display", "keep", displayPendingToken]);
+    if (displayPendingToken)
+      run("keep", displayPendingToken);
   }
 
   function revertDisplayLayout() {
-    if (displayPendingToken.length === 0 || displayOperation.length > 0)
-      return;
-    displayOperation = "rollback";
-    displayDecisionProc.errorOutput = "";
-    displayDecisionProc.exec([backend, "display", "rollback", displayPendingToken]);
+    if (displayPendingToken)
+      run("rollback", displayPendingToken);
   }
 
   function resetDisplayProfiles() {
-    if (displayOperation.length > 0 || displayPendingToken.length > 0)
-      return;
-    displayError = "";
-    displayOperation = "reset";
-    displayResetProc.errorOutput = "";
-    displayResetProc.running = true;
+    if (!displayEditorLocked)
+      run("reset");
   }
 
   Connections {
@@ -250,27 +163,21 @@ Scope {
       const name = String(event?.name || "");
       if (name === "monitoradded" || name === "monitoraddedv2" || name === "monitorremoved" || name === "monitorremovedv2")
         displayHotplugTimer.restart();
+      else if (name === "configreloaded" && root.active && !root.displayHasChanges)
+        root.refreshDisplays();
     }
   }
 
   Timer {
     id: displayHotplugTimer
     interval: 280
-    repeat: false
     onTriggered: {
       root.outputsChanged();
-      if (root.displayPendingToken.length > 0 || root.displayOperation.length > 0)
+      if (root.displayEditorLocked)
         root.refreshDisplays();
       else
-        displayRestoreProc.running = true;
+        root.run("restore");
     }
-  }
-
-  Timer {
-    id: displayRefreshTimer
-    interval: 420
-    repeat: false
-    onTriggered: root.refreshDisplays()
   }
 
   Timer {
@@ -280,108 +187,48 @@ Scope {
     onTriggered: {
       root.displayConfirmSeconds = Math.max(0, root.displayConfirmSeconds - 1);
       if (root.displayConfirmSeconds === 0) {
-        displayConfirmTimer.stop();
+        stop();
         root.revertDisplayLayout();
       }
     }
   }
 
   Process {
-    id: displayStatusProc
-    property string output: ""
-    property string errorOutput: ""
-    command: Backend.command(backend, ["display", "status-json"])
-    stdout: StdioCollector {
-      onStreamFinished: displayStatusProc.output = text
-    }
-    stderr: StdioCollector {
-      onStreamFinished: displayStatusProc.errorOutput = text
-    }
+    id: status
+    command: ["timeout", "--kill-after=1s", "4s", root.backend, "display", "status"]
+    stdout: StdioCollector { id: snapshotOutput }
+    stderr: StdioCollector { id: snapshotError }
     onExited: function (exitCode) {
-      if (exitCode === 0) {
-        const snapshot = Backend.parseJson(output, null);
-        if (snapshot)
-          root.adoptDisplaySnapshot(snapshot);
-      } else if (root.active) {
-        root.displayError = root.cleanDisplayError(errorOutput, "Could not read display state");
-      }
-      root.finishDisplayRefresh();
-    }
-  }
-
-  Process {
-    id: displayApplyProc
-    property string output: ""
-    property string errorOutput: ""
-    stdout: StdioCollector {
-      onStreamFinished: displayApplyProc.output = text
-    }
-    stderr: StdioCollector {
-      onStreamFinished: displayApplyProc.errorOutput = text
-    }
-    onExited: function (exitCode) {
-      if (exitCode === 0) {
-        const pending = Backend.parseJson(output, null);
-        if (pending && pending.token) {
-          root.displayPendingToken = String(pending.token);
-          root.displayConfirmSeconds = Math.max(0, Number(pending.expiresIn || 0));
-          displayConfirmTimer.restart();
-        }
-      } else {
-        root.displayError = root.cleanDisplayError(errorOutput, "Could not apply display layout");
-      }
-      root.displayOperation = "";
-      displayRefreshTimer.restart();
-    }
-  }
-
-  Process {
-    id: displayDecisionProc
-    property string errorOutput: ""
-    stderr: StdioCollector {
-      onStreamFinished: displayDecisionProc.errorOutput = text
-    }
-    onExited: function (exitCode) {
-      root.displayOperation = "";
-      if (exitCode !== 0) {
-        // Keep rollback available until the compositor snapshot resolves the decision.
-        root.displayError = root.cleanDisplayError(errorOutput, "Could not confirm display layout");
-        root.refreshDisplays();
+      if (root.displayOperation)
+        return;
+      if (root.displayRefreshPending) {
+        Qt.callLater(root.refreshDisplays);
         return;
       }
-      root.displayPendingToken = "";
-      root.displayConfirmSeconds = 0;
-      displayConfirmTimer.stop();
-      displayRefreshTimer.restart();
+      const snapshot = exitCode === 0 ? Backend.parseJson(snapshotOutput.text, null) : null;
+      if (Array.isArray(snapshot?.outputs))
+        root.adoptDisplaySnapshot(snapshot);
+      else if (root.active)
+        root.displayError = snapshotError.text.trim().replace(/^desktop-shell:\s*/, "") || "Could not read display state";
     }
   }
 
   Process {
-    id: displayRestoreProc
-    property string errorOutput: ""
-    command: [backend, "display", "restore"]
-    stderr: StdioCollector {
-      onStreamFinished: displayRestoreProc.errorOutput = text
-    }
+    id: operation
+    stdout: StdioCollector { id: operationOutput }
+    stderr: StdioCollector { id: operationError }
     onExited: function (exitCode) {
-      if (exitCode !== 0 && root.active)
-        root.displayError = root.cleanDisplayError(errorOutput, "Could not restore display profile");
-      displayRefreshTimer.restart();
-    }
-  }
-
-  Process {
-    id: displayResetProc
-    property string errorOutput: ""
-    command: [backend, "display", "reset"]
-    stderr: StdioCollector {
-      onStreamFinished: displayResetProc.errorOutput = text
-    }
-    onExited: function (exitCode) {
-      if (exitCode !== 0)
-        root.displayError = root.cleanDisplayError(errorOutput, "Could not restore the startup layout");
+      const action = root.displayOperation;
+      if (exitCode !== 0) {
+        if (action !== "restore" || root.active)
+          root.displayError = operationError.text.trim().replace(/^desktop-shell:\s*/, "") || "Could not " + action + " display layout";
+      } else if (action === "apply") {
+        root.setPending(Backend.parseJson(operationOutput.text, null));
+      } else if (action === "keep" || action === "rollback") {
+        root.setPending(null);
+      }
       root.displayOperation = "";
-      displayRefreshTimer.restart();
+      root.refreshDisplays();
     }
   }
 }
