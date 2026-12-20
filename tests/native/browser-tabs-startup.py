@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import queue
 import select
+import shutil
 import struct
 import subprocess
 import sys
@@ -12,27 +13,25 @@ import threading
 import time
 
 source = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parents[2]
-launcher = (source / "src/modules/launcher/LauncherView.qml").read_text()
-start = launcher.index("  FileView {\n    id: browserTabsFile")
-file_view = launcher[start:launcher.index("\n  }", start) + 4]
 
 with tempfile.TemporaryDirectory(prefix="browser-tabs-startup-") as temporary:
     root = Path(temporary)
     for name in ["home", "runtime", "config", "cache", "state", "data"]:
         (root / name).mkdir(mode=0o700)
     (root / "config.json").write_text('{"browserTabs":{"enable":true}}')
-    (root / "shell.qml").write_text('''import QtQuick
-import Quickshell
-import Quickshell.Io
+    shutil.copy(source / "src/modules/launcher/BrowserTabs.qml", root)
+    (root / "shell.qml").write_text('''import Quickshell
 ShellRoot {
-  id: root
-  property string browserTabsPath: Quickshell.env("XDG_RUNTIME_DIR") + "/desktop-shell/browser-tabs.json"
-  function loadBrowserTabs(raw) {
-    const state = JSON.parse(raw);
-    console.log("TAB_IDS", JSON.stringify(state.tabs.map(tab => tab.tabId)));
+  BrowserTabs {
+    onSnapshotChanged: {
+      if (snapshot.connected)
+        console.log("TAB_IDS", JSON.stringify(snapshot.tabs.map(tab => tab.tabId)));
+      else
+        console.log("TABS_DISCONNECTED");
+    }
   }
-  function clearBrowserTabs() { console.log("TABS_DISCONNECTED"); }
-''' + file_view + "\n}\n")
+}
+''')
     env = {"PATH": os.environ["PATH"], "LANG": "C.UTF-8", "QT_QPA_PLATFORM": "offscreen",
            "HOME": str(root / "home"), "XDG_RUNTIME_DIR": str(root / "runtime"),
            "DESKTOP_SHELL_EXECUTABLE": os.environ["DESKTOP_SHELL_EXECUTABLE"],

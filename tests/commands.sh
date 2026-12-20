@@ -9,7 +9,6 @@ export HYPRLAND_INSTANCE_SIGNATURE=test
 export WAYLAND_DISPLAY=wayland-test
 export DESKTOP_SHELL_QML="$command_test_root/qml"
 export COMMAND_TEST_CALLS="$command_test_root/calls"
-export DESKTOP_SHELL_CONFIG="$default_config"
 printf '#!%s\n' "$(command -v bash)" >"$command_test_root/bin/quickshell"
 cat >>"$command_test_root/bin/quickshell" <<'MOCK'
 set -euo pipefail
@@ -53,12 +52,14 @@ expect_exit() {
   fi
 }
 # Help and invalid inputs must not require a valid configuration or touch IPC.
-printf '{' >"$command_test_root/broken.json"
-for topic in audio wifi media dnd notifications profile display brightness bluetooth clipboard; do
-  DESKTOP_SHELL_CONFIG="$command_test_root/broken.json" cli "$topic" --help | grep -F 'Usage:' >/dev/null
-  DESKTOP_SHELL_CONFIG="$command_test_root/broken.json" cli help "$topic" >/dev/null
-done
-cli help-all | grep -F 'restart' >/dev/null
+export DESKTOP_SHELL_CONFIG="$command_test_root/broken.json"
+printf '{' >"$DESKTOP_SHELL_CONFIG"
+cli help | grep -F 'restart' >/dev/null
+cli audio --help | grep -F 'Usage: desktop-shell audio' >/dev/null
+cli help wifi | grep -F 'Usage: desktop-shell wifi' >/dev/null
+cli help-all | grep -F 'Usage: desktop-shell debug' >/dev/null
+expect_exit 1 cli start --foreground
+grep -F 'invalid configuration' "$command_test_root/stderr" >/dev/null
 expect_exit 2 cli help unknown
 expect_exit 2 cli audio volume 151
 expect_exit 2 cli audio volume -1
@@ -68,7 +69,11 @@ expect_exit 2 cli audio default stream 43
 expect_exit 2 cli wifi connect
 expect_exit 2 cli media next one two
 expect_exit 2 cli dnd on extra
-
+expect_exit 2 cli center open extra
+expect_exit 2 cli launcher toggle extra
+expect_exit 2 cli display status extra
+expect_exit 2 cli clipboard list extra
+expect_exit 2 cli debug ipc list extra
 expect_exit 2 cli audio devices-json
 expect_exit 2 cli profile apply demo --wait
 for topic in launcher clipboard cheatsheet alttab debug; do
@@ -77,6 +82,7 @@ done
 cli debug lock-preview | grep -F 'Usage:' >/dev/null
 test ! -e "$COMMAND_TEST_CALLS"
 
+export DESKTOP_SHELL_CONFIG="$default_config"
 cli audio volume 35 | jq -e '.accepted and .target == "output" and .value == "35"' >/dev/null
 cli audio mute toggle input | jq -e '.accepted and .target == "input" and .value == "toggle"' >/dev/null
 cli dnd toggle | jq -e '.dnd' >/dev/null

@@ -8,7 +8,7 @@ cp -R "$source_root/src/modules" "$test_root/modules"
 cp "$source_root/tests/native/tailscale-popover.qml" "$test_root/shell.qml"
 mkdir "$test_root/files"
 printf 'fixture\n' >"$test_root/files/example.txt"
-sed -i "s@currentFolder: StandardPaths.standardLocations(StandardPaths.HomeLocation)\[0\]@currentFolder: \"file://$test_root/files\"@" "$test_root/modules/tailscale/TailscaleDetails.qml"
+export HOME="$test_root/files"
 printf '#!%s\n' "$(command -v bash)" >"$test_root/backend"
 cat >>"$test_root/backend" <<'SH'
 set -eu

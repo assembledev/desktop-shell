@@ -60,6 +60,8 @@ switcher share the desktop-entry identity index in `ApplicationIndex.qml`.
 `LauncherSearch.js` indexes visible applications and clients when they change,
 then filters and ranks that index as the user types. `LauncherHistory.qml` owns
 the usage file and merges launches that arrive during its initial read.
+`BrowserTabs.qml` watches the browser bridge's snapshot and validates it
+before the launcher uses it in search results.
 
 `ProfileController.qml` launches and places profile applications. It serializes
 moves using compositor events and uses standard desktop-entry metadata for

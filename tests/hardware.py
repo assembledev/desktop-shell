@@ -57,11 +57,11 @@ with tempfile.TemporaryDirectory() as tmp:
     run(light, "idle-restore")
     assert int(value.read_text()) == 501
     run(light, "up")
-    assert run(light) == "55"
+    assert int(value.read_text()) == 550
     run(light, "set", "101", code=2)
     run(light, "set", "3")
     run(light, "down")
-    assert run(light) == "0" and not (state / "brightness-value").exists()
+    assert int(value.read_text()) == 0 and not (state / "brightness-value").exists()
 
     # Quickshell may destroy the watcher with SIGKILL while udev is quiet.
     stub("udevadm", 'echo "$$" > "$XDG_RUNTIME_DIR/pid"; exec sleep 15')

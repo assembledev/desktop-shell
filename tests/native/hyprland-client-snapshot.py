@@ -3,12 +3,13 @@ import json
 import os
 from pathlib import Path
 import socket
+import shutil
 import subprocess
 import tempfile
 import threading
 import time
 
-source = Path(__file__).resolve().parents[2] / "src/modules/common/HyprlandSnapshot.qml"
+source = Path(__file__).resolve().parents[2] / "src/modules"
 first, second = [{"address": "0x1", "title": "Café 😀"}], [{"address": "0x2", "title": "Page — 🦊"}]
 cases = [(None, "clients request timed out")]  # No listener for the first request.
 cases += [(json.dumps(value, ensure_ascii=False).encode(), value) for value in [first, second]]
@@ -20,14 +21,10 @@ with tempfile.TemporaryDirectory(prefix="snapshot-test-") as temporary:
     root = Path(temporary)
     for directory in ["home", "runtime", "config", "cache", "state", "data"]:
         (root / directory).mkdir(mode=0o700)
-    # Remove the singleton import as well as its socket path: this fixture must
-    # never connect to the running compositor, even during module initialization.
-    component = source.read_text().replace("import Quickshell.Hyprland\n", "")
-    component = component.replace("Hyprland.requestSocketPath", 'Quickshell.env("TEST_SOCKET")')
-    assert "Hyprland." not in component
-    (root / "Snapshot.qml").write_text(component)
-    (root / "LauncherSearch.js").write_text(
-        (source.parent.parent / "launcher/LauncherSearch.js").read_text())
+    instance = root / "runtime/hypr/test"
+    instance.mkdir(parents=True)
+    shutil.copy(source / "common/HyprlandSnapshot.qml", root)
+    shutil.copy(source / "launcher/LauncherSearch.js", root)
     (root / "shell.qml").write_text('''import QtQuick
 import Quickshell
 import "LauncherSearch.js" as Search
@@ -46,7 +43,7 @@ ShellRoot {
     if (++index === ''' + str(len(cases)) + ''') Qt.quit();
     else next();
   }
-  Snapshot {
+  HyprlandSnapshot {
     id: snapshot
     query: "clients"
     onSucceeded: clients => root.record(clients, "", Search.manageableClients(clients))
@@ -91,7 +88,7 @@ ShellRoot {
     server = threading.Thread(target=serve, daemon=True)
     server.start()
     env = {"PATH": os.environ["PATH"], "LANG": "C.UTF-8", "QT_QPA_PLATFORM": "offscreen",
-           "HOME": str(root / "home"), "TEST_SOCKET": str(root / "socket"),
+           "HOME": str(root / "home"), "HYPRLAND_INSTANCE_SIGNATURE": "test",
            "DBUS_SESSION_BUS_ADDRESS": "unix:path=" + str(root / "no-bus"),
            "DBUS_SYSTEM_BUS_ADDRESS": "unix:path=" + str(root / "no-bus")}
     env.update({"XDG_" + name + "_HOME": str(root / name.lower())
@@ -103,9 +100,9 @@ ShellRoot {
         def read_output():
             for line in process.stdout:
                 lines.append(line)
-                if "ServerNotFoundError" in line and not ready.is_set():
-                    # Only create the server after the first connection has failed.
-                    listener.bind(str(root / "socket"))
+                # Ignore the Hyprland singleton’s own startup queries.
+                if "quickshell.io.socket" in line and "ServerNotFoundError" in line and not ready.is_set():
+                    listener.bind(str(instance / ".socket.sock"))
                     listener.listen(1)
                     ready.set()
         reader = threading.Thread(target=read_output, daemon=True)

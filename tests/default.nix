@@ -70,7 +70,7 @@ in
         "$cli" help | grep -F 'restart'
         "$cli" config show | jq -e '(.workspaces.items | length) == 5 and .keyboard.layoutLabels == ["EN"]'
         printf 'clipboard test' | cliphist store
-        "$cli" clipboard list | jq -e '.[0].label == "clipboard test"'
+        "$cli" clipboard list | jq -e '.[0] | .label == "clipboard test" and .kind == "text" and (.entryId | length > 0)'
         if "$cli" definitely-not-a-command; then exit 1; fi
         bash ${./backend.sh} ${../.} ${shell}/share/desktop-shell/default-config.json
         python3 ${./config.py} ${shell}/share/desktop-shell/default-config.json
@@ -88,6 +88,13 @@ in
     export LANG=C.UTF-8 QT_QPA_PLATFORM=offscreen
     mkdir -p "$HOME" "$XDG_CACHE_HOME"
     qmltestrunner -import ${pkgs.kdePackages.qtdeclarative}/lib/qt-6/qml -input ${../.}/tests/qml
+
+    # Substitute the compositor imports without editing the controller.
+    mkdir launcher common
+    cp ${../src/modules/launcher}/{ProfileController.qml,ProfileLogic.js,LauncherSearch.js} launcher/
+    cp ${../src/modules/common}/HyprlandWindow.js ${./profile}/Hyprland*.qml common/
+    cp ${./profile}/tst_profilecontroller.qml .
+    qmltestrunner -import ${pkgs.kdePackages.qtdeclarative}/lib/qt-6/qml -import ${./profile} -input tst_profilecontroller.qml
   '';
 
   resource-telemetry = check "resource-telemetry" [ pkgs.quickshell pkgs.python3 ] ''

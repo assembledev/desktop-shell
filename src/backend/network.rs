@@ -119,3 +119,15 @@ pub fn print_snapshot(details: bool) {
     let objects = crate::managed_objects("org.freedesktop.NetworkManager", "/org/freedesktop");
     println!("{}", snapshot(&objects, details));
 }
+
+#[test]
+fn prefer_ipv4_then_lowest_metric() {
+    let routes = serde_json::from_str(
+        r#"[[{"dev":"eth0","metric":200},{"dev":"eth0","metric":100}],
+            [{"dev":"wlan0","metric":10}]]"#,
+    )
+    .unwrap();
+    assert_eq!(route_rank("eth0", &routes), (0, 100));
+    assert!(route_rank("eth0", &routes) < route_rank("wlan0", &routes));
+    assert!(route_rank("wlan0", &routes) < route_rank("offline", &routes));
+}

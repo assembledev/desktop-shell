@@ -289,3 +289,11 @@ pub fn run(op: &str, value: Option<&str>) -> Result<()> {
     }
     Ok(())
 }
+
+#[test]
+fn low_resolution_backlight_rounds_without_turning_off() {
+    let level = Level { current: 1, max: 8 };
+    assert_eq!(level.percent(), 13);
+    assert_eq!(level.raw(1), 1);
+    assert_eq!(level.raw(0), 0);
+}

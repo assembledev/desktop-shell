@@ -231,3 +231,21 @@ pub fn bit(value: bool) -> &'static str {
         "0"
     }
 }
+
+#[test]
+fn malformed_config_is_not_treated_as_defaults() {
+    for (input, field) in [
+        ("[]", "JSON object"),
+        (r#"{"bar":{"compact":"false"}}"#, "bar.compact"),
+        (r#"{"bar":{"showVram":1}}"#, "bar.showVram"),
+        (r#"{"bar":{"workspaceIcons":[]}}"#, "bar.workspaceIcons"),
+        (r#"{"browserTabs":{"enable":{}}}"#, "browserTabs.enable"),
+        (r#"{"wallpaper":false}"#, "wallpaper"),
+        (r#"{"output":"a\u0000b"}"#, "output"),
+    ] {
+        let error = Config::parse(Path::new("config.json"), input.as_bytes())
+            .err()
+            .expect("malformed config was accepted");
+        assert!(error.to_string().contains(field), "{input}: {error}");
+    }
+}

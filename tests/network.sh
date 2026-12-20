@@ -44,17 +44,12 @@ snapshot details | jq -e '
   and .gateway == "192.0.2.1" and .gateway6 == "fe80::1"
   and .dns == ["192.0.2.53", "2001:db8::53"] and .frequencyMHz == 5300 and .linkMbps == 866.7
   and .rxBytes == 1000 and .txBytes == 2000' >/dev/null
-fixture_routes='[{"dev":"eth0","metric":10},{"dev":"wlan0","metric":100}]'
+fixture_routes='[]'
 snapshot details | jq -e '.type == "ethernet" and .interface == "eth0" and .linkMbps == 1000 and .rxBytes == null
   and .ipv4 == [] and .ipv6 == [] and .dns == []' >/dev/null
 fixture_routes='[{"dev":"vpn0","metric":0}]'
 fixture_routes6='[{"dev":"wlan0","metric":100}]'
 snapshot link | jq -e '.interface == "wlan0"' >/dev/null
-fixture_routes='[{"dev":"eth0","metric":200}]'
-snapshot link | jq -e '.interface == "eth0"' >/dev/null
-fixture_routes='[]'
-fixture_routes6='[]'
-snapshot link | jq -e '.type == "ethernet"' >/dev/null
 fixture_nm="$(jq -c 'del(.data[0]["/eth"]) | .data[0]["/wifi"]["org.freedesktop.NetworkManager.Device"].State.data = 30' <<<"$fixture_nm")"
 snapshot details | jq -e '.available and (.connected | not) and .interface == "" and (has("ipv4") | not)' >/dev/null
 fixture_nm=

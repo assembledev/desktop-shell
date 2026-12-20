@@ -96,19 +96,13 @@ with tempfile.TemporaryDirectory() as tmp:
     assert not lua.exists() and not pending.exists()
     (root / "fail-arm").unlink()
 
-    # A rotated 3440x1440 output at 1.25 scale has a logical width of 1152.
-    for position in ["1152x0", "1152x926", "1152x1852", "-1440x0"]:
-        token = apply(changes={"eDP-1": {"position": position}, "DP-5": {"position": "0x0"}})["token"]
-        assert transaction()["desired"]["outputs"][0]["position"] == position
-        display("rollback", token)
-        assert not pending.exists() and "transform = 1" in lua.read_text()
-
     monitors = [dict(panel, disabled=True, width=0, height=0), dict(external, refreshRate=100)]
     token = apply("duplicate", primary="DP-5")["token"]
     left, right = transaction()["desired"]["outputs"]
     assert left["enabled"] and left["mirror"] == "DP-5" and left["mode"] == "2880x1800@120.00"
     assert right["mode"] == "3440x1440@100"
     display("rollback", token)
+    assert not pending.exists() and "transform = 1" in lua.read_text()
 
     monitors = [panel, external]
     token = apply("internal", primary="DP-5")["token"]

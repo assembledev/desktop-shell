@@ -37,6 +37,7 @@ Run the relevant regressions inside `nix develop`:
 
 | Change | Command |
 | --- | --- |
+| Backend logic | `cargo test --manifest-path src/backend/Cargo.toml` |
 | Battery model and history | `python3 tests/native/battery-state.py` |
 | Battery notifications | `bash tests/native/battery-notifications.sh` |
 | Shell startup, preferences and multi-output bar popups | `python3 tests/native/bar-popup-placement.py` with Sway on PATH |
@@ -47,7 +48,6 @@ Run the relevant regressions inside `nix develop`:
 | Calendar navigation | `bash tests/native/calendar-navigation.sh` |
 | Tray menus | `python3 tests/native/tray-menu.py` |
 | Hyprland snapshots and sockets | `python3 tests/native/hyprland-client-snapshot.py` |
-| Launch profile switching | `python3 tests/native/profile-controller.py` |
 | Tailscale inbox | `bash tests/native/tailscale-model.sh` |
 | Taildrop notifications | `bash tests/native/taildrop-notification.sh` |
 | Taildrop picker | `bash tests/native/tailscale-popover.sh` on Wayland; close the picker, or set `DESKTOP_SHELL_TEST_ACCEPT_PICKER=1` and choose `example.txt` |
@@ -85,8 +85,8 @@ these parts.
 - Declare every command used by the packaged backend as a runtime dependency.
 - Preserve stable JSON shapes consumed by QML. If a contract must change,
   update the producer, consumer, tests, and documentation together.
-- Add regression tests for command and parsing bugs. Keep fixtures focused on
-  the affected command or component.
+- Test backend logic in Rust and UI behavior in Qt Quick Test. Use CLI or
+  session fixtures for interactions that need a real process or service.
 - Keep documentation practical. Document current behavior and supported
   configuration, not planned interfaces.
 

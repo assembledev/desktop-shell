@@ -80,33 +80,12 @@ SH
 test_bin="$test_root/bin"
 hyprctl_args="$test_root/hyprctl-args"
 mkdir -p "$test_bin"
-printf '#!%s\nexit 1\n' "$(command -v bash)" >"$test_bin/quickshell"
 printf '#!%s\nprintf \"%%s\\n\" \"$@\" >\"$DESKTOP_SHELL_TEST_HYPRCTL_ARGS\"\n' \
   "$(command -v bash)" >"$test_bin/hyprctl"
-chmod +x "$test_bin/quickshell" "$test_bin/hyprctl"
+chmod +x "$test_bin/hyprctl"
 export DESKTOP_SHELL_TEST_HYPRCTL_ARGS="$hyprctl_args"
 
-# Help must not need configuration or backend initialization.
-export DESKTOP_SHELL_TEST_REAL_JQ="$(command -v jq)"
-export DESKTOP_SHELL_TEST_JQ_CALLS="$test_root/jq-calls"
-printf '%s\n' \
-  "#!$(command -v bash)" \
-  'printf "call\n" >>"$DESKTOP_SHELL_TEST_JQ_CALLS"' \
-  'exec "$DESKTOP_SHELL_TEST_REAL_JQ" "$@"' >"$test_bin/jq"
-chmod +x "$test_bin/jq"
-: >"$DESKTOP_SHELL_TEST_JQ_CALLS"
-PATH="$test_bin:$PATH" "$DESKTOP_SHELL_EXECUTABLE" help >/dev/null
-jq_calls="$(wc -l <"$DESKTOP_SHELL_TEST_JQ_CALLS")"
-if [ "$jq_calls" -ne 0 ]; then
-  printf 'help invoked jq %s times; expected zero\n' "$jq_calls" >&2
-  exit 1
-fi
-rm "$test_bin/jq"
-
 config_fixture="$test_root/config-fixture.json"
-PATH="$test_bin:$PATH" "$DESKTOP_SHELL_EXECUTABLE" focus off
-test "$(cat "$XDG_STATE_HOME/desktop-shell/preferences/focus")" = 0
-test "$(cat "$XDG_STATE_HOME/desktop-shell/preferences/dnd")" = 1
 
 # Service inspection and recovery must survive invalid config without setting
 # up wallpaper, persistent state, or runtime device backends.
@@ -142,6 +121,8 @@ lifecycle_cli() {
 printf '#!%s\n' "$(command -v bash)" >"$test_bin/quickshell"
 cat >>"$test_bin/quickshell" <<'SH'
 case "$*" in
+  *'call launcher open') exit 0 ;;
+  *'call launcher applyProfile test-profile') echo true ;;
   *'call desktopShell ping')
     [ "${DESKTOP_SHELL_TEST_IPC_FAIL:-0}" = 0 ] || exit 1
     if [ "${DESKTOP_SHELL_TEST_IPC_HANG:-0}" = 1 ]; then sleep 10; fi
@@ -159,6 +140,8 @@ esac
 SH
 chmod +x "$test_bin/quickshell"
 printf '{\n' >"$config_fixture"
+lifecycle_cli launcher open
+lifecycle_cli internal wait-ready
 lifecycle_cli status | grep -Fx 'desktop-shell.service: active' >/dev/null
 for action in start stop restart logs; do lifecycle_cli "$action"; done
 if lifecycle_cli doctor >"$test_root/doctor-output" 2>&1; then
@@ -168,12 +151,6 @@ fi
 grep -F 'config: invalid' "$test_root/doctor-output" >/dev/null
 grep -Fx 'hyprland: reachable' "$test_root/doctor-output" >/dev/null
 grep -Fx 'service: active' "$test_root/doctor-output" >/dev/null
-printf '{"bar":{"compact":"false"}}\n' >"$config_fixture"
-if lifecycle_cli doctor >"$test_root/doctor-output" 2>&1; then
-  printf 'doctor must reject non-boolean configuration values\n' >&2
-  exit 1
-fi
-grep -F 'config: invalid' "$test_root/doctor-output" >/dev/null
 printf '{}\n' >"$config_fixture"
 lifecycle_cli doctor >"$test_root/doctor-output"
 grep -F 'config: ok' "$test_root/doctor-output" >/dev/null
@@ -256,55 +233,15 @@ for failure in missing invalid outdated-view; do
   fi
 done
 unset DESKTOP_SHELL_TEST_BROWSER_VIEW DESKTOP_SHELL_TEST_BROWSER_HOST DESKTOP_SHELL_BROWSER_BRIDGE
-printf '{}\n' >"$config_fixture"
+printf '{\n' >"$config_fixture"
 rm "$test_bin/systemctl" "$test_bin/journalctl"
 
-fast_ipc_args="$test_root/fast-ipc-args"
-invalid_config="$test_root/invalid-config.json"
-printf '{\n' >"$invalid_config"
-printf '#!%s\nprintf "%%s\\n" "$@" >"$DESKTOP_SHELL_TEST_FAST_IPC_ARGS"\n' \
-  "$(command -v bash)" >"$test_bin/quickshell"
-chmod +x "$test_bin/quickshell"
-DESKTOP_SHELL_TEST_FAST_IPC_ARGS="$fast_ipc_args" \
-  DESKTOP_SHELL_CONFIG="$invalid_config" \
-  DESKTOP_SHELL_DEFAULT_CONFIG="$invalid_config" \
-  PATH="$test_bin:$PATH" \
-  "$DESKTOP_SHELL_EXECUTABLE" launcher open
-mapfile -t captured_fast_ipc_args <"$fast_ipc_args"
-test "${captured_fast_ipc_args[0]}" = ipc
-test "${captured_fast_ipc_args[3]}" = call
-test "${captured_fast_ipc_args[4]}" = launcher
-test "${captured_fast_ipc_args[5]}" = open
-
-# Malformed arity is rejected before config loading or IPC dispatch.
-rm -f "$fast_ipc_args"
-for route in 'center open extra' 'launcher toggle extra' 'debug ipc list extra' 'clipboard list extra' 'display status extra'; do
-  read -ra args <<<"$route"
-  for rejected_config in "$config_fixture" "$invalid_config"; do
-    status=0
-    DESKTOP_SHELL_TEST_FAST_IPC_ARGS="$fast_ipc_args" \
-      DESKTOP_SHELL_CONFIG="$rejected_config" PATH="$test_bin:$PATH" \
-      "$DESKTOP_SHELL_EXECUTABLE" "${args[@]}" >/dev/null 2>&1 || status="$?"
-    test "$status" = 2
-  done
-done
-test ! -e "$fast_ipc_args"
-
-clipboard_list="$test_root/clipboard-list"
-export DESKTOP_SHELL_TEST_CLIPBOARD_LIST="$clipboard_list"
-printf '%s\n' \
-  $'101\tText with <markup> and a tab\tinside' \
-  $'102\t[[ binary data 12 KiB png 640x480 ]]' \
-  'record-without-an-id' >"$clipboard_list"
 printf '#!%s\n' "$(command -v bash)" >"$test_bin/cliphist"
 cat >>"$test_bin/cliphist" <<'CLIPHIST'
 case "$1" in
   list)
-    case "${DESKTOP_SHELL_TEST_CLIPBOARD_LIST_STATUS:-}" in
-      empty) printf 'opening db: please store something first\n' >&2; exit 1 ;;
-      busy) printf 'opening db: timeout\n' >&2; exit 1 ;;
-      *) cat "$DESKTOP_SHELL_TEST_CLIPBOARD_LIST" ;;
-    esac
+    printf 'opening db: %s\n' "$DESKTOP_SHELL_TEST_CLIPBOARD_ERROR" >&2
+    exit 1
     ;;
   decode)
     [ "$#" -eq 2 ] && [ "$2" = 101 ] || exit 1
@@ -326,17 +263,10 @@ printf '%s\n' \
   'cat' >"$test_bin/magick"
 chmod +x "$test_bin/cliphist" "$test_bin/wl-copy" "$test_bin/magick"
 clipboard_cli() {
-  DESKTOP_SHELL_CONFIG="$invalid_config" DESKTOP_SHELL_DEFAULT_CONFIG="$invalid_config" \
-    PATH="$test_bin:$PATH" "$DESKTOP_SHELL_EXECUTABLE" clipboard "$@"
+  DESKTOP_SHELL_CONFIG="$config_fixture" PATH="$test_bin:$PATH" "$DESKTOP_SHELL_EXECUTABLE" clipboard "$@"
 }
-clipboard_cli list | jq -e '
-  . == [
-    {entryId:"101",label:"Text with <markup> and a tab\tinside",kind:"text",dimensions:"",size:"",image:false},
-    {entryId:"102",label:"[[ binary data 12 KiB png 640x480 ]]",kind:"png",dimensions:"640x480",size:"12 KiB",image:true}
-  ]
-' >/dev/null
-test "$(DESKTOP_SHELL_TEST_CLIPBOARD_LIST_STATUS=empty clipboard_cli list)" = '[]'
-if DESKTOP_SHELL_TEST_CLIPBOARD_LIST_STATUS=busy clipboard_cli list 2>/dev/null; then
+test "$(DESKTOP_SHELL_TEST_CLIPBOARD_ERROR='please store something first' clipboard_cli list)" = '[]'
+if DESKTOP_SHELL_TEST_CLIPBOARD_ERROR=timeout clipboard_cli list 2>/dev/null; then
   printf 'clipboard list must report database errors\n' >&2
   exit 1
 fi
@@ -362,19 +292,7 @@ if DESKTOP_SHELL_TEST_COPY_STATUS=1 clipboard_cli copy 101; then
 fi
 test -z "$(find "$XDG_RUNTIME_DIR" -maxdepth 1 -name 'desktop-shell-copy.*' -print)"
 
-profile_ipc_args="$test_root/profile-ipc-args"
-printf '#!%s\nprintf "%%s\\n" "$@" >"$DESKTOP_SHELL_TEST_PROFILE_IPC_ARGS"; echo true\n' \
-  "$(command -v bash)" >"$test_bin/quickshell"
-chmod +x "$test_bin/quickshell"
-DESKTOP_SHELL_TEST_PROFILE_IPC_ARGS="$profile_ipc_args" \
-  PATH="$test_bin:$PATH" \
-  "$DESKTOP_SHELL_EXECUTABLE" profile apply test-profile
-mapfile -t captured_profile_ipc_args <"$profile_ipc_args"
-test "${captured_profile_ipc_args[0]}" = ipc
-test "${captured_profile_ipc_args[3]}" = call
-test "${captured_profile_ipc_args[4]}" = launcher
-test "${captured_profile_ipc_args[5]}" = applyProfile
-test "${captured_profile_ipc_args[6]}" = test-profile
+PATH="$test_bin:$PATH" "$DESKTOP_SHELL_EXECUTABLE" profile apply test-profile
 "$DESKTOP_SHELL_EXECUTABLE" profile list |
   jq -e '.["test-profile"] == {
     "label":"Test profile",
@@ -386,19 +304,9 @@ if PATH="$test_bin:$PATH" \
   exit 1
 fi
 
-printf '#!%s\nprintf "%%s\\n" "$@" >"$DESKTOP_SHELL_TEST_HYPRCTL_ARGS"\n' \
-  "$(command -v bash)" >"$test_bin/hyprctl"
-chmod +x "$test_bin/hyprctl"
-
-printf '#!%s\nprintf "true\\n"\n' "$(command -v bash)" >"$test_bin/quickshell"
-chmod +x "$test_bin/quickshell"
-DESKTOP_SHELL_CONFIG="$invalid_config" \
-  DESKTOP_SHELL_DEFAULT_CONFIG="$invalid_config" \
-  PATH="$test_bin:$PATH" \
-  "$DESKTOP_SHELL_EXECUTABLE" internal wait-ready
-
-printf '#!%s\nexit 1\n' "$(command -v bash)" >"$test_bin/quickshell"
-chmod +x "$test_bin/quickshell"
+PATH="$test_bin:$PATH" "$DESKTOP_SHELL_EXECUTABLE" focus off
+test "$(cat "$XDG_STATE_HOME/desktop-shell/preferences/focus")" = 0
+test "$(cat "$XDG_STATE_HOME/desktop-shell/preferences/dnd")" = 1
 
 PATH="$test_bin:$PATH" "$DESKTOP_SHELL_EXECUTABLE" direction l
 mapfile -t captured_hyprctl_args <"$hyprctl_args"

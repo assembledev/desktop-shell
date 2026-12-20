@@ -5,7 +5,6 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Hyprland
-import Quickshell.Io
 import Quickshell.Wayland
 import Quickshell.Widgets
 import "../common"
@@ -81,19 +80,16 @@ Scope {
   readonly property var preparedApps: LauncherSearch.prepareApplications(apps)
   readonly property var windowIndex: LauncherSearch.indexWindows(preparedApps, windows)
   property var filtered: []
-  property var browserTabState: ({ connected: false, session: "", tabs: [] })
   property int selectedIndex: 0
   property var pendingFocusTarget: null
   property string pendingProfileApplyId: ""
   property bool stateRefreshQueued: false
 
-  readonly property bool browserTabsEnabled: Quickshell.env("DESKTOP_SHELL_BROWSER_TABS") === "1"
+  readonly property alias browserTabsEnabled: browserTabs.enabled
+  readonly property alias browserTabState: browserTabs.snapshot
   readonly property string browserName: Quickshell.env("DESKTOP_SHELL_BROWSER_NAME") || "Browser"
   readonly property string browserEntryId: Quickshell.env("DESKTOP_SHELL_BROWSER_ENTRY_ID") || "firefox"
   readonly property string browserIcon: Quickshell.env("DESKTOP_SHELL_BROWSER_ICON") || "firefox"
-  readonly property string browserTabsPath: browserTabsEnabled
-    ? Quickshell.env("XDG_RUNTIME_DIR") + "/desktop-shell/browser-tabs.json"
-    : ""
 
   function openLauncher(screen, requestedMode) {
     if (!open && pendingProfileApplyId.length > 0)
@@ -467,42 +463,14 @@ Scope {
     selectedIndex = (selectedIndex + delta + filtered.length) % filtered.length;
   }
 
-  function loadBrowserTabs(raw) {
-    try {
-      const state = JSON.parse(raw);
-      if (state?.version !== 1
-          || state?.connected !== true
-          || typeof state?.session !== "string"
-          || !Array.isArray(state?.tabs))
-        throw new Error("invalid browser tab state");
-      browserTabState = state;
-    } catch (error) {
-      browserTabState = ({ connected: false, session: "", tabs: [] });
-      console.error("launcher: failed to parse browser tab state: " + error);
+  BrowserTabs {
+    id: browserTabs
+    onSnapshotChanged: {
+      if (!root.open || root.mode !== "focus") return;
+      const spec = root.focusSearchSpec();
+      if (spec.tabsOnly || spec.query.length > 0)
+        root.applyFilter(root.selectedEntryId(), root.selectedWindowAddress(), root.selectedTabKey());
     }
-    refreshTabResults();
-  }
-
-  function clearBrowserTabs() {
-    browserTabState = ({ connected: false, session: "", tabs: [] });
-    refreshTabResults();
-  }
-
-  function refreshTabResults() {
-    if (!open || mode !== "focus") return;
-    const spec = focusSearchSpec();
-    if (spec.tabsOnly || spec.query.length > 0)
-      applyFilter(selectedEntryId(), selectedWindowAddress(), selectedTabKey());
-  }
-
-  FileView {
-    id: browserTabsFile
-    path: root.browserTabsPath
-    preload: true
-    watchChanges: true
-    onFileChanged: reload()
-    onLoaded: root.loadBrowserTabs(text())
-    onLoadFailed: root.clearBrowserTabs()
   }
 
   Timer {

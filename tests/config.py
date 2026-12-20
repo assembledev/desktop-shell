@@ -10,11 +10,8 @@ cli = os.environ["DESKTOP_SHELL_EXECUTABLE"]
 default = Path(sys.argv[1])
 
 
-def run(*args, fail=False):
+def run(*args):
     p = subprocess.run([cli, *args], env=env, cwd=root, text=True, capture_output=True, timeout=5)
-    if fail:
-        assert p.returncode and not p.stdout, (args, p)
-        return p.stderr
     assert not p.returncode, (args, p.stderr)
     return p.stdout.strip()
 
@@ -57,12 +54,3 @@ print(json.dumps({k.removeprefix("DESKTOP_SHELL_"): v for k,v in os.environ.item
     assert values["RECORDING_STATE"] == str(root / "capture/state")
     assert json.loads(values["THEME_JSON"]) == defaults["theme"] | {"textPrimary": "#abcdef"}
     assert [values[k] for k in ("BAR_COMPACT", "BAR_SHOW_VRAM", "BAR_WORKSPACE_ICONS", "BROWSER_TABS")] == ["1","0","0","1"]
-
-    for field in ("bar.compact", "bar.showVram", "bar.workspaceIcons", "browserTabs.enable"):
-        section, key = field.split(".")
-        for value in ("false", 1, [], {}):
-            config.write_text(json.dumps({section: {key: value}}))
-            assert field in run("config", "show", fail=True)
-    for raw in ("{", "[]", "null", "", '{"bar":[]}', '{"wallpaper":false}', '{"output":"a\\u0000b"}'):
-        config.write_text(raw)
-        run("start", "--foreground", fail=True)

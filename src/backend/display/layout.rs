@@ -403,3 +403,21 @@ impl Snapshot {
         Ok(layout)
     }
 }
+
+#[test]
+fn rotated_scaled_displays_may_touch_but_not_overlap() {
+    let monitors = serde_json::from_str(
+        r#"[
+            {"name":"eDP-1","width":2880,"height":1800,"refreshRate":120,"scale":2},
+            {"name":"DP-5","width":3440,"height":1440,"refreshRate":240,"scale":1.25,"transform":1}
+        ]"#,
+    )
+    .unwrap();
+    let snapshot = Snapshot::new(monitors).unwrap();
+    let mut layout = snapshot.layout();
+    // The panel is 1440 logical pixels wide; the rotated monitor is 1152.
+    for (position, valid) in [("-1440x0", true), ("1152x0", true), ("1151x0", false)] {
+        layout.outputs[0].position = position.into();
+        assert_eq!(snapshot.validate(&layout).is_ok(), valid, "{position}");
+    }
+}

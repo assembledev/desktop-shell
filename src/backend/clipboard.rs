@@ -64,3 +64,16 @@ pub fn list() -> io::Result<()> {
     writeln!(out)?;
     out.flush()
 }
+
+#[test]
+fn cliphist_preserves_text_and_recognizes_image_metadata() {
+    let text = entry("101\tText with <markup> and a tab\tinside").unwrap();
+    assert_eq!(text.label, "Text with <markup> and a tab\tinside");
+    assert!(!text.image);
+    let image = entry("102\t[[ binary data 12 KiB png 640x480 ]]").unwrap();
+    assert!(image.image);
+    assert_eq!(image.kind, "png");
+    assert_eq!(image.dimensions, "640x480");
+    assert_eq!(image.size, "12 KiB");
+    assert!(entry("not-an-id\ttext").is_none());
+}
