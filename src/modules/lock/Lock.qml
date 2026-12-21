@@ -173,29 +173,21 @@ Scope {
     }
 
     WlSessionLockSurface {
-      id: surface
       color: Theme.bgSolid
 
-      function refocusField() {
-        focusRetryTimer.restart();
-        lockView.forceInputFocus();
-      }
-
-      Timer {
-        id: focusRetryTimer
-        interval: 80
-        repeat: false
-        onTriggered: lockView.forceInputFocus()
+      Component.onDestruction: {
+        if (sessionLock.locked)
+          Qt.callLater(root.focus);
       }
 
       Connections {
         target: root
         function onRefocus() {
-          surface.refocusField();
+          lockView.forceInputFocus();
+          // Hyprland restores missing keyboard focus when a lock surface commits.
+          lockView.Window.window?.update();
         }
       }
-
-      Component.onCompleted: surface.refocusField()
 
       LockView {
         id: lockView
