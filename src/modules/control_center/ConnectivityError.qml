@@ -19,7 +19,7 @@ RowLayout {
     textFormat: Text.PlainText
     color: Theme.textPrimary
     font.family: Theme.uiFontFamily
-    font.pixelSize: 11
+    font.pixelSize: Theme.captionSize
     wrapMode: Text.WordWrap
   }
   IconButton {

@@ -5,8 +5,9 @@ ToolTip {
   id: tip
   required property var colors
 
+  delay: 500
   font.family: colors.uiFontFamily
-  font.pixelSize: 11
+  font.pixelSize: 12
   horizontalPadding: 10
   verticalPadding: 7
 

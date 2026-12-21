@@ -44,7 +44,13 @@ QtObject {
   readonly property color borderSubtle: values.borderSubtle
   readonly property string fontFamily: values.fontFamily
   readonly property string uiFontFamily: values.uiFontFamily
-  readonly property int groupRadius: 14
+  readonly property int titleSize: 18
+  readonly property int resultSize: 15
+  readonly property int bodySize: 14
+  readonly property int detailSize: 13
+  readonly property int captionSize: 12
+  readonly property int panelRadius: 14
+  readonly property int groupRadius: 10
   readonly property int controlRadius: 6
   readonly property int barPopoverGap: 2
 }

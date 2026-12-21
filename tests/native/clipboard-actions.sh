@@ -5,17 +5,6 @@ test_root="$(mktemp -d)"
 trap 'rm -rf -- "$test_root"' EXIT
 cp -R "$source_root/src/modules" "$test_root/modules"
 cp "$source_root/tests/native/clipboard-actions.qml" "$test_root/shell.qml"
-# Only the layer container needs Wayland; keep the production action/state logic.
-python3 - "$test_root/modules/clipboard_history/ClipboardHistory.qml" <<'PYTHON'
-from pathlib import Path
-import sys
-path = Path(sys.argv[1])
-source = path.read_text()
-start = source.index("  PanelWindow {\n")
-end = source.index("    InputIntent {", start)
-source = source[:start] + "  property alias testList: list\n  property alias testQuery: search.text\n  Window {\n    id: window\n    visible: true\n    width: 800\n    height: 700\n\n" + source[end:]
-path.write_text(source)
-PYTHON
 printf '#!%s\n' "$(command -v bash)" >"$test_root/backend"
 cat >>"$test_root/backend" <<'BACKEND'
 set -eu

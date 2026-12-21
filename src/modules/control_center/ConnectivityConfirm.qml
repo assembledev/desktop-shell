@@ -19,7 +19,7 @@ ColumnLayout {
     textFormat: Text.PlainText
     color: Theme.textSecondary
     font.family: Theme.uiFontFamily
-    font.pixelSize: 13
+    font.pixelSize: Theme.detailSize
     wrapMode: Text.Wrap
   }
   RowLayout {

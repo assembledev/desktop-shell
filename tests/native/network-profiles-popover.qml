@@ -117,7 +117,7 @@ ShellRoot {
         suite.verifyPlacement();
         suite.verify(suite.invokedId === "private" && suite.invokedTrigger === suite.arrow(), "trigger identity was not forwarded");
         const row = suite.choice("South");
-        suite.verify(row && !row.selected, "missing unselected profile row");
+        suite.verify(row && !row.Accessible.checked, "missing unselected profile row");
         suite.verify(row.background.color.a === 0, "profile row has a permanent fill");
         suite.restingRow = suite.choice("North");
         suite.restingLabel = suite.find(suite.restingRow, item => item.text === "North");
@@ -152,7 +152,7 @@ ShellRoot {
         suite.verify(suite.find(details.surface.contentItem, item => item.text === controller.error && item.visible), "provider error is hidden");
         const row = suite.choice("South");
         row.clicked();
-        suite.verify(controller.selected === "south" && row.selected, "row did not select generic profile");
+        suite.verify(controller.selected === "south" && row.Accessible.checked, "row did not select generic profile");
         controller.error = "";
         suite.arrow().clicked();
       } else if (suite.step === 4) {

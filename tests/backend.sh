@@ -278,6 +278,7 @@ clipboard_cli copy 101
 test "$(cat "$DESKTOP_SHELL_TEST_COPY_OUTPUT")" = 'clipboard fixture'
 test -f "$DESKTOP_SHELL_TEST_COPY_DONE"
 test "$(PATH="$test_bin:$PATH" "$DESKTOP_SHELL_EXECUTABLE" internal clipboard preview 101 png | base64 -d)" = 'clipboard fixture'
+test "$(PATH="$test_bin:$PATH" "$DESKTOP_SHELL_EXECUTABLE" internal clipboard preview 101 text large)" = 'clipboard fixture'
 clipboard_cli delete 102
 test "$(cat "$DESKTOP_SHELL_TEST_CLIPBOARD_DELETE")" = 102
 rm "$DESKTOP_SHELL_TEST_COPY_DONE"

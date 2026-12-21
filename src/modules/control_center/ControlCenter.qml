@@ -473,7 +473,8 @@ Scope {
       onActivated: {
         if ((root.page === "wifi" || root.page === "bluetooth") && pageLoader.item?.cancel())
           return;
-        root.open = false;
+        if (root.page === "main") root.open = false;
+        else root.page = "main";
       }
     }
   }
@@ -504,17 +505,13 @@ Scope {
         item: osdBox
       }
 
-      Rectangle {
+      ShellPanel {
         id: osdBox
         width: 276
         height: root.osdVerticalPadding + root.osdRowHeight + Math.max(0, osdRows.count - 1) * (root.osdRowHeight + root.osdRowSpacing)
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
         anchors.bottomMargin: parent.height * 0.26
-        radius: 14
-        color: Theme.surface
-        border.color: Theme.borderSubtle
-        border.width: 1
         Behavior on height {
           MotionNumberAnimation {
             role: MotionNumberAnimation.Content
@@ -722,27 +719,23 @@ Scope {
         Layout.minimumHeight: 32
         Layout.maximumHeight: 32
         spacing: 8
-        Text {
+        PanelTitle {
+          section: true
           text: notificationModel.notifications.length ? "Notifications" : "No notifications"
-          color: Theme.textPrimary
-          font.family: Theme.uiFontFamily
-          font.pixelSize: 15
-          font.bold: true
-        }
-        Item {
-          Layout.fillWidth: true
         }
         Text {
           visible: notificationModel.notifications.length > 0
           text: notificationModel.notifications.length
           color: Theme.textMuted
           font.family: Theme.uiFontFamily
-          font.pixelSize: 12
+          font.pixelSize: Theme.captionSize
         }
         ShellButton {
           colors: Theme
           visible: notificationModel.notifications.length > 0
+          glyph: "trash"
           label: "Clear all"
+          accent: hovered ? Theme.danger : Theme.textMuted
           flatAction: true
           onClicked: notificationModel.clearNotifications()
         }
@@ -755,7 +748,7 @@ Scope {
           text: notificationModel.clearedNotifications.length + " cleared"
           color: Theme.textSecondary
           font.family: Theme.uiFontFamily
-          font.pixelSize: 12
+          font.pixelSize: Theme.captionSize
         }
         ShellButton {
           colors: Theme
@@ -799,9 +792,7 @@ Scope {
             lastInGroup: row?.last ?? false
             onDismiss: notificationModel.dismissNotification(item.id)
           }
-          ScrollBar.vertical: ThemedScrollBar {
-            visible: historyList.count > 0 && historyList.contentHeight > historyList.height
-          }
+          ScrollBar.vertical: ThemedScrollBar {}
         }
       }
       SystemFooter {
@@ -860,15 +851,7 @@ Scope {
         flatAction: true
         onClicked: header.back()
       }
-      Text {
-        Layout.fillWidth: true
-        text: header.pageTitle
-        color: Theme.textPrimary
-        font.family: Theme.uiFontFamily
-        font.pixelSize: 20
-        font.bold: true
-        elide: Text.ElideRight
-      }
+      PanelTitle { text: header.pageTitle }
       ShellSwitch {
         id: radio
         readonly property bool wifi: root.page === "wifi"
@@ -939,13 +922,13 @@ Scope {
       text: osdRow.label
       color: Theme.textSecondary
       font.family: Theme.uiFontFamily
-      font.pixelSize: 12
+      font.pixelSize: Theme.captionSize
       horizontalAlignment: Text.AlignRight
       Layout.preferredWidth: 38
     }
   }
 
-  component NotificationVisual: Rectangle {
+  component NotificationVisual: Item {
     id: notificationVisual
     property var notification
     property real visualSize: 28
@@ -955,9 +938,6 @@ Scope {
 
     implicitWidth: visualSize
     implicitHeight: visualSize
-    radius: Math.min(10, visualSize / 3)
-    color: Qt.alpha(accent, 0.14)
-    clip: true
 
     Image {
       id: notificationImage
@@ -1000,13 +980,13 @@ Scope {
         text: "Progress"
         color: Theme.textMuted
         font.family: Theme.uiFontFamily
-        font.pixelSize: 9
+        font.pixelSize: Theme.captionSize
       }
       Text {
         text: notificationProgress.progressData?.text || ""
         color: Theme.textSecondary
         font.family: Theme.uiFontFamily
-        font.pixelSize: 9
+        font.pixelSize: Theme.captionSize
       }
     }
 
@@ -1037,28 +1017,13 @@ Scope {
     visible: available
     spacing: 7
 
-    TextField {
+    ShellField {
       id: replyField
       Layout.fillWidth: true
-      implicitHeight: 34
       text: notificationModel.notificationReplyDrafts[inlineReply.notification?.id] ?? ""
       placeholderText: String(inlineReply.notification?.inlineReplyPlaceholder || "Reply")
-      color: Theme.textSecondary
-      selectionColor: Theme.accent
-      selectedTextColor: Theme.textOnAccent
-      placeholderTextColor: Theme.textMuted
-      font.family: Theme.uiFontFamily
-      font.pixelSize: 11
-      selectByMouse: true
       onTextEdited: notificationModel.setNotificationReplyDraft(inlineReply.notification?.id, text)
       onAccepted: inlineReply.submit()
-
-      background: Rectangle {
-        radius: 8
-        color: Theme.surfaceMuted
-        border.color: replyField.activeFocus ? Theme.accent : Theme.borderMuted
-        border.width: 1
-      }
     }
 
     ShellButton {
@@ -1081,9 +1046,9 @@ Scope {
     implicitWidth: badgeContents.implicitWidth + 14
     implicitHeight: 24
     radius: Theme.controlRadius
-    color: Qt.alpha(accent, highlighted ? 0.18 : 0.10)
-    border.color: focused ? Theme.accent : Qt.alpha(accent, 0.26)
-    border.width: focused ? 2 : 1
+    color: highlighted && chevron ? Theme.surfaceHover : "transparent"
+    border.color: Theme.accent
+    border.width: focused ? 2 : 0
 
     Row {
       id: badgeContents
@@ -1100,8 +1065,8 @@ Scope {
         anchors.verticalCenter: parent.verticalCenter
         text: badge.count
         font.family: Theme.uiFontFamily
-        font.pixelSize: 11
-        font.bold: true
+        font.pixelSize: Theme.captionSize
+        font.weight: Font.DemiBold
         color: Theme.textPrimary
       }
       ShellSymbol {
@@ -1136,16 +1101,6 @@ Scope {
         imageSource: notificationModel.notificationActionIconSource(actionsFlow.notification, modelData)
         tooltip: width < naturalWidth ? label : ""
         onClicked: notificationModel.invokeNotificationAction(modelData)
-
-        background: Rectangle {
-          color: notificationAction.visualFocus ? Theme.selectedBg
-            : notificationAction.down ? Theme.bgHover
-            : notificationAction.hovered ? Theme.surfaceHover : "transparent"
-
-          Behavior on color {
-            MotionColorAnimation { role: MotionNumberAnimation.Feedback }
-          }
-        }
       }
     }
   }
@@ -1225,8 +1180,8 @@ Scope {
           textFormat: Text.PlainText
           color: notifRow.firstInGroup ? Theme.textMuted : Theme.textPrimary
           font.family: Theme.uiFontFamily
-          font.pixelSize: notifRow.firstInGroup ? 12 : 13
-          font.bold: true
+          font.pixelSize: notifRow.firstInGroup ? Theme.captionSize : Theme.bodySize
+          font.weight: Font.DemiBold
           wrapMode: notifRow.firstInGroup ? Text.NoWrap : Text.WrapAtWordBoundaryOrAnywhere
           elide: Text.ElideRight
         }
@@ -1234,7 +1189,7 @@ Scope {
           text: notificationModel.relativeNotificationTime(notifRow.item?.time || 0)
           color: Theme.textMuted
           font.family: Theme.uiFontFamily
-          font.pixelSize: 12
+          font.pixelSize: Theme.captionSize
         }
         ShellButtonBase {
           id: groupButton
@@ -1257,8 +1212,6 @@ Scope {
           glyph: "close"
           tooltip: "Dismiss notification"
           flatAction: true
-          implicitWidth: notifRow.firstInGroup ? 30 : 26
-          implicitHeight: implicitWidth
           onClicked: notifRow.dismiss()
         }
       }
@@ -1269,8 +1222,8 @@ Scope {
         textFormat: Text.PlainText
         color: Theme.textPrimary
         font.family: Theme.uiFontFamily
-        font.pixelSize: 13
-        font.bold: true
+        font.pixelSize: Theme.bodySize
+        font.weight: Font.DemiBold
         wrapMode: Text.WrapAtWordBoundaryOrAnywhere
       }
       Text {
@@ -1281,7 +1234,7 @@ Scope {
         linkColor: Theme.accent
         color: Theme.textSecondary
         font.family: Theme.uiFontFamily
-        font.pixelSize: 12
+        font.pixelSize: Theme.detailSize
         wrapMode: Text.WrapAtWordBoundaryOrAnywhere
         onLinkActivated: function (link) {
           notificationModel.openNotificationLink(link);
@@ -1300,7 +1253,7 @@ Scope {
     }
   }
 
-  component NotificationToast: Rectangle {
+  component NotificationToast: ShellPanel {
     id: toast
     property var item
     property int groupSize: 1
@@ -1317,10 +1270,6 @@ Scope {
     signal dismiss
     signal hide
     implicitHeight: Math.max(86, toastColumn.implicitHeight + toastColumn.anchors.margins + toastColumn.anchors.bottomMargin)
-    radius: 12
-    color: Theme.surface
-    border.color: Theme.borderSubtle
-    border.width: 1
     opacity: 0
     x: 12
 
@@ -1472,10 +1421,11 @@ Scope {
           Text {
             Layout.fillWidth: true
             text: notificationModel.notificationAppName(toast.notification)
+            textFormat: Text.PlainText
             color: Theme.textMuted
             font.family: Theme.uiFontFamily
-            font.pixelSize: 11
-            font.bold: true
+            font.pixelSize: Theme.captionSize
+            font.weight: Font.DemiBold
             elide: Text.ElideRight
           }
           Text {
@@ -1484,7 +1434,8 @@ Scope {
             textFormat: Text.PlainText
             color: Theme.textPrimary
             font.family: Theme.uiFontFamily
-            font.pixelSize: 14
+            font.pixelSize: Theme.bodySize
+            font.weight: Font.DemiBold
             wrapMode: Text.WrapAtWordBoundaryOrAnywhere
             maximumLineCount: 2
             elide: Text.ElideRight
@@ -1512,7 +1463,7 @@ Scope {
         linkColor: Theme.accent
         color: Theme.textSecondary
         font.family: Theme.uiFontFamily
-        font.pixelSize: 13
+        font.pixelSize: Theme.detailSize
         wrapMode: Text.WrapAtWordBoundaryOrAnywhere
         maximumLineCount: 3
         elide: Text.ElideRight

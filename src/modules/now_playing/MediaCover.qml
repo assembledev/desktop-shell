@@ -14,7 +14,7 @@ ClippingRectangle {
   property bool ready: false
   implicitWidth: Math.round(Math.min(94, 72 * ratio))
   implicitHeight: Math.round(Math.min(72, 94 / ratio))
-  radius: 8
+  radius: Theme.groupRadius
   color: ready ? "transparent" : Qt.alpha(Theme.accent, 0.14)
 
   // Share the decoded thumbnail between painting and palette extraction.

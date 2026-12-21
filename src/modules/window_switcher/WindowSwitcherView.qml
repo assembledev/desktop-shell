@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Layouts
+import QtQuick.Controls
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Hyprland
@@ -753,10 +754,10 @@ Scope {
           onClicked: root.cancel()
         }
 
-        Rectangle {
+        ShellPanel {
           id: overviewPanel
           readonly property int headerHeight: 59
-          readonly property int footerHeight: 30
+          readonly property int footerHeight: 46
           readonly property int emptyHeight: 82
           readonly property real columnWidth: (width - 2 * root.panelInset
             - (root.previewColumns - 1) * root.cardGap) / root.previewColumns
@@ -782,10 +783,6 @@ Scope {
           width: root.overviewWidth
           height: Math.min(Math.max(1, parent.height - 32), headerHeight + gridHeight + footerHeight)
           anchors.centerIn: parent
-          radius: 16
-          color: Theme.surface
-          border.color: Theme.border
-          border.width: 1
 
           MouseArea { anchors.fill: parent }
 
@@ -815,7 +812,7 @@ Scope {
                 text: root.windowTitle(root.selectedWindow)
                 color: Theme.textPrimary
                 font.family: Theme.uiFontFamily
-                font.pixelSize: 17
+                font.pixelSize: Theme.titleSize
                 font.weight: Font.DemiBold
                 elide: Text.ElideRight
               }
@@ -826,7 +823,7 @@ Scope {
                 text: root.applicationForWindow(root.selectedWindow)?.name || root.selectedWindow?.class || ""
                 color: Theme.textMuted
                 font.family: Theme.uiFontFamily
-                font.pixelSize: 11
+                font.pixelSize: Theme.captionSize
                 elide: Text.ElideRight
               }
             }
@@ -846,15 +843,16 @@ Scope {
             boundsBehavior: Flickable.StopAtBounds
             interactive: contentHeight > height && !root.draggingAddress
             acceptedButtons: Qt.NoButton
+            ScrollBar.vertical: ThemedScrollBar {}
 
             function revealWorkspace() {
               const row = root.previewRows.findIndex(items => items.some(slot => slot.id === root.selectedWorkspace));
               const layout = overviewPanel.rowLayouts[row];
-              if (layout)
+              if (layout && height > 0)
                 contentY = SwitcherLayout.revealOffset(layout.top, layout.height, contentY, height, contentHeight);
             }
 
-            Component.onCompleted: Qt.callLater(revealWorkspace)
+            onHeightChanged: revealWorkspace()
 
             Connections {
               target: root
@@ -896,14 +894,19 @@ Scope {
             }
           }
 
-          Text {
-            anchors.horizontalCenter: parent.horizontalCenter
-            anchors.bottom: parent.bottom
-            anchors.bottomMargin: 8
-            text: "Arrows to select  ·  Release Alt to focus"
-            color: Theme.textMuted
-            font.family: Theme.uiFontFamily
-            font.pixelSize: 11
+          RowLayout {
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: root.panelInset }
+            anchors.bottomMargin: 12
+            spacing: 18
+            KeyHint { keys: "← ↑ ↓ →"; label: "Move"; visible: overviewPanel.width >= 360 }
+            KeyHint { keys: "Tab"; label: "Next"; visible: overviewPanel.width >= 490 }
+            Item { Layout.fillWidth: true }
+            Text {
+              text: "Release Alt to focus"
+              font.family: Theme.uiFontFamily
+              font.pixelSize: Theme.detailSize
+              color: Theme.textSecondary
+            }
           }
         }
       }

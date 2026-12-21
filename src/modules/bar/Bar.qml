@@ -628,16 +628,19 @@ Scope {
 
             OutputWorkspaces {
               id: portraitWorkspaceRow
+              readonly property real availableWidth: Math.max(0, portraitClockTarget.x - 2 * barSpacing.portraitEdgeInset)
               anchors.left: parent.left
               anchors.leftMargin: barSpacing.portraitEdgeInset
               anchors.top: parent.top
+              width: Math.min(implicitWidth, availableWidth)
+              workspaceIcons: root.workspaceIcons && BarLayout.rowWidth(root.outputWorkspaces.length, root.desktopWorkspaceCompactWidth, barSpacing.workspaceGap) <= availableWidth
               height: root.portraitPrimaryHeight
               targetHeight: root.portraitPrimaryHeight
             }
 
             Item {
               id: portraitClockTarget
-              width: root.portraitNarrow ? 92 : 138
+              width: root.portraitNarrow ? 64 : 138
               height: root.portraitPrimaryHeight
               anchors.top: parent.top
               anchors.horizontalCenter: parent.horizontalCenter
@@ -714,7 +717,7 @@ Scope {
                 text: portraitWorkspaceRow.currentWorkspaceTitle()
                 color: text.length > 0 ? Theme.textPrimary : Theme.textMuted
                 font.family: Theme.uiFontFamily
-                font.pixelSize: 14
+                font.pixelSize: Theme.bodySize
                 font.bold: true
                 elide: Text.ElideRight
                 verticalAlignment: Text.AlignVCenter
@@ -862,17 +865,13 @@ Scope {
       }
     }
 
-    Rectangle {
+    ShellPanel {
       id: trayShelfBox
       width: shelfPlacement.width
       height: Math.min(root.trayShelfHeight, shelfPlacement.maximumHeight)
       clip: true
       x: shelfPlacement.x
       y: shelfPlacement.y
-      radius: 12
-      color: Theme.surface
-      border.color: Theme.borderSubtle
-      border.width: 1
       opacity: trayShelfTransition.progress
       transform: Translate {
         y: (1 - trayShelfTransition.progress) * -6
@@ -890,7 +889,7 @@ Scope {
         contentWidth: width
         contentHeight: root.trayShelfHeight
         boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+        ScrollBar.vertical: ThemedScrollBar {}
         GridLayout {
           x: 10
           y: 10
@@ -945,18 +944,14 @@ Scope {
     popupContent: detailPopupBox
     hoverOnly: true
 
-    Rectangle {
+    ShellPanel {
       id: detailPopupBox
       readonly property bool showingRam: root.detailPopupKind === "ram"
       x: detailPopupPlacement.x
       y: detailPopupPlacement.y
       width: detailPopupPlacement.width
-      height: Math.min(showingRam ? ramCard.implicitHeight : batteryAnalysisColumn.implicitHeight + 20, detailPopupPlacement.maximumHeight)
+      height: Math.min(showingRam ? ramCard.implicitHeight : batteryAnalysisColumn.implicitHeight + 28, detailPopupPlacement.maximumHeight)
       clip: true
-      radius: 12
-      color: Theme.surface
-      border.color: Theme.borderSubtle
-      border.width: 1
       opacity: detailPopupTransition.progress
       transform: Translate {
         y: (1 - detailPopupTransition.progress) * -6
@@ -986,14 +981,14 @@ Scope {
         enabled: !detailPopupBox.showingRam
         anchors.fill: parent
         contentWidth: width
-        contentHeight: batteryAnalysisColumn.implicitHeight + 20
+        contentHeight: batteryAnalysisColumn.implicitHeight + 28
         boundsBehavior: Flickable.StopAtBounds
-        ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+        ScrollBar.vertical: ThemedScrollBar {}
         ColumnLayout {
           id: batteryAnalysisColumn
-          x: 11
-          y: 10
-          width: parent.width - 22
+          x: 14
+          y: 14
+          width: parent.width - 28
           spacing: 7
 
           BatteryMetricRow {
@@ -1139,7 +1134,7 @@ Scope {
     Layout.preferredWidth: implicitWidth
     Layout.preferredHeight: implicitHeight
     Layout.alignment: Qt.AlignVCenter
-    radius: 8
+    radius: Theme.controlRadius
     color: Qt.alpha(Theme.dangerStrong, 0.12)
     border.color: Qt.alpha(Theme.dangerStrong, 0.5)
     border.width: 1
@@ -1161,8 +1156,8 @@ Scope {
         text: "MIC"
         color: Theme.dangerStrong
         font.family: Theme.uiFontFamily
-        font.pixelSize: 11
-        font.bold: true
+        font.pixelSize: Theme.captionSize
+        font.weight: Font.DemiBold
         anchors.verticalCenter: parent.verticalCenter
       }
     }
@@ -1173,7 +1168,6 @@ Scope {
     ThemedToolTip {
       colors: Theme
       visible: parent.visible && microphoneHover.hovered
-      delay: 350
       text: root.microphoneTooltip
     }
   }
@@ -1187,7 +1181,7 @@ Scope {
     implicitHeight: 24
     Layout.preferredWidth: implicitWidth
     Layout.preferredHeight: implicitHeight
-    radius: 8
+    radius: Theme.controlRadius
     color: Qt.alpha(Theme.dangerStrong, 0.12)
     border.color: Qt.alpha(Theme.dangerStrong, 0.5)
     border.width: 1
@@ -1228,7 +1222,7 @@ Scope {
         text: "REC"
         color: Theme.dangerStrong
         font.family: Theme.uiFontFamily
-        font.pixelSize: 12
+        font.pixelSize: Theme.captionSize
         font.bold: true
       }
 
@@ -1245,7 +1239,7 @@ Scope {
         text: indicator.elapsed
         color: Theme.textPrimary
         font.family: Theme.uiFontFamily
-        font.pixelSize: 12
+        font.pixelSize: Theme.captionSize
         font.bold: true
       }
 
@@ -1264,7 +1258,7 @@ Scope {
         text: indicator.clockTime
         color: Theme.textPrimary
         font.family: Theme.uiFontFamily
-        font.pixelSize: 12
+        font.pixelSize: Theme.captionSize
         font.bold: true
       }
     }
@@ -1281,48 +1275,31 @@ Scope {
     Layout.preferredHeight: 23
     spacing: 8
 
-    Rectangle {
-      Layout.preferredWidth: 22
-      Layout.preferredHeight: 22
-      radius: 7
-      color: Qt.alpha(metric.accent, 0.14)
-
-      Text {
-        anchors.centerIn: parent
-        text: metric.icon
-        color: metric.accent
-        font.family: Theme.fontFamily
-        font.pixelSize: 12
-        font.bold: true
-      }
+    Text {
+      Layout.preferredWidth: 18
+      horizontalAlignment: Text.AlignHCenter
+      text: metric.icon
+      color: metric.accent
+      font.family: Theme.fontFamily
+      font.pixelSize: Theme.bodySize
     }
 
     Text {
       text: metric.label
-      color: Theme.textPrimary
+      color: Theme.textSecondary
       font.family: Theme.uiFontFamily
-      font.pixelSize: 11
-      font.bold: true
+      font.pixelSize: Theme.captionSize
       elide: Text.ElideRight
       Layout.fillWidth: true
       verticalAlignment: Text.AlignVCenter
     }
 
-    Item {
-      Layout.preferredWidth: 62
-      Layout.preferredHeight: 22
-
-      Text {
-        anchors.fill: parent
-        text: metric.value
-        color: Theme.textPrimary
-        font.family: Theme.uiFontFamily
-        font.pixelSize: 12
-        font.bold: true
-        horizontalAlignment: Text.AlignRight
-        verticalAlignment: Text.AlignVCenter
-        elide: Text.ElideRight
-      }
+    Text {
+      text: metric.value
+      color: Theme.textPrimary
+      font.family: Theme.uiFontFamily
+      font.pixelSize: Theme.captionSize
+      font.weight: Font.DemiBold
     }
   }
 
@@ -1454,7 +1431,7 @@ Scope {
 
     Layout.preferredWidth: root.trayOverflowButtonWidth
     Layout.preferredHeight: root.portraitMode ? 36 : 24
-    radius: root.portraitMode ? 11 : 8
+    radius: Theme.controlRadius
     color: "transparent"
     border.color: root.trayShelfPinned ? Qt.alpha(Theme.accent, 0.72) : "transparent"
     border.width: 1

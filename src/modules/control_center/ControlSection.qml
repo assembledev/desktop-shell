@@ -1,17 +1,10 @@
 import QtQuick
 import QtQuick.Layouts
-import "../config"
+import "../common"
 
 ColumnLayout {
-  property string title
-  property color accent: Theme.accent
+  property alias title: heading.text
   Layout.fillWidth: true
   spacing: 8
-  Text {
-    text: parent.title
-    color: Theme.textPrimary
-    font.family: Theme.uiFontFamily
-    font.pixelSize: 13
-    font.bold: true
-  }
+  PanelTitle { id: heading; section: true }
 }

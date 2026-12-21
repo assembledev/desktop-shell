@@ -10,7 +10,7 @@ PopupWindow {
   required property Item anchorItem
   property string text: ""
   property bool shown: false
-  property int delay: 450
+  property int delay: 500
   property int maximumTextWidth: 300
   property bool ready: false
   readonly property int edgePadding: 8
@@ -42,7 +42,7 @@ PopupWindow {
   TextMetrics {
     id: tipMetrics
     font.family: Theme.uiFontFamily
-    font.pixelSize: 11
+    font.pixelSize: Theme.captionSize
     text: root.text
   }
 
@@ -59,9 +59,10 @@ PopupWindow {
       anchors.centerIn: parent
       width: Math.min(tipMetrics.advanceWidth, root.availableTextWidth)
       text: root.text
+      textFormat: Text.PlainText
       color: Theme.textPrimary
       font.family: Theme.uiFontFamily
-      font.pixelSize: 11
+      font.pixelSize: Theme.captionSize
       wrapMode: Text.WrapAtWordBoundaryOrAnywhere
       horizontalAlignment: Text.AlignHCenter
     }

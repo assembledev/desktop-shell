@@ -241,7 +241,7 @@ TestCase {
   }
   function test_tooltipFollowsShellTheme() {
     const button = createTemporaryObject(iconComponent, suite);
-    const tip = Array.from(button.data).find(item => item.text === button.tooltip && item.delay === 700);
+    const tip = Array.from(button.data).find(item => item.text === button.tooltip && item instanceof Common.ThemedToolTip);
     verify(tip, "shared button tooltip exists");
     compare(tip.background.color, colors.surfaceToast);
     compare(tip.background.border.color, colors.borderMuted);

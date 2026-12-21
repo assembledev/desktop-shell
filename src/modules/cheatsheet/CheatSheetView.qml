@@ -52,6 +52,7 @@ Scope {
       return;
     if (taskHost)
       taskHost.requestTask(root, placement.screen);
+    viewport.contentY = 0;
     open = true;
   }
 
@@ -237,6 +238,9 @@ Scope {
     const value = String(token || "");
     const map = {
       "SUPER": "Super",
+      "Super_L": "Left Super",
+      "Super_R": "Right Super",
+      "SPACE": "Space",
       "ALT": "Alt",
       "ALT_L": "Left Alt",
       "ALT_R": "Right Alt",
@@ -244,10 +248,10 @@ Scope {
       "SHIFT": "Shift",
       "Slash": "/",
       "apostrophe": "'",
-      "left": "Left",
-      "right": "Right",
-      "up": "Up",
-      "down": "Down",
+      "left": "←",
+      "right": "→",
+      "up": "↑",
+      "down": "↓",
       "mouse:272": "LMB",
       "mouse:273": "RMB"
     };
@@ -285,56 +289,15 @@ Scope {
         && arrows.every(function(arrow) { return parts.some(function(part) { return part.tail === arrow; }); }))
       return root.displayKey(parts[0].prefix) + " + ← ↑ ↓ →";
     return displayed.map(function(key) {
-      const arrowNames = {left: "←", right: "→", up: "↑", down: "↓"};
-      return String(key).split(" + ").map(function(token) {
-        return arrowNames[token] || root.displayKeyToken(token);
-      }).join(" + ").replace(/(F?\d+)-(F?\d+)/g, "$1–$2");
+      return root.displayKey(key).replace(/(F?\d+)-(F?\d+)/g, "$1–$2");
     }).join("\n");
   }
   component ReferenceText: Text {
     color: Theme.textPrimary
     font.family: Theme.uiFontFamily
-    font.pixelSize: 13
+    font.pixelSize: Theme.detailSize
     textFormat: Text.PlainText
     wrapMode: Text.Wrap
-  }
-  function keyTokens(sequence) {
-    const tokens = [];
-    for (const key of String(sequence).split(" + ")) {
-      if (tokens.length > 0) tokens.push("+");
-      tokens.push(key === "SPACE" ? "Space" : key);
-    }
-    return tokens;
-  }
-  function keyTone(key) {
-    if (key === "Super") return Theme.accent;
-    if (key === "Alt" || key === "Left Alt" || key === "Right Alt") return Theme.info;
-    if (key === "Shift") return Theme.utility;
-    return Theme.textPrimary;
-  }
-  component ShortcutChord: Flow {
-    id: chord
-    required property string sequence
-    spacing: 5
-    Repeater {
-      model: root.keyTokens(chord.sequence)
-      delegate: Item {
-        id: token
-        required property string modelData
-        width: keyLabel.implicitWidth
-        height: 22
-        ReferenceText {
-          id: keyLabel
-          anchors.left: parent.left
-          anchors.verticalCenter: parent.verticalCenter
-          text: token.modelData
-          color: root.keyTone(token.modelData)
-          font.pixelSize: 12
-          font.weight: token.modelData === "+" ? Font.Normal : Font.DemiBold
-          wrapMode: Text.NoWrap
-        }
-      }
-    }
   }
   component KeyFirstAction: Item {
     id: action
@@ -342,22 +305,24 @@ Scope {
     implicitHeight: Math.max(36, Math.max(chord.implicitHeight, title.implicitHeight) + 12)
     Column {
       id: chord
-      width: 151
+      width: Math.min(154, action.width * 0.46)
       y: 6
       spacing: 6
       Repeater {
         model: root.keys(action.entry).split("\n")
-        delegate: ShortcutChord {
+        delegate: KeyHint {
           required property string modelData
           width: chord.width
-          sequence: modelData
+          keys: modelData
         }
       }
     }
     ReferenceText {
       id: title
-      x: 163
-      y: 8
+      x: chord.width + 12
+      y: chord.y
+      height: Math.max(22, implicitHeight)
+      verticalAlignment: Text.AlignVCenter
       width: parent.width - x
       text: action.entry.title
       color: Theme.textSecondary
@@ -367,12 +332,7 @@ Scope {
     id: heading
     required property string label
     implicitHeight: 44
-    ReferenceText {
-      width: parent.width
-      text: heading.label
-      font.pixelSize: 15
-      font.weight: Font.DemiBold
-    }
+    PanelTitle { width: parent.width; section: true; text: heading.label }
     Rectangle {
       y: 28
       width: parent.width
@@ -418,15 +378,11 @@ Scope {
       }
     }
 
-    Rectangle {
+    ShellPanel {
       id: panel
       width: Math.min(1200, window.width - 56)
-      height: Math.min(window.height - 56, Math.max(680, contentColumns.implicitHeight + 118))
+      height: Math.min(window.height - 56, Math.max(240, contentColumns.implicitHeight + 108))
       anchors.centerIn: parent
-      radius: Theme.groupRadius
-      color: Theme.surface
-      border.width: 1
-      border.color: Theme.borderSubtle
       clip: true
       opacity: surfaceTransition.panelOpacity
       MouseArea {
@@ -439,12 +395,7 @@ Scope {
         y: 20
         width: parent.width - 48
         spacing: 16
-        ReferenceText {
-          Layout.fillWidth: true
-          text: "Shortcuts"
-          font.pixelSize: 20
-          font.bold: true
-        }
+        PanelTitle { text: "Shortcuts" }
         ShellButton {
           colors: Theme
           glyph: "close"
@@ -462,26 +413,48 @@ Scope {
         color: Theme.borderMuted
       }
 
-      Row {
-        id: contentColumns
+      Flickable {
+        id: viewport
         x: 24
-        y: 88
-        width: parent.width - 48
-        spacing: 24
-        visible: root.categories.length > 0 && root.message.length === 0
-        Repeater {
-          model: [0, 1, 2]
-          delegate: Column {
-            id: referenceColumn
-            required property int modelData
-            width: (contentColumns.width - 48) / 3
-            spacing: 24
-            Repeater {
-              model: root.columnCategories(referenceColumn.modelData)
-              delegate: KeyFirstSection {
-                required property var modelData
-                width: referenceColumn.width
-                group: modelData
+        y: 84
+        width: parent.width - 40
+        height: parent.height - y - 24
+        contentHeight: contentColumns.implicitHeight
+        boundsBehavior: Flickable.StopAtBounds
+        clip: true
+        focus: true
+        visible: root.categories.length > 0 && !root.message
+        ScrollBar.vertical: ThemedScrollBar {}
+        Keys.onPressed: event => {
+          const bottom = Math.max(0, contentHeight - height);
+          if (event.key === Qt.Key_PageDown) contentY = Math.min(bottom, contentY + height);
+          else if (event.key === Qt.Key_PageUp) contentY = Math.max(0, contentY - height);
+          else if (event.key === Qt.Key_Home) contentY = 0;
+          else if (event.key === Qt.Key_End) contentY = bottom;
+          else return;
+          event.accepted = true;
+        }
+
+        Row {
+          id: contentColumns
+          readonly property int columns: Math.max(1, Math.min(3, Math.floor(width / 340)))
+          width: viewport.width - 12
+          spacing: 24
+          Repeater {
+            model: contentColumns.columns
+            delegate: Column {
+              id: referenceColumn
+              required property int index
+              width: (contentColumns.width + contentColumns.spacing) / contentColumns.columns - contentColumns.spacing
+              spacing: 24
+              Repeater {
+                model: contentColumns.columns === 3 ? root.columnCategories(referenceColumn.index)
+                  : root.categories.filter((group, i) => i % contentColumns.columns === referenceColumn.index)
+                delegate: KeyFirstSection {
+                  required property var modelData
+                  width: referenceColumn.width
+                  group: modelData
+                }
               }
             }
           }

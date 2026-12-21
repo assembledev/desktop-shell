@@ -189,7 +189,7 @@ Item {
       horizontalAlignment: Text.AlignRight
       text: row.pidText
       color: pidButton.containsMouse ? card.colors.accent : card.colors.textMuted
-      font.pixelSize: 11
+      font.pixelSize: 12
       font.underline: pidButton.containsMouse
 
       MouseArea {
@@ -213,7 +213,7 @@ Item {
       horizontalAlignment: Text.AlignRight
       text: row.memoryText
       color: row.heading ? card.colors.textMuted : card.colors.textPrimary
-      font.pixelSize: row.heading ? 11 : 12
+      font.pixelSize: 12
     }
   }
 }

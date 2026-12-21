@@ -108,7 +108,7 @@ Item {
             textFormat: Text.PlainText
             color: Theme.textPrimary
             font.family: Theme.uiFontFamily
-            font.pixelSize: 14
+            font.pixelSize: Theme.bodySize
             font.weight: Font.Medium
             elide: Text.ElideRight
           }
@@ -116,7 +116,7 @@ Item {
             text: "Connected  ·  " + root.wifi.signal + "% signal"
             color: Theme.textSecondary
             font.family: Theme.uiFontFamily
-            font.pixelSize: 12
+            font.pixelSize: Theme.captionSize
           }
         }
         ShellButton {
@@ -165,7 +165,7 @@ Item {
         text: "No other networks in range"
         color: Theme.textMuted
         font.family: Theme.uiFontFamily
-        font.pixelSize: 13
+        font.pixelSize: Theme.detailSize
       }
     }
   }
@@ -263,29 +263,17 @@ Item {
       id: passwordEditor
       ColumnLayout {
         spacing: 6
-        TextField {
+        ShellField {
           id: password
           property bool revealed: false
           Layout.fillWidth: true
-          implicitHeight: 36
           rightPadding: 38
-          leftPadding: 10
           focus: true
           Accessible.name: "Password for " + wifiRow.title
           placeholderText: root.wifi.saved(wifiRow.network) ? "New network password" : "Network password"
-          placeholderTextColor: Theme.textMuted
           echoMode: revealed ? TextInput.Normal : TextInput.Password
           readOnly: root.wifi.busy
-          color: Theme.textPrimary
-          selectionColor: Theme.accent
-          selectedTextColor: Theme.textOnAccent
-          font.family: Theme.uiFontFamily
-          font.pixelSize: 13
-          background: Rectangle {
-            radius: Theme.controlRadius
-            color: Theme.bgMuted
-            border.color: root.wifi.errorMessage ? Theme.danger : password.activeFocus ? Theme.accent : Theme.borderMuted
-          }
+          invalid: !!root.wifi.errorMessage
           IconButton {
             anchors.right: parent.right
             anchors.rightMargin: 2
@@ -305,7 +293,7 @@ Item {
           text: root.wifi.errorMessage
           color: Theme.danger
           font.family: Theme.uiFontFamily
-          font.pixelSize: 12
+          font.pixelSize: Theme.captionSize
           wrapMode: Text.Wrap
         }
         RowLayout {

@@ -413,6 +413,7 @@ function focusEntries(index, query, tabsOnly, activeWindow, browser, browserEntr
         continue;
       result.push({
         kind: "window",
+        canLaunch: candidate.identityScore >= 0,
         entry: candidate.entry,
         window: candidate.window,
         score: score,

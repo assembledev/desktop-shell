@@ -264,16 +264,12 @@ Scope {
       anchors.fill: parent
       focus: root.open
       Shortcut { sequence: "Esc"; enabled: root.open; onActivated: root.page === "peers" ? root.closeDetails() : root.back(true) }
-      Rectangle {
+      ShellPanel {
         id: panel
         x: popupPlacement.x
         y: popupPlacement.y
         width: popupPlacement.width
         height: Math.min(header.implicitHeight + content.implicitHeight + footer.implicitHeight + 26, popupPlacement.maximumHeight)
-        radius: Theme.groupRadius
-        color: Theme.surface
-        border.color: Theme.borderMuted
-        border.width: 1
         clip: true
         opacity: transition.progress
         transform: Translate { y: (1 - transition.progress) * -6 }
@@ -293,11 +289,7 @@ Scope {
               colors: Theme; glyph: "back"; tooltip: "Back"; flatAction: true
               onClicked: root.back()
             }
-            LabelText {
-              Layout.fillWidth: true
-              text: root.devices ? "Tailscale" : root.inbox ? "Received files" : "Send to " + root.transferPeerName
-              font.pixelSize: 19; font.bold: true
-            }
+            PanelTitle { text: root.devices ? "Tailscale" : root.inbox ? "Received files" : "Send to " + root.transferPeerName }
             ShellSwitch {
               id: radio
               visible: root.devices && !!root.control && root.provider.errorKind !== "status"
@@ -330,8 +322,8 @@ Scope {
               }
               ShellSymbol { visible: logo.status !== Image.Ready; symbol: "display"; size: 20; tint: Theme.textPrimary }
             }
-            TailscaleValue {
-              hostname: true
+            CopyValue {
+              emphasized: true
               value: root.model.data.self?.hostname || root.model.data.self?.name || ""
               label: root.model.data.self?.name || value
               Layout.maximumWidth: header.width * 0.48
@@ -340,9 +332,9 @@ Scope {
               Layout.fillWidth: true
               text: root.provider.busy ? root.statusText() : Status.tags(root.model.data.self)
               color: Theme.textSecondary
-              font.pixelSize: 12
+              font.pixelSize: Theme.captionSize
             }
-            TailscaleValue { value: Status.ipv4(root.model.data.self) }
+            CopyValue { value: Status.ipv4(root.model.data.self) }
           }
           Rule { visible: root.devices && (root.model.connected || received.visible || transfer.visible) }
           ShellTaskButton {
@@ -596,7 +588,7 @@ Scope {
     textFormat: Text.PlainText
     color: Theme.textPrimary
     font.family: Theme.uiFontFamily
-    font.pixelSize: 13
+    font.pixelSize: Theme.detailSize
     elide: Text.ElideRight
     verticalAlignment: Text.AlignVCenter
   }
@@ -704,13 +696,13 @@ Scope {
         Layout.fillWidth: true
         text: entry.file?.name || ""
         elide: Text.ElideMiddle
-        font.pixelSize: 14; font.weight: Font.Medium
+        font.pixelSize: Theme.bodySize; font.weight: Font.Medium
       }
       LabelText {
         Layout.fillWidth: true
         text: !entry.incoming && entry.failed ? root.transferError : Status.bytes(entry.file?.size)
         color: !entry.incoming && entry.failed ? Theme.danger : Theme.textSecondary
-        font.pixelSize: 12
+        font.pixelSize: Theme.captionSize
         wrapMode: Text.Wrap
         maximumLineCount: 3
       }

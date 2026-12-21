@@ -322,7 +322,8 @@ fn run(raw: &[OsString]) -> Result<()> {
         ["internal", "system", "watch"] => action("system", &["watch"]),
         ["internal", "bluetooth", "session"] => action("bluetooth_session", &[]),
         ["internal", "bluetooth", "session-close"] => bluetooth::power("session-close"),
-        ["internal", "clipboard", "preview", _, _] => action("clipboard", &args[2..]),
+        ["internal", "clipboard", "preview", _, _]
+        | ["internal", "clipboard", "preview", _, _, "large"] => action("clipboard", &args[2..]),
         ["internal", "network", "snapshot", "link" | "details"] => {
             Ok(network::print_snapshot(args[3] == "details"))
         }

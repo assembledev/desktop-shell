@@ -25,7 +25,7 @@ Rectangle {
   readonly property var preview: SwitcherLayout.previewLayout(mode, frame.width, frame.height, monitor, windows)
   readonly property bool overflow: preview.extent > frame.width + 1
 
-  radius: 12
+  radius: Theme.groupRadius
   color: selected ? Theme.surfaceRaised : Theme.surfaceMuted
   border.color: Theme.special
   border.width: dropTarget ? 2 : 0
@@ -69,7 +69,7 @@ Rectangle {
       text: workspaceCard.slot.label
       color: workspaceCard.selected ? Theme.accentHover : Theme.textPrimary
       font.family: Theme.uiFontFamily
-      font.pixelSize: 13
+      font.pixelSize: Theme.bodySize
       font.weight: Font.DemiBold
       elide: Text.ElideRight
     }
@@ -79,7 +79,7 @@ Rectangle {
       text: workspaceCard.monocle ? "Focus" : workspaceCard.scrolling ? "Scroll" : workspaceCard.mode
       color: Theme.textMuted
       font.family: Theme.uiFontFamily
-      font.pixelSize: 11
+      font.pixelSize: Theme.captionSize
     }
   }
 
@@ -109,7 +109,7 @@ Rectangle {
       text: "Empty"
       color: Theme.textMuted
       font.family: Theme.uiFontFamily
-      font.pixelSize: 12
+      font.pixelSize: Theme.captionSize
     }
 
     Flickable {
@@ -152,7 +152,7 @@ Rectangle {
     Rectangle {
       anchors.fill: parent
       visible: workspaceCard.dropTarget && !workspaceCard.dragSource
-      radius: 8
+      radius: Theme.controlRadius
       color: Qt.alpha(Theme.special, 0.22)
       border.color: Theme.special
       border.width: 2
@@ -164,7 +164,7 @@ Rectangle {
         color: Theme.textPrimary
         font.family: Theme.uiFontFamily
         font.weight: Font.DemiBold
-        font.pixelSize: 13
+        font.pixelSize: Theme.bodySize
       }
     }
   }

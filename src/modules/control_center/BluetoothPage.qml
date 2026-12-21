@@ -195,7 +195,7 @@ ColumnLayout {
           text: cell.reading.capacity + "%"
           color: BatteryStatus.textColor(cell.level, Theme)
           font.family: Theme.uiFontFamily
-          font.pixelSize: 14
+          font.pixelSize: Theme.bodySize
           font.features: ({ "tnum": 1 })
         }
       }

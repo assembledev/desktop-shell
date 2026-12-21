@@ -8,14 +8,17 @@ through the [command line](commands.md).
 
 Press **Alt+Space** to open the launcher. Type an application's name, select a
 result with **Up/Down** or **Ctrl+K/J**, and press **Enter** to launch it.
-**Escape** closes the launcher.
+**Escape** closes the launcher. In both the launcher and clipboard history,
+**Page Up** and **Page Down** move by a page of results. With an empty search,
+**Home** and **End** jump to the first and last results.
 
 **Tab** switches between **Launch** and **Focus**:
 
 - **Launch** opens a new application instance. Frequently launched applications
   move up the list.
 - **Focus** finds existing windows by application or window title. **Enter**
-  switches to that window; **Ctrl+Enter** opens a new instance of its application.
+  switches to that window. When the window matches a desktop entry,
+  **Ctrl+Enter** opens a new instance of its application.
 
 In Launch mode, type **@** to list configured launch profiles. Selecting one
 opens missing applications and moves matching windows to the profile's
@@ -119,18 +122,24 @@ Pinned battery details and a pinned tray shelf hide temporarily and return
 afterward.
 A tray menu keeps its tray shelf visible.
 
-**Escape** closes the panel or picker on the focused display, or goes back one
-level in a tray submenu. If none is open, it dismisses notification and Now
-Playing popups. Use Control Center's back button to return to its overview.
+**Escape** goes back one level in Control Center, Tailscale, a clipboard preview
+or a tray submenu. At the top level, it closes the panel or picker on the focused
+display. If none is open, it dismisses notification and Now Playing popups.
 
 ## Clipboard and wallpapers
 
-Press **Super+V** to search clipboard history. Use the arrow keys to select an
-entry and **Enter** to copy it, then paste normally in your application. Clicking
-an entry also copies it. Links stay text; selecting one does not open a browser.
-A search shows the number of matches out of the full history. Use the × in
-the search field to reset the filter. The trash button clears the entire
-history, including entries hidden by the filter, after a second click.
+Press **Super+V** and start typing. Search matches words in any order in the
+history list. **Tab** and **Shift+Tab** cycle through All, Text, Links and
+Images. Use **↑** and **↓** to select an entry. You can keep typing as you move.
+
+Press **Enter** or click a row to copy it, then paste normally in your
+application. Links are copied as text, not opened.
+
+- **Ctrl+P** or the eye button previews an image or the first 32 KiB of text.
+  Use **↑** and **↓** to browse, **Page Up** and **Page Down** to scroll text,
+  and **Escape** to return to the list. Copy always uses the complete entry.
+- **Ctrl+D** or the row's trash button deletes one entry. **Clear all** asks
+  for a second click and includes entries hidden by the current filter.
 
 Text and image history are stored locally by cliphist. To clear that history:
 
@@ -138,8 +147,9 @@ Text and image history are stored locally by cliphist. To clear that history:
 $ desktop-shell clipboard wipe
 ```
 
-Press **Super+W** for the wallpaper picker. Type to filter file names, use
-**Left/Right** or **H/L** to browse, and press **Enter** to apply an image.
+Press **Super+W** and type to filter the names and folders shown below the
+previews. Use **Left/Right** to browse. **Up** or **Down** moves focus to the
+previews, where **H/L** also browse. Press **Enter** to apply an image.
 **Escape** cancels the preview. Once confirmed, applying the image continues
 even if you open another panel. Add images to the configured
 [wallpaper directory](configuration.md#wallpaper); its default is `~/Wallpapers`.

@@ -69,6 +69,8 @@ TestCase {
     simple.forceActiveFocus(Qt.TabFocusReason);
     keyClick(Qt.Key_Tab);
     verify(task.activeFocus);
+    verify(task.visualFocus);
+    compare(task.Accessible.name, "Task");
     keyClick(Qt.Key_A);
     compare(clicks, 0);
     keyClick(Qt.Key_Tab, Qt.ShiftModifier);

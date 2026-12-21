@@ -184,17 +184,13 @@ Scope {
           onActivated: root.resetToToday()
         }
 
-        Rectangle {
+        ShellPanel {
           id: panel
 
           width: popupPlacement.width
           height: Math.min(content.implicitHeight + 32, popupPlacement.maximumHeight)
           x: popupPlacement.x
           y: popupPlacement.y
-          radius: 14
-          color: Qt.alpha(Theme.bgSolid, 0.86)
-          border.color: Theme.borderSubtle
-          border.width: 1
           clip: true
           opacity: surfaceTransition.progress
           transform: Translate {
@@ -213,7 +209,7 @@ Scope {
             contentWidth: width
             contentHeight: content.implicitHeight + 32
             boundsBehavior: Flickable.StopAtBounds
-            ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+            ScrollBar.vertical: ThemedScrollBar {}
             ColumnLayout {
               id: content
 
@@ -222,28 +218,31 @@ Scope {
               width: parent.width - 32
               spacing: 14
 
-              ColumnLayout {
+              RowLayout {
                 Layout.fillWidth: true
-                spacing: 2
-
-                Text {
+                ColumnLayout {
                   Layout.fillWidth: true
-                  text: Qt.formatDate(root.today, "dddd").toUpperCase()
-                  color: Theme.utility
-                  font.family: Theme.uiFontFamily
-                  font.pixelSize: 11
-                  font.bold: true
-                  elide: Text.ElideRight
+                  spacing: 2
+
+                  Text {
+                    Layout.fillWidth: true
+                    text: Qt.formatDate(root.today, "dddd").toUpperCase()
+                    color: Theme.utility
+                    font.family: Theme.uiFontFamily
+                    font.pixelSize: Theme.captionSize
+                    font.weight: Font.DemiBold
+                    elide: Text.ElideRight
+                  }
+
+                  PanelTitle { text: Qt.formatDate(root.today, "d MMMM yyyy") }
                 }
-
-                Text {
-                  Layout.fillWidth: true
-                  text: Qt.formatDate(root.today, "d MMMM yyyy")
-                  color: Theme.textPrimary
-                  font.family: Theme.uiFontFamily
-                  font.pixelSize: 22
-                  font.bold: true
-                  elide: Text.ElideRight
+                ShellButton {
+                  colors: Theme
+                  visible: !root.currentMonth
+                  label: "Today"
+                  tooltip: "Return to today"
+                  flatAction: true
+                  onClicked: root.resetToToday()
                 }
               }
 
@@ -269,8 +268,8 @@ Scope {
                   text: Qt.formatDate(new Date(root.viewYear, root.viewMonth, 1), "MMMM yyyy")
                   color: Theme.textSecondary
                   font.family: Theme.uiFontFamily
-                  font.pixelSize: 15
-                  font.bold: true
+                  font.pixelSize: Theme.bodySize
+                  font.weight: Font.DemiBold
                   horizontalAlignment: Text.AlignHCenter
                   elide: Text.ElideRight
                 }
@@ -296,8 +295,8 @@ Scope {
                   text: "#"
                   color: Theme.textMuted
                   font.family: Theme.uiFontFamily
-                  font.pixelSize: 9
-                  font.bold: true
+                  font.pixelSize: Theme.captionSize
+                  font.weight: Font.DemiBold
                   horizontalAlignment: Text.AlignHCenter
                   verticalAlignment: Text.AlignVCenter
                 }
@@ -316,8 +315,8 @@ Scope {
                     text: narrowName.toUpperCase()
                     color: Theme.textMuted
                     font.family: Theme.uiFontFamily
-                    font.pixelSize: 10
-                    font.bold: true
+                    font.pixelSize: Theme.captionSize
+                    font.weight: Font.DemiBold
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                   }
@@ -336,8 +335,8 @@ Scope {
                     text: weekNumber
                     color: Theme.textMuted
                     font.family: Theme.uiFontFamily
-                    font.pixelSize: 9
-                    font.bold: true
+                    font.pixelSize: Theme.captionSize
+                    font.weight: Font.DemiBold
                     horizontalAlignment: Text.AlignHCenter
                     verticalAlignment: Text.AlignVCenter
                   }
@@ -366,7 +365,7 @@ Scope {
                       anchors.centerIn: parent
                       width: 30
                       height: 30
-                      radius: 9
+                      radius: Theme.controlRadius
                       color: dayCell.isToday ? Theme.accent : "transparent"
 
                       Text {
@@ -374,7 +373,7 @@ Scope {
                         text: dayCell.model.day
                         color: dayCell.isToday ? Theme.textOnAccent : Theme.textSecondary
                         font.family: Theme.uiFontFamily
-                        font.pixelSize: 12
+                        font.pixelSize: Theme.bodySize
                         font.bold: dayCell.isToday
                         horizontalAlignment: Text.AlignHCenter
                         verticalAlignment: Text.AlignVCenter
@@ -382,18 +381,6 @@ Scope {
                     }
                   }
                 }
-              }
-
-              ShellButton {
-                colors: Theme
-                Layout.alignment: Qt.AlignHCenter
-                Layout.preferredHeight: 20
-                label: "Return to today"
-                enabled: !root.currentMonth
-                opacity: root.currentMonth ? 0 : 1
-                flatAction: true
-                verticalPadding: 2
-                onClicked: root.resetToToday()
               }
             }
           }
@@ -404,7 +391,7 @@ Scope {
 
   component CalendarButton: ShellButton {
     colors: Theme
-    Layout.preferredWidth: 34
-    Layout.preferredHeight: 30
+    Layout.preferredWidth: 32
+    Layout.preferredHeight: 32
   }
 }

@@ -59,6 +59,8 @@ TestCase {
     compare(index.focusCandidates[0].entry.id, "first");
     compare(index.focusCandidates[1].entry.name, "unknown");
     compare(index.focusCandidates[1].window.address, "0x2");
+    const results = Search.focusEntries(index, "", false, null, null, null);
+    compare(results.map(row => row.canLaunch), [true, false]);
   }
 
   function test_initial_class_and_unrelated_titles() {

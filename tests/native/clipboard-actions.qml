@@ -8,7 +8,13 @@ ShellRoot {
   property int step: 0
   property int lastGeneration: 0
   property string workingBackend: ""
-  ClipboardHistory { id: history }
+  Window {
+    id: window
+    width: 800
+    height: 700
+    visible: true
+    ClipboardPicker { id: history }
+  }
   FileView { id: database; path: Quickshell.env("TEST_DB_FILE"); preload: false }
   FileView {
     id: actions
@@ -25,24 +31,29 @@ ShellRoot {
   function checkFiltering() {
     const entries = history.entries;
     function row(id, label) { return { entryId:id, label:label, kind:"text", image:false, dimensions:"", size:"" }; }
-    const list = history.testList;
-    history.replaceEntries([row("1", "skip"), row("2", "Keep   it"), row("3", "keep this")]);
+    const list = history.content.find(child => child instanceof ListView);
+    const search = window.activeFocusItem;
+    verify(search instanceof TextInput, "search does not have focus");
+    history.replaceEntries([row("1", "https://example.org"), row("2", "Keep   it"), row("3", "keep this")]);
+    history.category = 2;
+    verify(list.count === 1 && history.currentItem()?.entryId === "1", "links filter");
+    history.category = 0;
     list.currentIndex = 1;
     list.forceLayout();
     const original = list.currentItem;
     verify(original && original.entryId === "2", "fixture selection");
-    history.testQuery = " KEEP ";
+    search.text = " KEEP ";
     list.forceLayout();
     verify(list.count === 2 && history.currentItem()?.entryId === "2", "filtered selection");
     verify(list.currentItem === original, "filter discarded a surviving preview delegate");
     history.replaceEntries([row("3", "keep this"), row("1", "skip"), row("2", "Keep it updated")]);
     list.forceLayout();
     verify(list.currentIndex === 1 && history.currentItem()?.label === "Keep it updated", "refresh lost selection or metadata");
-    history.testQuery = "keep it";
-    verify(list.count === 1 && history.currentItem()?.entryId === "2", "literal match on updated label");
-    history.testQuery = "[";
+    search.text = "updated keep";
+    verify(list.count === 1 && history.currentItem()?.entryId === "2", "multi-word match on updated label");
+    search.text = "[";
     verify(list.count === 0 && !history.currentItem(), "empty literal result");
-    history.testQuery = "";
+    search.text = "";
     verify(history.currentItem()?.entryId === "3", "clearing query did not recover selection");
     history.replaceEntries(entries);
   }
@@ -60,7 +71,7 @@ ShellRoot {
         history.open = true;
         history.wipe();
         suite.verify(history.wipeArmed, "first wipe request did not ask for confirmation");
-        history.closePicker();
+        history.open = false;
         history.open = true;
         history.wipe();
         suite.verify(history.wipeArmed, "close/reopen retained the previous wipe confirmation");

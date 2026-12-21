@@ -116,7 +116,7 @@ action_clipboard() {
   case "$1" in
     copy) clipboard_copy "$2" ;;
     delete) clipboard_delete "$2" ;;
-    preview) clipboard_preview "$2" "$3" ;;
+    preview) clipboard_preview "$2" "$3" "${4:-}" ;;
   esac
 }
 

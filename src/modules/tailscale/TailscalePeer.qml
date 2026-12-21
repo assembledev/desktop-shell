@@ -58,9 +58,9 @@ FocusScope {
         Layout.leftMargin: 2
         tint: row.expanded ? Theme.accent : row.peer.online ? Theme.textSecondary : Theme.textMuted
       }
-      TailscaleValue {
+      CopyValue {
         id: name
-        hostname: true
+        emphasized: true
         selected: row.expanded
         label: row.peer.name || row.peer.hostname || ""
         value: row.peer.hostname || row.peer.name || ""
@@ -75,11 +75,11 @@ FocusScope {
         opacity: row.expanded && row.showTags && truncated ? 0 : 1
         textFormat: Text.PlainText
         font.family: Theme.uiFontFamily
-        font.pixelSize: 12
+        font.pixelSize: Theme.captionSize
         elide: Text.ElideRight
         color: row.peer.expired ? Theme.danger : Theme.textMuted
       }
-      TailscaleValue { id: address; value: row.ipv4; showIcon: false }
+      CopyValue { id: address; value: row.ipv4; showIcon: false }
       ShellSymbol {
         symbol: row.expanded ? "up" : "down"
         tint: row.expanded ? Theme.accent : Theme.textMuted
@@ -149,7 +149,7 @@ FocusScope {
     textFormat: Text.PlainText
     color: Theme.textSecondary
     font.family: Theme.uiFontFamily
-    font.pixelSize: 13
+    font.pixelSize: Theme.detailSize
   }
   component Address: RowLayout {
     id: line
@@ -159,6 +159,6 @@ FocusScope {
     Layout.fillWidth: true
     spacing: 8
     DetailText { text: line.label }
-    TailscaleValue { value: line.value; Layout.fillWidth: true }
+    CopyValue { value: line.value; Layout.fillWidth: true }
   }
 }

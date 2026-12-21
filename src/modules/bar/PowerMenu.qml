@@ -92,17 +92,13 @@ Scope {
         onClicked: root.open = false
       }
 
-      Rectangle {
+      ShellPanel {
         id: powerMenuBox
         clip: true
         width: powerPlacement.width
-        height: Math.min(powerMenuColumn.implicitHeight + 26, powerPlacement.maximumHeight)
+        height: Math.min(powerMenuColumn.implicitHeight + 20, powerPlacement.maximumHeight)
         x: powerPlacement.x
         y: powerPlacement.y
-        radius: 12
-        color: Theme.surface
-        border.color: Theme.borderSubtle
-        border.width: 1
         opacity: powerMenuTransition.progress
         transform: Translate {
           y: (1 - powerMenuTransition.progress) * -6
@@ -119,51 +115,51 @@ Scope {
           id: powerFlickable
           anchors.fill: parent
           contentWidth: width
-          contentHeight: powerMenuColumn.implicitHeight + 26
+          contentHeight: powerMenuColumn.implicitHeight + 20
           boundsBehavior: Flickable.StopAtBounds
-          ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+          ScrollBar.vertical: ThemedScrollBar {}
           ColumnLayout {
             id: powerMenuColumn
             x: 10
-            y: 13
+            y: 10
             width: parent.width - 20
-            spacing: 5
+            spacing: 2
 
             PowerMenuAction {
               id: lockAction
-              iconText: ""
-              label: "Lock"
-              accent: Theme.special
+              glyph: "lock"
+              title: "Lock"
+              glyphColor: Theme.special
               onClicked: root.runAction("lock")
             }
 
             PowerMenuAction {
-              iconText: "󰤄"
-              label: "Sleep"
-              accent: Theme.info
+              glyph: "moon"
+              title: "Sleep"
+              glyphColor: Theme.info
               onClicked: root.runAction("sleep")
             }
 
             PowerMenuAction {
               visible: root.canHibernate
-              iconText: "󰒲"
-              label: "Hibernate"
-              accent: Theme.info
+              glyph: "hibernate"
+              title: "Hibernate"
+              glyphColor: Theme.info
               onClicked: root.runAction("hibernate")
             }
 
             PowerMenuAction {
-              iconText: ""
-              label: "Restart"
-              accent: Theme.warning
+              glyph: "refresh"
+              title: "Restart"
+              glyphColor: Theme.warning
               onClicked: root.runAction("reboot")
             }
 
             PowerMenuAction {
-              iconText: ""
-              label: "Shutdown"
-              accent: Theme.danger
-              danger: true
+              glyph: "power"
+              title: "Shutdown"
+              glyphColor: Theme.danger
+              titleColor: Theme.danger
               onClicked: root.runAction("shutdown")
             }
           }
@@ -177,8 +173,15 @@ Scope {
     }
   }
 
-  component PowerMenuAction: PowerAction {
+  component PowerMenuAction: ShellTaskButton {
+    id: action
     colors: Theme
+    Layout.fillWidth: true
+    horizontalPadding: 10
+    background: PickerHighlight {
+      selected: action.visualFocus
+      hovered: action.down || action.hovered
+    }
     onActiveFocusChanged: if (activeFocus) {
       const top = y + powerMenuColumn.y;
       powerFlickable.contentY = Math.max(0, Math.min(top, Math.max(powerFlickable.contentY, top + height - powerFlickable.height)));

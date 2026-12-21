@@ -10,9 +10,10 @@ ShellButtonBase {
   property string imageSource: ""
   property string tooltip: ""
   property bool active: false
-  property color accent: colors.accent
+  property color accent: iconOnly && !active
+    ? (hovered ? colors.textPrimary : colors.textSecondary) : colors.accent
   property real maximumWidth: -1
-  property bool flatAction: false
+  property bool flatAction: iconOnly
   property real cornerRadius: colors.controlRadius
   readonly property bool iconOnly: label.length === 0
   text: label
@@ -57,6 +58,7 @@ ShellButtonBase {
         visible: !button.iconOnly
         Layout.fillWidth: true
         text: button.label
+        textFormat: Text.PlainText
         color: !button.enabled ? button.colors.textDisabled : button.active ? button.colors.textOnAccent : button.flatAction ? button.accent : button.colors.textPrimary
         font.family: button.colors.uiFontFamily
         font.pixelSize: 12
@@ -68,20 +70,17 @@ ShellButtonBase {
   }
   background: Rectangle {
     radius: button.cornerRadius
-    color: !button.enabled ? button.colors.bgMuted : button.active ? (button.down ? button.colors.accentHover : button.accent) : button.down || button.hovered ? button.colors.bgHover : button.flatAction ? "transparent" : button.colors.bgMuted
+    color: !button.enabled ? (button.flatAction ? "transparent" : button.colors.bgMuted)
+      : button.active ? (button.down ? button.colors.accentHover : button.accent)
+      : button.down ? button.colors.bgHover
+      : button.hovered ? button.colors.surfaceHover
+      : button.flatAction ? "transparent" : button.colors.bgMuted
+    border.color: button.colors.accent
+    border.width: button.visualFocus ? 2 : 0
     Behavior on color {
       MotionColorAnimation {
         role: MotionNumberAnimation.Feedback
       }
-    }
-    Rectangle {
-      anchors.fill: parent
-      anchors.margins: -3
-      radius: parent.radius + 3
-      color: "transparent"
-      border.color: button.colors.accent
-      border.width: 2
-      visible: button.visualFocus
     }
   }
   HoverHandler {
@@ -91,6 +90,5 @@ ShellButtonBase {
     colors: button.colors
     visible: button.hovered && button.tooltip.length > 0
     text: button.tooltip
-    delay: 700
   }
 }

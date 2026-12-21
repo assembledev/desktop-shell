@@ -76,16 +76,12 @@ Scope {
       anchors.fill: parent
       focus: root.open
       Shortcut { sequence: "Esc"; enabled: root.open; onActivated: root.closeDetails() }
-      Rectangle {
+      ShellPanel {
         id: panel
         x: popupPlacement.x
         y: popupPlacement.y
         width: popupPlacement.width
         height: Math.min(content.implicitHeight + 32, popupPlacement.maximumHeight)
-        radius: Theme.groupRadius
-        color: Theme.surface
-        border.color: Theme.borderMuted
-        border.width: 1
         clip: true
         opacity: transition.progress
         transform: Translate { y: (1 - transition.progress) * -6 }
@@ -95,7 +91,7 @@ Scope {
           contentWidth: width
           contentHeight: content.implicitHeight + 32
           boundsBehavior: Flickable.StopAtBounds
-          ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+          ScrollBar.vertical: ThemedScrollBar {}
           ColumnLayout {
             id: content
             x: 16
@@ -104,50 +100,20 @@ Scope {
             spacing: 6
             RowLayout {
               Layout.fillWidth: true
-              Text {
-                Layout.fillWidth: true
-                text: (root.control?.label || root.controlId) + " profiles"
-                color: Theme.textPrimary
-                font.family: Theme.uiFontFamily
-                font.pixelSize: 16
-                font.bold: true
-                elide: Text.ElideRight
-              }
+              spacing: 10
+              Layout.preferredHeight: 36
+              PanelTitle { text: (root.control?.label || root.controlId) + " profiles" }
               ShellButton { colors: Theme; glyph: "close"; tooltip: "Close profiles"; onClicked: root.closeDetails() }
             }
             Repeater {
               id: choices
               model: root.profiles
-              delegate: ShellButtonBase {
-                id: choice
+              delegate: ShellChoice {
                 required property var modelData
-                readonly property bool selected: root.current.selectedProfile === modelData.id
-                Layout.fillWidth: true
-                implicitHeight: 40
-                padding: 8
-                hoverEnabled: true
+                title: modelData.label
+                active: root.current.selectedProfile === modelData.id
                 enabled: !root.current.busy
-                Accessible.name: modelData.label
-                Accessible.role: Accessible.RadioButton
-                Accessible.checked: selected
                 onClicked: root.controller.selectProfile(root.control, modelData.id)
-                contentItem: RowLayout {
-                  spacing: 10
-                  Text {
-                    Layout.fillWidth: true
-                    text: choice.modelData.label
-                    color: Theme.textPrimary
-                    font.family: Theme.uiFontFamily
-                    font.pixelSize: 14
-                    elide: Text.ElideRight
-                  }
-                  ShellSymbol { symbol: "check"; size: 18; tint: Theme.accent; visible: choice.selected }
-                }
-                background: Rectangle {
-                  radius: Theme.controlRadius
-                  color: choice.hovered || choice.visualFocus ? Theme.surfaceHover : "transparent"
-                }
-                HoverHandler { cursorShape: choice.enabled ? Qt.PointingHandCursor : Qt.BusyCursor }
               }
             }
             Text {
@@ -156,7 +122,7 @@ Scope {
               text: String(root.current.error || "")
               color: Theme.danger
               font.family: Theme.uiFontFamily
-              font.pixelSize: 13
+              font.pixelSize: Theme.detailSize
               wrapMode: Text.Wrap
             }
           }

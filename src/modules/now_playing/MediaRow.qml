@@ -35,7 +35,7 @@ Item {
     anchors.fill: parent
     anchors.leftMargin: root.expanded ? -20 : 0
     anchors.rightMargin: root.expanded ? -20 : 0
-    radius: root.expanded ? 0 : Theme.groupRadius
+    radius: root.expanded ? 0 : Theme.panelRadius
     border.color: Qt.alpha(root.ink, 0.24)
     border.width: root.expanded ? 0 : 1
     gradient: Gradient {
@@ -67,7 +67,7 @@ Item {
         textFormat: Text.PlainText
         elide: Text.ElideRight
         font.family: Theme.uiFontFamily
-        font.pixelSize: 16
+        font.pixelSize: 15
         font.weight: Font.DemiBold
         color: Theme.textPrimary
       }
@@ -78,7 +78,7 @@ Item {
         textFormat: Text.PlainText
         elide: Text.ElideRight
         font.family: Theme.uiFontFamily
-        font.pixelSize: 12
+        font.pixelSize: Theme.captionSize
         color: Theme.textSecondary
       }
 
@@ -123,7 +123,7 @@ Item {
           textFormat: Text.PlainText
           elide: Text.ElideRight
           font.family: Theme.uiFontFamily
-          font.pixelSize: 11
+          font.pixelSize: Theme.captionSize
           font.weight: Font.Medium
           color: root.ink
         }
@@ -131,7 +131,7 @@ Item {
           visible: root.timed
           text: (root.elapsed ? root.elapsed + " / " : "") + MediaState.formatTime(root.track?.length)
           font.family: Theme.uiFontFamily
-          font.pixelSize: 11
+          font.pixelSize: Theme.captionSize
           font.features: ({ "tnum": 1 })
           color: Theme.textSecondary
         }

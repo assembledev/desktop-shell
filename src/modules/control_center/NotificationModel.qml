@@ -551,7 +551,7 @@ Scope {
   FontMetrics {
     id: notificationActionFont
     font.family: Theme.uiFontFamily
-    font.pixelSize: 12
+    font.pixelSize: Theme.captionSize
   }
 
   IpcHandler {

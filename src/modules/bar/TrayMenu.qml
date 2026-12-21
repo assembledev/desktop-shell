@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Layouts
 import Quickshell
 import Quickshell.Services.SystemTray
 import Quickshell.Widgets
@@ -286,17 +287,13 @@ Scope {
         onClicked: root.closeMenu()
       }
 
-      Rectangle {
+      ShellPanel {
         id: menuCard
 
         x: root.menuX
         y: root.menuTop - (1 - surfaceTransition.progress) * 6
         width: root.menuWidth
         height: root.menuHeight
-        radius: 14
-        color: Theme.surface
-        border.color: Theme.borderSubtle
-        border.width: 1
         clip: true
         opacity: surfaceTransition.progress
 
@@ -309,111 +306,42 @@ Scope {
           onClicked: function(mouse) { mouse.accepted = true; }
         }
 
-        Rectangle {
-          anchors.fill: parent
-          anchors.margins: 1
-          radius: 13
-          color: "transparent"
-          border.color: Qt.alpha(Theme.textPrimary, 0.045)
-          border.width: 1
-        }
-
-        Item {
-          id: header
-          x: 12
+        RowLayout {
+          x: 16
           y: 9
-          width: parent.width - 24
+          width: parent.width - 32
           height: 40
+          spacing: 10
 
-          Item {
-            id: iconWell
-            width: 34
-            height: 34
-            anchors.left: parent.left
-            anchors.verticalCenter: parent.verticalCenter
-
-            IconImage {
-              width: 26
-              height: 26
-              anchors.centerIn: parent
-              source: root.trayItem?.icon || ""
-            }
-          }
-
-          Text {
-            id: titleLabel
-            anchors.left: iconWell.right
-            anchors.leftMargin: 10
-            anchors.right: backButton.visible ? backButton.left : parent.right
-            anchors.rightMargin: backButton.visible ? 8 : 0
-            y: contextLabel.visible ? 2 : Math.round((parent.height - implicitHeight) / 2)
-            text: root.applicationTitle
-            color: Theme.textSecondary
-            font.family: Theme.uiFontFamily
-            font.pixelSize: 13
-            font.bold: true
-            elide: Text.ElideRight
-          }
-
-          Text {
-            id: contextLabel
-            anchors.left: titleLabel.left
-            anchors.right: titleLabel.right
-            anchors.top: titleLabel.bottom
-            anchors.topMargin: 1
-            visible: text.length > 0
-            text: root.contextTitle
-            color: root.depth > 1 ? Theme.accent : Theme.textMuted
-            font.family: Theme.uiFontFamily
-            font.pixelSize: 10
-            font.bold: root.depth > 1
-            elide: Text.ElideRight
-          }
-
-          ShellButtonBase {
+          ShellButton {
             id: backButton
+            colors: Theme
             visible: root.depth > 1
             enabled: root.expanded
-            width: 30
-            height: 30
-            anchors.right: parent.right
-            anchors.verticalCenter: parent.verticalCenter
-            padding: 0
-            focusPolicy: Qt.StrongFocus
-            hoverEnabled: true
-            Accessible.name: "Back to previous menu"
-            scale: down ? 0.88 : (hovered ? 1.04 : 1)
+            glyph: "back"
+            tooltip: "Back to previous menu"
             onClicked: root.leaveSubmenu()
+          }
+          IconImage {
+            visible: !backButton.visible && !!source.toString()
+            Layout.preferredWidth: 26
+            Layout.preferredHeight: 26
+            source: root.trayItem?.icon || ""
+          }
+          ColumnLayout {
+            Layout.fillWidth: true
+            spacing: 0
 
-            Behavior on scale {
-              MotionNumberAnimation { role: MotionNumberAnimation.Feedback }
-            }
-
-            contentItem: ShellSymbol {
-              symbol: "back"
-              size: 16
-              tint: Theme.textSecondary
-            }
-
-            background: Rectangle {
-              radius: 9
-              color: backButton.hovered || backButton.visualFocus ? Theme.surfaceHover : Theme.surfaceAccent
-              border.color: backButton.hovered || backButton.visualFocus
-                ? Qt.alpha(Theme.accent, 0.6)
-                : Theme.borderSubtle
-              border.width: 1
-
-              Behavior on color {
-                MotionColorAnimation { role: MotionNumberAnimation.Feedback }
-              }
-              Behavior on border.color {
-                MotionColorAnimation { role: MotionNumberAnimation.Feedback }
-              }
-            }
-
-            HoverHandler {
-              enabled: backButton.enabled
-              cursorShape: Qt.PointingHandCursor
+            PanelTitle { text: root.applicationTitle }
+            Text {
+              Layout.fillWidth: true
+              visible: !!text
+              text: root.contextTitle
+              textFormat: Text.PlainText
+              color: Theme.textMuted
+              font.family: Theme.uiFontFamily
+              font.pixelSize: Theme.captionSize
+              elide: Text.ElideRight
             }
           }
         }
@@ -443,6 +371,7 @@ Scope {
             clip: true
             interactive: contentHeight > height
             boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: ThemedScrollBar {}
 
             Column {
               id: menuColumn
@@ -458,7 +387,7 @@ Scope {
                   text: "No actions available"
                   color: Theme.textMuted
                   font.family: Theme.uiFontFamily
-                  font.pixelSize: 11
+                  font.pixelSize: Theme.captionSize
                 }
               }
 
@@ -479,7 +408,7 @@ Scope {
 
                   visible: modelData !== null
                   width: menuColumn.width
-                  height: modelData?.isSeparator ? 11 : 38
+                  height: modelData?.isSeparator ? 11 : 40
                   enabled: root.expanded && Boolean(modelData?.enabled) && !modelData?.isSeparator
                   opacity: modelData?.enabled || modelData?.isSeparator ? 1 : 0.48
                   text: modelData?.text || ""
@@ -542,36 +471,10 @@ Scope {
                       color: Theme.borderSubtle
                     }
 
-                    Rectangle {
+                    PickerHighlight {
                       visible: !entryRow.modelData?.isSeparator
-                      anchors.fill: parent
-                      anchors.leftMargin: 1
-                      anchors.rightMargin: 1
-                      anchors.topMargin: 1
-                      anchors.bottomMargin: 1
-                      radius: 9
-                      color: entryRow.highlighted ? Theme.surfaceHover : "transparent"
-                      border.color: entryRow.highlighted
-                        ? Theme.borderSubtle
-                        : "transparent"
-                      border.width: 1
-
-                      Behavior on color {
-                        MotionColorAnimation { role: MotionNumberAnimation.Feedback }
-                      }
-                      Behavior on border.color {
-                        MotionColorAnimation { role: MotionNumberAnimation.Feedback }
-                      }
-                    }
-
-                    Rectangle {
-                      visible: !entryRow.modelData?.isSeparator && entryRow.highlighted
-                      x: 4
-                      width: 2
-                      height: 16
-                      radius: 1
-                      anchors.verticalCenter: parent.verticalCenter
-                      color: Theme.accent
+                      selected: entryRow.highlighted && !menuInputIntent.pointerActive
+                      hovered: entryRow.highlighted && menuInputIntent.pointerActive
                     }
 
                     Item {
@@ -624,7 +527,7 @@ Scope {
                           anchors.verticalCenterOffset: -1
                           text: entryRow.partiallyChecked ? "−" : "✓"
                           color: Theme.bgSolid
-                          font.pixelSize: 11
+                          font.pixelSize: Theme.captionSize
                           font.bold: true
                         }
                       }
@@ -632,20 +535,17 @@ Scope {
 
                     Text {
                       visible: !entryRow.modelData?.isSeparator
-                      x: 42 + (entryRow.highlighted ? 2 : 0)
+                      x: 42
                       width: parent.width - x - (entryRow.modelData?.hasChildren ? 30 : 12)
                       height: parent.height
                       text: entryRow.text
-                      color: entryRow.modelData?.enabled ? Theme.textSecondary : Theme.textMuted
+                      textFormat: Text.PlainText
+                      color: entryRow.modelData?.enabled ? Theme.textPrimary : Theme.textDisabled
                       font.family: Theme.uiFontFamily
-                      font.pixelSize: 12
-                      font.bold: Boolean(entryRow.modelData?.hasChildren)
+                      font.pixelSize: Theme.bodySize
+                      font.weight: Font.Medium
                       verticalAlignment: Text.AlignVCenter
                       elide: Text.ElideRight
-
-                      Behavior on x {
-                        MotionNumberAnimation { role: MotionNumberAnimation.Feedback }
-                      }
                     }
 
                     ShellSymbol {
@@ -655,12 +555,7 @@ Scope {
                       anchors.verticalCenter: parent.verticalCenter
                       symbol: "right"
                       size: 16
-                      tint: entryRow.highlighted ? Theme.accent : Theme.textMuted
-                      scale: entryRow.highlighted ? 1.14 : 1
-
-                      Behavior on scale {
-                        MotionNumberAnimation { role: MotionNumberAnimation.Feedback }
-                      }
+                      tint: Theme.textSecondary
                     }
                   }
                 }

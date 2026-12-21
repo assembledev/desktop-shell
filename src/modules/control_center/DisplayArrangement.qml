@@ -58,12 +58,12 @@ Rectangle {
       y: dragging ? dragY : baseY
       width: Math.max(1, box.width * arrangement.viewport.scale)
       height: Math.max(1, box.height * arrangement.viewport.scale)
-      radius: 6
+      radius: colors.controlRadius
       color: arrangement.selectedName === String(output.name)
-        ? Qt.alpha(colors.info, 0.22)
+        ? Qt.alpha(colors.accent, 0.16)
         : colors.surfaceRaised
       border.color: activeFocus ? colors.accent : arrangement.selectedName === String(output.name)
-        ? colors.info
+        ? colors.accent
         : colors.borderSubtle
       border.width: activeFocus || arrangement.selectedName === String(output.name) ? 2 : 1
       z: dragging ? 4 : (arrangement.selectedName === String(output.name) ? 2 : 1)
@@ -88,17 +88,18 @@ Rectangle {
           color: colors.textPrimary
           font.family: colors.uiFontFamily
           font.pixelSize: 18
-          font.bold: true
+          font.weight: Font.DemiBold
           horizontalAlignment: Text.AlignHCenter
           elide: Text.ElideRight
         }
 
         Text {
           Layout.fillWidth: true
+          visible: displayTile.height >= 44
           text: String(displayTile.output.name)
-          color: arrangement.selectedName === String(displayTile.output.name) ? colors.info : colors.textMuted
+          color: arrangement.selectedName === String(displayTile.output.name) ? colors.textPrimary : colors.textMuted
           font.family: colors.uiFontFamily
-          font.pixelSize: 8
+          font.pixelSize: 12
           horizontalAlignment: Text.AlignHCenter
           elide: Text.ElideRight
         }

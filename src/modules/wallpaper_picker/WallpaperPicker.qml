@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 //@ pragma DefaultEnv QS_NO_RELOAD_POPUP=1
 
 import QtQuick
-import QtQuick.Controls
 import QtQuick.Window
 import Quickshell
 import Quickshell.Io
@@ -105,7 +104,7 @@ Scope {
     ready = true;
     applyFilter();
     if (open)
-      carousel.forceActiveFocus();
+      search.forceActiveFocus();
   }
 
   function commitCurrent() {
@@ -265,83 +264,63 @@ Scope {
     anchors.right: true
     anchors.bottom: true
 
+    Rectangle {
+      anchors.fill: parent
+      opacity: surfaceTransition.progress
+      gradient: Gradient {
+        GradientStop { position: 0; color: "transparent" }
+        GradientStop { position: 0.6; color: Qt.alpha(Theme.bgSolid, 0.76) }
+        GradientStop { position: 1; color: Theme.surface }
+      }
+    }
+
     Item {
       id: launcher
 
-      readonly property int padding: 16
-      readonly property int searchHeight: 44
-      readonly property int wallpaperWidth: 280
-      readonly property int itemWidth: Math.round(wallpaperWidth * 0.84 + padding)
-      readonly property int maxWallpapers: 9
-      readonly property int visibleItems: {
-        var fit = Math.max(1, Math.floor((panel.width - 84) / itemWidth));
-        var visible = Math.min(fit, maxWallpapers, filteredModel.count);
-        if (visible === 2)
-          return 1;
-        if (visible > 1 && visible % 2 === 0)
-          return visible - 1;
-        return visible;
-      }
-      readonly property int contentWidth: Math.max(520, Math.min(panel.width - 56, Math.max(1, visibleItems) * itemWidth))
+      readonly property int searchHeight: 52
+      readonly property int itemWidth: 268
+      // Filtering changes the number of previews, not the position of the search field.
+      readonly property int capacity: Math.min(shell.allWallpapers.length, 9,
+        Math.max(1, Math.floor((panel.width - 48) / itemWidth)))
+      readonly property int captionHeight: Math.max(50, (carousel.currentItem?.labelHeight ?? 0) + 16)
+      readonly property int previewHeight: Math.round((Math.min(itemWidth, width - 16) - 12) * 9 / 16)
 
       anchors.horizontalCenter: parent.horizontalCenter
       anchors.bottom: parent.bottom
       anchors.bottomMargin: 18
-      width: contentWidth
-      // Reserve feedback space so applying never moves the carousel or layer surface.
-      height: 250 + applyFeedback.implicitHeight + 8
+      width: Math.min(panel.width - 32, Math.max(704, capacity * itemWidth + 16))
+      height: previewHeight + captionHeight + feedback.height + searchHeight
       opacity: surfaceTransition.progress
       transform: Translate {
         y: (1 - surfaceTransition.progress) * 28
       }
 
-      Keys.onPressed: event => {
-        if (shell.applyPath.length > 0) {
-          event.accepted = true;
-          return;
-        }
-        if (event.key === Qt.Key_Escape) {
-          shell.cancel();
-          event.accepted = true;
-        } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
-          shell.commitCurrent();
-          event.accepted = true;
-        } else if (event.key === Qt.Key_Left || event.key === Qt.Key_H) {
-          carousel.decrementCurrentIndex();
-          event.accepted = true;
-        } else if (event.key === Qt.Key_Right || event.key === Qt.Key_L) {
-          carousel.incrementCurrentIndex();
-          event.accepted = true;
-        } else if (event.key === Qt.Key_Backspace && search.activeFocus && search.text.length === 0) {
-          carousel.forceActiveFocus();
-          event.accepted = true;
-        } else if (event.text.length > 0 && !event.text.match(/[\r\n\t]/)) {
-          search.forceActiveFocus();
-          search.insert(search.cursorPosition, event.text);
-          event.accepted = true;
-        }
-      }
-
       PathView {
         id: carousel
 
-        anchors.top: parent.top
-        anchors.left: parent.left
-        anchors.right: parent.right
-        height: applyFeedback.y
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: feedback.top
+        width: Math.min(parent.width - 16, pathItemCount * launcher.itemWidth)
+        height: launcher.previewHeight + launcher.captionHeight
         enabled: shell.applyPath.length === 0
-        focus: true
+        Keys.forwardTo: [search]
         clip: true
 
         model: filteredModel
-        pathItemCount: launcher.visibleItems
+        pathItemCount: Math.max(1, Math.min(count, launcher.capacity))
         cacheItemCount: 6
         snapMode: PathView.SnapToItem
-        preferredHighlightBegin: 0.5
-        preferredHighlightEnd: 0.5
-        highlightRangeMode: PathView.StrictlyEnforceRange
+        // Use the left center slot when an even number of tiles fits.
+        preferredHighlightBegin: pathItemCount % 2 ? 0.5 : 0.5 - 0.5 / pathItemCount
+        preferredHighlightEnd: preferredHighlightBegin
+        // With two matches, move the outline rather than swapping the images.
+        highlightRangeMode: count === 2 && pathItemCount === 2
+          ? PathView.NoHighlightRange : PathView.StrictlyEnforceRange
 
-        onCurrentIndexChanged: Qt.callLater(shell.schedulePreview)
+        onCurrentIndexChanged: {
+          shell.applyError = "";
+          Qt.callLater(shell.schedulePreview);
+        }
         WheelHandler {
           acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
           onWheel: event => {
@@ -354,94 +333,46 @@ Scope {
         }
 
         path: Path {
-          startX: carousel.width * 0.08
-          startY: carousel.height / 2 + 18
-
-          PathAttribute { name: "tileScale"; value: 0.72 }
-          PathAttribute { name: "tileZ"; value: 0 }
-          PathAttribute { name: "shadeOpacity"; value: 0.28 }
-          PathPercent { value: 0 }
-
-          PathLine {
-            x: carousel.width * 0.27
-            y: carousel.height / 2 + 8
-          }
-
-          PathAttribute { name: "tileScale"; value: 0.84 }
-          PathAttribute { name: "tileZ"; value: 2 }
-          PathAttribute { name: "shadeOpacity"; value: 0.14 }
-          PathPercent { value: 0.25 }
-
-          PathLine {
-            x: carousel.width / 2
-            y: carousel.height / 2 - 4
-          }
-
-          PathAttribute { name: "tileScale"; value: 1.0 }
-          PathAttribute { name: "tileZ"; value: 6 }
-          PathAttribute { name: "shadeOpacity"; value: 0.0 }
-          PathPercent { value: 0.5 }
-
-          PathLine {
-            x: carousel.width * 0.73
-            y: carousel.height / 2 + 8
-          }
-
-          PathAttribute { name: "tileScale"; value: 0.84 }
-          PathAttribute { name: "tileZ"; value: 2 }
-          PathAttribute { name: "shadeOpacity"; value: 0.14 }
-          PathPercent { value: 0.75 }
-
-          PathLine {
-            x: carousel.width * 0.92
-            y: carousel.height / 2 + 18
-          }
-
-          PathAttribute { name: "tileScale"; value: 0.72 }
-          PathAttribute { name: "tileZ"; value: 0 }
-          PathAttribute { name: "shadeOpacity"; value: 0.28 }
-          PathPercent { value: 1 }
+          startX: 0
+          startY: carousel.height / 2
+          PathLine { x: carousel.width; y: carousel.height / 2 }
         }
 
         delegate: Item {
           id: tile
 
           required property string path
-          required property string name
           required property string relativePath
           required property int index
 
-          width: launcher.itemWidth
+          readonly property bool selected: PathView.isCurrentItem
+          readonly property real labelHeight: caption.implicitHeight
+          Accessible.role: Accessible.ListItem
+          Accessible.name: relativePath
+          Accessible.selected: selected
+          width: carousel.width / carousel.pathItemCount
           height: carousel.height
-          z: PathView.tileZ ?? 0
-          scale: PathView.onPath ? (PathView.tileScale ?? 0.72) : 0
-          opacity: PathView.onPath ? 1 : 0
-
-          Behavior on scale {
-            MotionNumberAnimation { role: MotionNumberAnimation.FocusTravel }
-          }
-
-          Behavior on opacity {
-            MotionNumberAnimation { role: MotionNumberAnimation.Content }
-          }
+          visible: PathView.onPath
 
           ClippingRectangle {
-            id: imageFrame
-
             anchors.horizontalCenter: parent.horizontalCenter
-            y: 14
-            width: launcher.wallpaperWidth
-            height: Math.round(width / 16 * 9)
-            radius: 10
+            anchors.bottom: caption.top
+            width: parent.width - 12
+            height: launcher.previewHeight
+            radius: Theme.groupRadius
             color: Theme.surfaceMuted
-            border.width: tile.PathView.isCurrentItem ? 1 : 0
-            border.color: Theme.borderSubtle
+            border.width: tile.selected ? 2 : 1
+            border.color: tile.selected ? Theme.accent : pointer.containsMouse ? Theme.border : Theme.borderSubtle
             contentUnderBorder: true
+            transformOrigin: Item.Bottom
+            scale: tile.selected ? 1 : 0.88
+            Behavior on scale {
+              MotionNumberAnimation { role: MotionNumberAnimation.FocusTravel }
+            }
 
             Image {
               id: image
               anchors.fill: parent
-              opacity: 1
               source: shell.wallpaper.imageUrl(tile.path)
               sourceSize.width: Math.max(1, Math.ceil(width * Screen.devicePixelRatio))
               sourceSize.height: Math.max(1, Math.ceil(height * Screen.devicePixelRatio))
@@ -450,79 +381,36 @@ Scope {
               smooth: !carousel.moving
             }
 
-            Rectangle {
-              anchors.fill: parent
-              color: image.status === Image.Ready ? "transparent" : Theme.surfaceMuted
-              radius: imageFrame.radius
-            }
-
-            Rectangle {
-              anchors.fill: parent
-              radius: imageFrame.radius
-              color: Theme.bgSolid
-              opacity: image.status === Image.Ready ? (tile.PathView.shadeOpacity ?? 0) : 0
-
-              Behavior on opacity {
-                MotionNumberAnimation { role: MotionNumberAnimation.Content }
-              }
-            }
-
-            Text {
+            ShellSymbol {
               anchors.centerIn: parent
               visible: image.status !== Image.Ready
-              text: "󰋩"
-              color: Theme.textMuted
-              font.family: Theme.fontFamily
-              font.pixelSize: 34
-              font.bold: true
-            }
-
-            Rectangle {
-              anchors.left: parent.left
-              anchors.right: parent.right
-              anchors.bottom: parent.bottom
-              height: 38
-              opacity: tile.PathView.isCurrentItem ? 0.82 : 0.38
-              gradient: Gradient {
-                GradientStop {
-                  position: 0
-                  color: "transparent"
-                }
-                GradientStop {
-                  position: 1
-                  color: Theme.surface
-                }
-              }
+              symbol: "image"
+              tint: Theme.textMuted
+              size: 32
             }
           }
 
-          Rectangle {
-            anchors.horizontalCenter: imageFrame.horizontalCenter
-            anchors.top: imageFrame.bottom
-            anchors.topMargin: 6
-            width: tile.PathView.isCurrentItem ? Math.min(imageFrame.width - 24, 118) : 0
-            height: 2
-            radius: 1
-            color: Theme.info
-            opacity: tile.PathView.isCurrentItem ? 1 : 0
-
-            Behavior on width {
-              MotionNumberAnimation { role: MotionNumberAnimation.FocusTravel }
-            }
-          }
-
-          Caption {
-            anchors.top: imageFrame.bottom
-            anchors.topMargin: 10
+          Text {
+            id: caption
+            anchors.bottom: parent.bottom
             anchors.horizontalCenter: parent.horizontalCenter
-            width: Math.min(implicitWidth, tile.PathView.isCurrentItem ? parent.width - 16 : imageFrame.width - 18)
+            height: launcher.captionHeight
+            width: parent.width - 20
             text: tile.relativePath
-            color: tile.PathView.isCurrentItem ? Theme.textPrimary : Theme.textSecondary
-            font.weight: tile.PathView.isCurrentItem ? Font.Medium : Font.Normal
-            elide: Text.ElideMiddle
+            textFormat: Text.PlainText
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+            wrapMode: Text.Wrap
+            maximumLineCount: tile.selected ? 3 : 2
+            elide: Text.ElideRight
+            font.family: Theme.uiFontFamily
+            font.pixelSize: Theme.bodySize
+            font.weight: tile.selected ? Font.Medium : Font.Normal
+            color: tile.selected ? Theme.textPrimary : Theme.textSecondary
           }
 
           MouseArea {
+            id: pointer
             anchors.fill: parent
             hoverEnabled: true
             cursorShape: Qt.PointingHandCursor
@@ -534,114 +422,95 @@ Scope {
         }
       }
 
-      Caption {
-        id: applyFeedback
+      Text {
+        id: feedback
         anchors.horizontalCenter: parent.horizontalCenter
-        width: Math.min(implicitWidth, parent.width)
-        anchors.bottom: searchWrapper.top
-        anchors.bottomMargin: 8
-        visible: shell.applyPath.length > 0 || shell.applyError.length > 0
-        text: shell.applyError.length > 0 ? shell.applyError : "Applying wallpaper…"
-        color: shell.applyError.length > 0 ? Theme.danger : Theme.textSecondary
-        elide: Text.ElideRight
-      }
-
-      Rectangle {
-        id: searchWrapper
-
-        anchors.left: parent.left
-        anchors.right: parent.right
         anchors.bottom: parent.bottom
-        height: launcher.searchHeight
-        radius: 10
-        color: Theme.surfaceToast
-        border.width: 1
-        border.color: Theme.borderSubtle
-
-        Text {
-          font.family: Theme.uiFontFamily
-          id: prefix
-
-          anchors.left: parent.left
-          anchors.leftMargin: launcher.padding
-          anchors.verticalCenter: parent.verticalCenter
-          text: "wallpaper"
-          color: Theme.info
-          font.pointSize: 11
-          font.weight: Font.Medium
-        }
-
-        TextInput {
-          font.family: Theme.uiFontFamily
-          id: search
-
-          anchors.left: prefix.right
-          anchors.leftMargin: 10
-          anchors.right: parent.right
-          anchors.rightMargin: launcher.padding
-          anchors.verticalCenter: parent.verticalCenter
-          color: Theme.textPrimary
-          selectionColor: Theme.selectedBg
-          selectedTextColor: Theme.textPrimary
-          font.pointSize: 11
-          clip: true
-          focus: false
-          enabled: shell.applyPath.length === 0
-
-          onTextChanged: shell.applyFilter()
-
-          Keys.onEscapePressed: shell.cancel()
-          Keys.onReturnPressed: shell.commitCurrent()
-          Keys.onEnterPressed: shell.commitCurrent()
-          Keys.onLeftPressed: {
-            if (cursorPosition === 0) {
-              carousel.decrementCurrentIndex();
-              carousel.forceActiveFocus();
-            }
-          }
-          Keys.onRightPressed: {
-            if (cursorPosition === text.length) {
-              carousel.incrementCurrentIndex();
-              carousel.forceActiveFocus();
-            }
-          }
-          Keys.onDownPressed: carousel.forceActiveFocus()
-          Keys.onUpPressed: carousel.forceActiveFocus()
-        }
+        anchors.bottomMargin: launcher.searchHeight
+        height: visible ? 38 : 0
+        width: parent.width - 32
+        visible: text.length > 0
+        verticalAlignment: Text.AlignVCenter
+        text: shell.applyError || (shell.applyPath ? "Applying wallpaper…"
+          : shell.ready && !filteredModel.count ? "No wallpapers found" : "")
+        textFormat: Text.PlainText
+        elide: Text.ElideRight
+        horizontalAlignment: Text.AlignHCenter
+        color: shell.applyError ? Theme.danger : Theme.textPrimary
+        font.family: Theme.uiFontFamily
+        font.pixelSize: Theme.bodySize
       }
 
-      Caption {
-        anchors.centerIn: carousel
-        width: Math.min(implicitWidth, launcher.width)
-        text: "No wallpapers found"
-        font.pixelSize: 20
-        font.weight: Font.Medium
-        opacity: shell.ready && filteredModel.count === 0 ? 1 : 0
-        visible: opacity > 0
-
-        Behavior on opacity {
-          MotionNumberAnimation { role: MotionNumberAnimation.Content }
-        }
+      ShellPanel {
+        anchors.verticalCenter: search.verticalCenter
+        width: parent.width
+        height: search.height
+        radius: Theme.groupRadius
+        border.color: Theme.border
       }
-    }
-  }
 
-  component Caption: Label {
-    color: Theme.textPrimary
-    font.family: Theme.uiFontFamily
-    font.pixelSize: 13
-    textFormat: Text.PlainText
-    horizontalAlignment: Text.AlignHCenter
-    leftPadding: 10
-    rightPadding: 10
-    topPadding: 4
-    bottomPadding: 4
-    elide: Text.ElideRight
-    background: Rectangle {
-      radius: Theme.controlRadius
-      color: Theme.surfaceToast
-      border.color: Theme.borderSubtle
-      border.width: 1
+      ShellSearch {
+        id: search
+        anchors.left: parent.left
+        anchors.leftMargin: 8
+        anchors.right: hints.left
+        anchors.rightMargin: 8
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: (launcher.searchHeight - height) / 2
+        placeholderText: "Search wallpapers…"
+        placeholderTextColor: Theme.textSecondary
+        focus: true
+        enabled: shell.applyPath.length === 0
+
+        onTextChanged: {
+          shell.applyError = "";
+          shell.applyFilter();
+        }
+
+        Keys.onPressed: event => {
+          if (activeFocus)
+            return;
+          if (event.key === Qt.Key_H) {
+            carousel.decrementCurrentIndex();
+            event.accepted = true;
+          } else if (event.key === Qt.Key_L) {
+            carousel.incrementCurrentIndex();
+            event.accepted = true;
+          } else if (event.text || event.key === Qt.Key_Backspace) {
+            forceActiveFocus();
+          }
+        }
+        Keys.onEscapePressed: shell.cancel()
+        Keys.onReturnPressed: shell.commitCurrent()
+        Keys.onEnterPressed: shell.commitCurrent()
+        Keys.onLeftPressed: event => {
+          event.accepted = !activeFocus || (cursorPosition === 0 && !selectedText);
+          if (event.accepted) {
+            carousel.decrementCurrentIndex();
+            carousel.forceActiveFocus();
+          }
+        }
+        Keys.onRightPressed: event => {
+          event.accepted = !activeFocus || (cursorPosition === text.length && !selectedText);
+          if (event.accepted) {
+            carousel.incrementCurrentIndex();
+            carousel.forceActiveFocus();
+          }
+        }
+        Keys.onDownPressed: carousel.forceActiveFocus()
+        Keys.onUpPressed: carousel.forceActiveFocus()
+      }
+
+      Row {
+        id: hints
+        anchors.right: parent.right
+        anchors.rightMargin: 16
+        anchors.verticalCenter: search.verticalCenter
+        spacing: 24
+        visible: !shell.applyPath && filteredModel.count > 0
+        KeyHint { keys: "← →"; label: "Move"; visible: launcher.width >= 520; opacity: filteredModel.count > 1 ? 1 : 0 }
+        KeyHint { keys: "Enter"; label: "Apply"; visible: launcher.width >= 380; primary: true }
+      }
     }
   }
 }

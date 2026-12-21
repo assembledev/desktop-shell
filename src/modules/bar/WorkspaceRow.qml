@@ -127,11 +127,11 @@ RowLayout {
     onAvailableChanged: if (!available) close()
     onClosed: workspaceId = 0
     font.family: Theme.uiFontFamily
-    palette.window: Theme.bgRaised
-    palette.windowText: Theme.textPrimary
-    palette.text: Theme.textPrimary
-    palette.highlight: Theme.bgHover
-    palette.highlightedText: Theme.textPrimary
+    font.pixelSize: Theme.bodySize
+    font.weight: Font.Medium
+    implicitWidth: Math.min(320, root.screen.width - 24)
+    padding: 8
+    background: ShellPanel { color: Theme.bgSolid }
 
     function openFor(button) {
       workspaceId = button.workspaceId;
@@ -146,10 +146,25 @@ RowLayout {
     Instantiator {
       model: workspaceMenu.destinations
       delegate: MenuItem {
+        id: destination
         required property var modelData
+        implicitHeight: 40
+        horizontalPadding: 12
         readonly property string displayModel: String(modelData.lastIpcObject.model || "").trim()
         text: "Move " + (workspaceMenu.slot?.label || "") + " to "
           + (displayModel ? displayModel + " (" + modelData.name + ")" : modelData.name)
+        contentItem: Text {
+          text: destination.text
+          textFormat: Text.PlainText
+          font: destination.font
+          color: Theme.textPrimary
+          verticalAlignment: Text.AlignVCenter
+          elide: Text.ElideRight
+        }
+        background: PickerHighlight {
+          selected: destination.highlighted && (destination.visualFocus || !destination.hovered)
+          hovered: destination.highlighted
+        }
         onTriggered: hyprland.moveWorkspaceToMonitor(workspaceMenu.workspaceId, modelData.name)
       }
       onObjectAdded: (index, item) => workspaceMenu.insertItem(index, item)
@@ -205,6 +220,7 @@ RowLayout {
     signal clicked
 
     Layout.preferredWidth: Math.max(30, wsText.implicitWidth + 12)
+    Layout.fillWidth: true
     Layout.preferredHeight: targetHeight
     color: "transparent"
     radius: 0

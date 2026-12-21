@@ -17,19 +17,30 @@ clipboard_delete() {
 clipboard_preview() (
   set -o pipefail
   [[ "$1" =~ ^[0-9]+$ ]] || return 2
-  local format="$2"
+  local format="$2" sample='256x160>' size='112x72>'
   case "$format" in
+    text)
+      cliphist decode "$1" 2>/dev/null | {
+        head -c 32768
+        if read -r -N 1; then printf '\n…'; fi
+      } || [[ $? == 141 ]]
+      return
+      ;;
     jpg) format=jpeg ;;
     png | jpeg | webp | bmp | gif) ;;
     *) return 2 ;;
   esac
-  # Convert just the first frame and pass Qt a small, valid image. Passing the
-  # original as a data URL would let Qt log the payload on decoder errors.
+  if [[ "$3" == large ]]; then
+    sample='1920x1200>'
+    size='1280x800>'
+  fi
+  # A 4K PNG with alpha can need both RGB and RGBA caches (222 MiB in Q16 HDRI).
+  # Downsample before filtering and never pass the original bytes to Qt's logs.
   cliphist decode "$1" 2>/dev/null |
     head -c 5000001 |
     timeout --kill-after=1s 3s magick \
-      -limit thread 1 -limit memory 64MiB -limit map 0 -limit disk 0 \
+      -limit thread 1 -limit memory 224MiB -limit map 0 -limit disk 0 \
       -limit width 8192 -limit height 8192 \
-      "$format:-[0]" -thumbnail '336x184>' -strip PNG32:- 2>/dev/null |
+      "$format:-[0]" -sample "$sample" -thumbnail "$size" -strip PNG32:- 2>/dev/null |
     base64 -w0
 )

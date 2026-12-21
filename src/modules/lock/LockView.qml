@@ -146,7 +146,7 @@ Item {
         text: root.keyboardText
         color: Theme.textSecondary
         font.family: Theme.uiFontFamily
-        font.pixelSize: 13
+        font.pixelSize: Theme.detailSize
         height: 24
         verticalAlignment: Text.AlignVCenter
       }
@@ -178,7 +178,7 @@ Item {
           text: root.batteryText
           color: root.batterySeverity === "critical" ? Theme.danger : Theme.textSecondary
           font.family: Theme.uiFontFamily
-          font.pixelSize: 13
+          font.pixelSize: Theme.detailSize
           height: parent.height
           verticalAlignment: Text.AlignVCenter
         }
@@ -220,7 +220,7 @@ Item {
         text: root.userText
         color: Theme.textMuted
         font.family: Theme.uiFontFamily
-        font.pixelSize: 13
+        font.pixelSize: Theme.detailSize
         horizontalAlignment: Text.AlignHCenter
         elide: Text.ElideRight
       }
@@ -228,9 +228,9 @@ Item {
       Rectangle {
         width: parent.width
         height: 56
-        radius: 10
-        color: Qt.alpha(Theme.bgRaised, 0.94)
-        border.color: root.failed ? Theme.danger : Qt.alpha(Theme.accent, 0.45)
+        radius: Theme.groupRadius
+        color: Theme.surfaceRaised
+        border.color: root.failed ? Theme.danger : Theme.accent
         border.width: 1
         transform: Translate { x: root.fieldShake }
 
@@ -245,15 +245,14 @@ Item {
           onClicked: root.forceInputFocus()
         }
 
-        Text {
+        ShellSymbol {
           id: lockIcon
           anchors.left: parent.left
           anchors.leftMargin: 18
           anchors.verticalCenter: parent.verticalCenter
-          text: ""
-          color: root.failed ? Theme.danger : Theme.accent
-          font.family: Theme.fontFamily
-          font.pixelSize: 16
+          symbol: "lock"
+          tint: root.failed ? Theme.danger : Theme.accent
+          size: 20
 
           SequentialAnimation on opacity {
             running: root.authRunning
@@ -303,39 +302,25 @@ Item {
               text: "+"
               color: Theme.textPrimary
               font.family: Theme.uiFontFamily
-              font.pixelSize: 12
+              font.pixelSize: Theme.captionSize
               anchors.verticalCenter: parent.verticalCenter
             }
           }
         }
 
-        Rectangle {
+        ShellButton {
           id: submitButton
+          colors: Theme
+          glyph: "arrow-right"
+          Accessible.name: "Sign in"
+          focusPolicy: Qt.NoFocus
+          enabled: root.passwordLength > 0 && !root.authRunning
+          accent: Theme.accent
           anchors.right: parent.right
-          anchors.rightMargin: 10
+          anchors.rightMargin: 12
           anchors.verticalCenter: parent.verticalCenter
-          width: 36
-          height: 36
-          radius: 6
-          color: submitMouse.containsMouse && submitMouse.enabled ? Theme.surfaceHover : "transparent"
-
-          Text {
-            anchors.centerIn: parent
-            text: ""
-            color: submitMouse.enabled ? Theme.accent : Theme.textMuted
-            font.family: Theme.fontFamily
-            font.pixelSize: 16
-          }
-
-          MouseArea {
-            id: submitMouse
-            anchors.fill: parent
-            hoverEnabled: true
-            cursorShape: Qt.PointingHandCursor
-            enabled: root.passwordLength > 0 && !root.authRunning
-            onPressed: root.activity()
-            onClicked: root.submit()
-          }
+          onPressed: root.activity()
+          onClicked: root.submit()
         }
       }
 
@@ -345,7 +330,7 @@ Item {
         text: root.authRunning ? "" : (root.message || (root.failed ? "Wrong password" : ""))
         color: root.failed ? Theme.danger : Theme.textMuted
         font.family: Theme.uiFontFamily
-        font.pixelSize: 13
+        font.pixelSize: Theme.detailSize
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.Wrap
       }

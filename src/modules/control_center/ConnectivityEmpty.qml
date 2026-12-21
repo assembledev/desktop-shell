@@ -27,8 +27,8 @@ ColumnLayout {
     text: empty.title
     color: Theme.textPrimary
     font.family: Theme.uiFontFamily
-    font.pixelSize: 15
-    font.bold: true
+    font.pixelSize: Theme.bodySize
+    font.weight: Font.DemiBold
     horizontalAlignment: Text.AlignHCenter
   }
   Text {
@@ -36,7 +36,7 @@ ColumnLayout {
     text: empty.message
     color: Theme.textSecondary
     font.family: Theme.uiFontFamily
-    font.pixelSize: 12
+    font.pixelSize: Theme.captionSize
     wrapMode: Text.WordWrap
     horizontalAlignment: Text.AlignHCenter
   }

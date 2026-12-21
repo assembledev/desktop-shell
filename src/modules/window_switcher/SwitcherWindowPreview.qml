@@ -34,7 +34,7 @@ ClippingRectangle {
   width: geometry.width
   height: geometry.height
   visible: geometry.width > 0 && (inViewport || dragging)
-  radius: Math.min(7, height / 5, width / 5)
+  radius: Math.min(Theme.controlRadius, height / 5, width / 5)
   color: Theme.bgRaised
   border.color: dropTarget ? Theme.special : selected ? Theme.accent
     : pointer.containsMouse ? Theme.border : Theme.borderSubtle
@@ -134,7 +134,7 @@ ClippingRectangle {
       text: tile.title
       color: tile.selected ? Theme.textPrimary : Theme.textSecondary
       font.family: Theme.uiFontFamily
-      font.pixelSize: 11
+      font.pixelSize: Theme.captionSize
       elide: Text.ElideRight
     }
   }

@@ -17,7 +17,7 @@ Flickable {
   boundsBehavior: Flickable.StopAtBounds
   ScrollBar.vertical: ThemedScrollBar {
     parent: root.parent
-    visible: root.visible
+    visible: root.visible && size < 1
     anchors.top: root.top
     anchors.left: root.right
     anchors.leftMargin: 7
@@ -33,7 +33,7 @@ Flickable {
       Layout.fillWidth: true
       implicitHeight: 68
       visible: root.displays.displayPendingToken.length > 0
-      radius: 9
+      radius: Theme.controlRadius
       color: Qt.alpha(Theme.warning, 0.12)
       border.color: Qt.alpha(Theme.warning, 0.56)
       border.width: 1
@@ -58,15 +58,15 @@ Flickable {
             text: "Testing this layout"
             color: Theme.textPrimary
             font.family: Theme.uiFontFamily
-            font.pixelSize: 12
-            font.bold: true
+            font.pixelSize: Theme.bodySize
+            font.weight: Font.Medium
           }
           Text {
             Layout.fillWidth: true
             text: "Reverting in " + root.displays.displayConfirmSeconds + " seconds"
             color: Theme.textSecondary
             font.family: Theme.uiFontFamily
-            font.pixelSize: 11
+            font.pixelSize: Theme.captionSize
           }
         }
 
@@ -92,7 +92,7 @@ Flickable {
       text: root.displays.displayError
       color: Theme.danger
       font.family: Theme.uiFontFamily
-      font.pixelSize: 11
+      font.pixelSize: Theme.captionSize
       wrapMode: Text.Wrap
     }
 
@@ -111,17 +111,11 @@ Flickable {
           Layout.fillWidth: true
           spacing: 8
 
-          Text {
-            Layout.fillWidth: true
-            text: "Arrangement"
-            color: Theme.textMuted
-            font.family: Theme.uiFontFamily
-            font.pixelSize: 12
-            font.bold: true
-          }
+          PanelTitle { section: true; text: "Arrangement" }
 
           IconButton {
             glyph: "refresh"
+            tooltip: "Refresh displays"
             onClicked: root.displays.refreshDisplays()
           }
         }
@@ -132,7 +126,7 @@ Flickable {
           text: "Detecting displays…"
           color: Theme.textSecondary
           font.family: Theme.uiFontFamily
-          font.pixelSize: 11
+          font.pixelSize: Theme.captionSize
         }
 
         Text {
@@ -141,7 +135,7 @@ Flickable {
           text: "No connected displays"
           color: Theme.textSecondary
           font.family: Theme.uiFontFamily
-          font.pixelSize: 11
+          font.pixelSize: Theme.captionSize
         }
 
         DisplayArrangement {
@@ -166,7 +160,7 @@ Flickable {
           Rectangle {
             Layout.fillWidth: true
             implicitHeight: 36
-            radius: 8
+            radius: Theme.controlRadius
             clip: true
             color: Theme.surfaceMuted
             border.color: Theme.borderSubtle
@@ -302,8 +296,8 @@ Flickable {
             text: root.displays.displayName(displayInspector.output)
             color: Theme.textPrimary
             font.family: Theme.uiFontFamily
-            font.pixelSize: 12
-            font.bold: true
+            font.pixelSize: Theme.bodySize
+            font.weight: Font.Medium
             elide: Text.ElideRight
           }
 
@@ -312,7 +306,7 @@ Flickable {
             text: String(displayInspector.output?.name || "")
             color: Theme.textSecondary
             font.family: Theme.uiFontFamily
-            font.pixelSize: 9
+            font.pixelSize: Theme.captionSize
           }
         }
 
@@ -321,16 +315,14 @@ Flickable {
           text: "Primary"
           color: Theme.info
           font.family: Theme.uiFontFamily
-          font.pixelSize: 9
-          font.bold: true
+          font.pixelSize: Theme.captionSize
+          font.weight: Font.Medium
         }
 
         IconButton {
-          visible: root.displays.displays.length > 1
+          visible: root.displays.displays.length > 1 && root.displays.displayPrimary !== String(displayInspector.output?.name || "")
           glyph: "star"
-          tooltip: root.displays.displayPrimary === String(displayInspector.output?.name || "") ? "" : "Set as primary display"
-          active: root.displays.displayPrimary === String(displayInspector.output?.name || "")
-          accent: Theme.info
+          tooltip: "Set as primary display"
           onClicked: root.displays.displayPrimary = String(displayInspector.output?.name || "")
         }
       }
@@ -351,7 +343,7 @@ Flickable {
           text: "Mode"
           color: Theme.textMuted
           font.family: Theme.uiFontFamily
-          font.pixelSize: 10
+          font.pixelSize: Theme.detailSize
           Layout.preferredWidth: 48
         }
 
@@ -381,38 +373,43 @@ Flickable {
             text: root.displays.displayModeLabel(displayModeBox.displayText)
             color: Theme.textSecondary
             font.family: Theme.uiFontFamily
-            font.pixelSize: 10
+            font.pixelSize: Theme.detailSize
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
           }
           indicator: ShellSymbol {
             symbol: "down"
-            size: 12
+            size: 16
             tint: Theme.textSecondary
             x: displayModeBox.width - width - 10
             y: (displayModeBox.height - height) / 2
           }
           background: Rectangle {
-            implicitHeight: 34
-            radius: 6
+            implicitHeight: 36
+            radius: Theme.controlRadius
             color: displayModeBox.hovered ? Theme.surfaceMutedHover : Theme.surfaceMuted
-            border.color: displayModeBox.activeFocus ? Theme.info : Theme.borderSubtle
+            border.color: displayModeBox.activeFocus ? Theme.accent : Theme.borderMuted
             border.width: 1
           }
           delegate: ItemDelegate {
+            id: modeOption
             required property var modelData
-            width: displayModeBox.width
+            required property int index
+            width: ListView.view.width
+            implicitHeight: 36
+            horizontalPadding: 10
             // Keep Qt's delegate hover from rewriting keyboard highlightedIndex.
             hoverEnabled: false
             contentItem: Text {
               text: root.displays.displayModeLabel(modelData)
               color: Theme.textSecondary
               font.family: Theme.uiFontFamily
-              font.pixelSize: 10
+              font.pixelSize: Theme.detailSize
               verticalAlignment: Text.AlignVCenter
             }
-            background: Rectangle {
-              color: highlighted || (root.inputIntent.pointerActive && displayModeHover.hovered) ? Theme.surfaceMutedHover : Theme.bgSolid
+            background: PickerHighlight {
+              selected: modeOption.index === displayModeBox.highlightedIndex && !root.inputIntent.pointerActive
+              hovered: root.inputIntent.pointerActive && displayModeHover.hovered
             }
             HoverHandler {
               id: displayModeHover
@@ -422,8 +419,8 @@ Flickable {
           popup: Popup {
             y: displayModeBox.height + 2
             width: displayModeBox.width
-            implicitHeight: Math.min(230, contentItem.implicitHeight + 2)
-            padding: 1
+            implicitHeight: Math.min(230, contentItem.implicitHeight + padding * 2)
+            padding: 6
             contentItem: ListView {
               clip: true
               implicitHeight: contentHeight
@@ -433,13 +430,11 @@ Flickable {
                 if (event.key === Qt.Key_Up || event.key === Qt.Key_Down || event.key === Qt.Key_PageUp || event.key === Qt.Key_PageDown || event.key === Qt.Key_Home || event.key === Qt.Key_End)
                   root.inputIntent.claimKeyboard();
               }
-              ScrollIndicator.vertical: ScrollIndicator {}
+              ScrollBar.vertical: ThemedScrollBar {}
             }
-            background: Rectangle {
-              radius: 7
+            background: ShellPanel {
+              radius: Theme.groupRadius
               color: Theme.bgSolid
-              border.color: Theme.borderSubtle
-              border.width: 1
             }
           }
         }
@@ -461,7 +456,7 @@ Flickable {
           text: "Scale"
           color: Theme.textMuted
           font.family: Theme.uiFontFamily
-          font.pixelSize: 10
+          font.pixelSize: Theme.detailSize
           Layout.preferredWidth: 48
         }
 
@@ -481,7 +476,7 @@ Flickable {
           text: Math.round(displayInspector.selectedScale * 100) + "%"
           color: Theme.textSecondary
           font.family: Theme.uiFontFamily
-          font.pixelSize: 10
+          font.pixelSize: Theme.detailSize
           horizontalAlignment: Text.AlignRight
           Layout.preferredWidth: 38
         }
