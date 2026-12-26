@@ -5,7 +5,7 @@ Usage: desktop-shell <command> [arguments]
 
 Service    start  stop  restart  status  logs  doctor  --version
 Surfaces   center  launcher  cheatsheet  calendar  power-menu  clipboard  wallpaper
-Session    lock  bar  focus  alttab  direction  profile
+Session    lock  bar  focus  alttab  direction
 Devices    audio  volume  brightness  bluetooth  display  media
 Network    wifi  network  network-control  tailscale
 History    notifications  dnd
@@ -42,8 +42,6 @@ Persist focus mode. Example: desktop-shell focus status (barVisible is null if t
 Move the overview selection, then commit or cancel. Example: desktop-shell alttab next"),
     ("direction", "direction <l|r|u|d>
 Move the overview selection or compositor focus. Example: desktop-shell direction l"),
-    ("profile", "profile [list|status ID|apply ID]
-Apply asynchronously or inspect current window placement. Example: desktop-shell profile status work"),
     ("audio", "audio [status]
        desktop-shell audio volume PERCENT [TARGET]
        desktop-shell audio mute <on|off|toggle> [TARGET]

@@ -1,8 +1,7 @@
 use crate::{config, Result};
 use serde_json::{json, Value};
 use std::process::{self, Command};
-use std::time::{Duration, Instant};
-use std::{env, fs, thread};
+use std::{env, fs};
 
 // Only "no running instances" is a successful no-op for a close request.
 fn call(pid: Option<&str>, args: &[&str]) -> Result<Option<String>> {
@@ -52,34 +51,6 @@ pub fn request(args: &[&str]) -> Result<()> {
     }
     println!("{data}");
     Ok(())
-}
-
-pub fn apply_profile(id: &str) -> Result<()> {
-    config::load()?.check_profile(id);
-    let deadline = Instant::now() + Duration::from_secs(5);
-    let mut started = false;
-    loop {
-        match call(None, &["launcher", "applyProfile", id])?.as_deref() {
-            Some("true") => return Ok(()),
-            Some("false") => (), // Desktop entries are still loading.
-            None if !started => {
-                if !Command::new("systemctl")
-                    .args(["--user", "start", "desktop-shell.service"])
-                    .status()?
-                    .success()
-                {
-                    return Err("could not start desktop-shell.service".into());
-                }
-                started = true;
-            }
-            None => (),
-            _ => return Err("invalid profile response".into()),
-        }
-        if Instant::now() >= deadline {
-            return Err(format!("profile is not ready: {id}").into());
-        }
-        thread::sleep(Duration::from_millis(100));
-    }
 }
 
 pub fn focus(hidden: Option<bool>) -> Result<()> {

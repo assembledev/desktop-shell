@@ -114,48 +114,6 @@ let
     };
   };
 
-  desktopEntryIdType = types.strMatching "^[A-Za-z0-9_.+-]+\\.desktop$";
-  launchProfileIdPattern = "^[a-z0-9][a-z0-9-]*$";
-  launchProfileIdType = types.strMatching launchProfileIdPattern;
-  launchProfileApplicationType = types.submodule {
-    options = {
-      id = mkOption {
-        type = desktopEntryIdType;
-        description = "Desktop entry file ID.";
-      };
-      workspace = mkOption {
-        type = types.ints.positive;
-        description = "Workspace where the application belongs.";
-      };
-    };
-  };
-  launchProfileType = types.submodule (
-    { name, ... }:
-    {
-      options = {
-        label = mkOption {
-          type = types.nonEmptyStr;
-          default = name;
-          description = "Human-facing profile label.";
-        };
-        icon = mkOption {
-          type = types.nullOr types.nonEmptyStr;
-          default = null;
-          description = "Optional freedesktop icon name; the first application icon is the fallback.";
-        };
-        description = mkOption {
-          type = types.nullOr types.nonEmptyStr;
-          default = null;
-          description = "Optional human-facing profile description.";
-        };
-        applications = mkOption {
-          type = types.nonEmptyListOf launchProfileApplicationType;
-          description = "Applications and their target workspaces.";
-        };
-      };
-    }
-  );
-
   colorType = types.strMatching "^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$";
   themeOptions = lib.mapAttrs (
     name: value:
@@ -197,12 +155,6 @@ let
         displayName
         enable
         icon
-        ;
-    };
-    launcher = {
-      inherit (cfg.launcher)
-        autoStartProfile
-        profiles
         ;
     };
     lock.keyboardLayoutIndex = cfg.lock.keyboardLayoutIndex;
@@ -404,36 +356,6 @@ in
       };
     };
 
-    launcher = {
-      profiles = mkOption {
-        type = types.attrsOf launchProfileType;
-        default = { };
-        example = {
-          work = {
-            label = "Work";
-            icon = "applications-office";
-            applications = [
-              {
-                id = "firefox.desktop";
-                workspace = 2;
-              }
-              {
-                id = "org.wezfurlong.wezterm.desktop";
-                workspace = 1;
-              }
-            ];
-          };
-        };
-        description = "Launcher profiles with presentation metadata and workspace-owned applications.";
-      };
-
-      autoStartProfile = mkOption {
-        type = types.nullOr launchProfileIdType;
-        default = null;
-        description = "Profile applied once at graphical session startup.";
-      };
-    };
-
     lock.keyboardLayoutIndex = mkOption {
       type = types.nullOr types.ints.unsigned;
       default = null;
@@ -511,37 +433,6 @@ in
           !config.wayland.windowManager.hyprland.enable
           || config.wayland.windowManager.hyprland.configType == "lua";
         message = "Desktop Shell's Hyprland integration requires wayland.windowManager.hyprland.configType = lua";
-      }
-      {
-        assertion = lib.all (name: builtins.match launchProfileIdPattern name != null) (
-          builtins.attrNames cfg.launcher.profiles
-        );
-        message = "Desktop Shell launch profile IDs must match ${launchProfileIdPattern}";
-      }
-      {
-        assertion = lib.all (
-          profile:
-          let
-            ids = map (application: application.id) profile.applications;
-          in
-          builtins.length ids == builtins.length (lib.unique ids)
-        ) (builtins.attrValues cfg.launcher.profiles);
-        message = "Desktop Shell launch profiles must not repeat desktop-entry IDs";
-      }
-      {
-        assertion = lib.all (
-          profile:
-          lib.all (
-            application: lib.any (workspace: workspace.id == application.workspace) cfg.workspaces.items
-          ) profile.applications
-        ) (builtins.attrValues cfg.launcher.profiles);
-        message = "Desktop Shell launch profile workspaces must name configured workspaces";
-      }
-      {
-        assertion =
-          cfg.launcher.autoStartProfile == null
-          || builtins.hasAttr cfg.launcher.autoStartProfile cfg.launcher.profiles;
-        message = "programs.desktop-shell.launcher.autoStartProfile must name a configured profile";
       }
     ];
 
@@ -637,30 +528,6 @@ in
           RestartSec = 1;
           TimeoutStartSec = 8;
           TimeoutStopSec = 5;
-        };
-        Install.WantedBy = [ serviceTarget ];
-      };
-
-      desktop-shell-launch-profile = mkIf (cfg.systemd.enable && cfg.launcher.autoStartProfile != null) {
-        Unit = {
-          Description = "Apply the Desktop Shell launch profile for this graphical session";
-          ConditionEnvironment = "WAYLAND_DISPLAY";
-          After = [
-            serviceTarget
-            "desktop-shell.service"
-          ];
-          Wants = [ "desktop-shell.service" ];
-          PartOf = [ serviceTarget ];
-          # Keep an already-completed profile application complete across Home
-          # Manager activations and Desktop Shell restarts. The next graphical
-          # login picks up the new definition.
-          X-SwitchMethod = "keep-old";
-        };
-        Service = {
-          Type = "oneshot";
-          ExecStart = "${command} profile apply ${cfg.launcher.autoStartProfile}";
-          RemainAfterExit = true;
-          TimeoutStartSec = 8;
         };
         Install.WantedBy = [ serviceTarget ];
       };

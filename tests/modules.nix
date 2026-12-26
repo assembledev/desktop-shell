@@ -20,19 +20,6 @@ let
           enable = true;
           package = shell;
           bluetooth.agent.enable = false;
-          launcher = {
-            profiles.demo = {
-              label = "Demo";
-              icon = "applications-other";
-              applications = [
-                {
-                  id = "org.example.Demo.desktop";
-                  workspace = 1;
-                }
-              ];
-            };
-            autoStartProfile = "demo";
-          };
         };
       }
     ];
@@ -91,7 +78,6 @@ let
     }).config;
   cfg = example.config;
   hyprland = cfg.wayland.windowManager.hyprland;
-  launch = home.config.systemd.user.services.desktop-shell-launch-profile.Unit;
   has = config: package: builtins.elem (toString package) (map toString config.home.packages);
   inherit (pkgs.lib) hasInfix escapeShellArg;
 in
@@ -103,9 +89,6 @@ assert custom.programs.hyprtoolkit.settings.font_family == "Example Sans";
 assert custom.programs.hyprtoolkit.settings.rounding_small == 9;
 assert home.config.programs.desktop-shell.bar.networkControls == [ ];
 assert !has home.config pkgs.tailscale && !has cfg pkgs.tailscale && has custom pkgs.tailscale;
-assert builtins.elem "graphical-session.target" launch.After;
-assert builtins.elem "desktop-shell.service" launch.After;
-assert builtins.elem "desktop-shell.service" launch.Wants && !(launch ? Requires);
 assert hyprland.package == null && hyprland.portalPackage == null && !hyprland.systemd.enable;
 assert hasInfix "desktopShell = dofile" hyprland.extraConfig;
 assert

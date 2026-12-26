@@ -9,7 +9,7 @@ Run `desktop-shell help` for the primary interface, `desktop-shell <command>
 help-all` for all topics. Help works without a valid configuration or running
 session.
 Structured queries print JSON. `audio`, `wifi`, `media`, `network status`, `dnd`,
-`notifications`, and `profile status` read the running shell's models. They do
+and `notifications` read the running shell's models. They do
 not start the service. Missing or invalid replies from these models exit with
 status 3. A bare state query such as `audio` means `audio status`. Use explicit
 actions for surfaces: `launcher` shows help; `launcher open` opens it.
@@ -120,24 +120,6 @@ $ desktop-shell launcher close
 `focus` opens the launcher in existing-window and browser-tab mode. Application
 launches and usage history stay inside the shell's native model rather than
 round-tripping through the CLI backend.
-
-Configured profiles are available as `@<name>` launcher results. Applying one
-launches missing applications directly on their declared workspaces with native
-silent placement and no initial focus, then moves existing matching windows
-there without following them. Later application activation requests remain
-enabled.
-
-```console
-$ desktop-shell profile list
-$ desktop-shell profile apply <name>
-$ desktop-shell profile status <name>
-```
-
-`profile list` reads configuration without the shell. `apply` starts the service
-if needed and returns when the launcher accepts the request, not when every
-window has opened. `status` uses current Hyprland windows without requesting a
-new snapshot. It reports `id`, `entriesReady`, `open`, `placed`, `total`, `converged`,
-`applying`, and `queued`.
 
 ### Window switcher
 

@@ -50,31 +50,12 @@ QtObject {
                         + ", follow = false, window = " + luaString("address:" + address) + " })");
   }
 
-  function desktopEntryIdIsValid(entryId) {
-    return /^[A-Za-z0-9_.+-]+\.desktop$/.test(String(entryId || ""));
-  }
-
   function launchDesktopEntry(entryId) {
     const fileId = String(entryId || "");
-    if (!desktopEntryIdIsValid(fileId))
+    if (!/^[A-Za-z0-9_.+-]+\.desktop$/.test(fileId))
       return false;
 
     Hyprland.dispatch("hl.dsp.exec_cmd(" + luaString("uwsm app -- " + fileId) + ")");
-    return true;
-  }
-
-  function launchDesktopEntryInWorkspace(entryId, workspace) {
-    const fileId = String(entryId || "");
-    const workspaceId = Number(workspace);
-    if (!desktopEntryIdIsValid(fileId)
-        || !Number.isInteger(workspaceId)
-        || workspaceId <= 0)
-      return false;
-
-    Hyprland.dispatch("hl.dsp.exec_cmd("
-                        + luaString("uwsm app -- " + fileId)
-                        + ", { workspace = " + luaString(workspaceId + " silent")
-                        + ", no_initial_focus = true })");
     return true;
   }
 

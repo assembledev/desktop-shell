@@ -21,17 +21,6 @@ mkdir -p "$XDG_STATE_HOME/desktop-shell/preferences"
 printf '1\n' >"$XDG_STATE_HOME/desktop-shell/preferences/dnd"
 printf '1\n' >"$XDG_STATE_HOME/desktop-shell/preferences/focus"
 
-profile_config="$test_root/profile-config.json"
-jq \
-  '.launcher.profiles = {"test-profile": {
-    label: "Test profile",
-    icon: "applications-other",
-    applications: [{id: "org.example.Demo.desktop", workspace: 2}]
-  }} |
-  .launcher.autoStartProfile = "test-profile"' \
-  "$default_config" >"$profile_config"
-export DESKTOP_SHELL_CONFIG="$profile_config"
-
 # A rejected selection or a transient preview must leave the saved path alone.
 (
   # shellcheck source=../src/backend/lib/wallpaper.sh
@@ -122,7 +111,6 @@ printf '#!%s\n' "$(command -v bash)" >"$test_bin/quickshell"
 cat >>"$test_bin/quickshell" <<'SH'
 case "$*" in
   *'call launcher open') exit 0 ;;
-  *'call launcher applyProfile test-profile') echo true ;;
   *'call desktopShell ping')
     [ "${DESKTOP_SHELL_TEST_IPC_FAIL:-0}" = 0 ] || exit 1
     if [ "${DESKTOP_SHELL_TEST_IPC_HANG:-0}" = 1 ]; then sleep 10; fi
@@ -292,18 +280,6 @@ if DESKTOP_SHELL_TEST_COPY_STATUS=1 clipboard_cli copy 101; then
   exit 1
 fi
 test -z "$(find "$XDG_RUNTIME_DIR" -maxdepth 1 -name 'desktop-shell-copy.*' -print)"
-
-PATH="$test_bin:$PATH" "$DESKTOP_SHELL_EXECUTABLE" profile apply test-profile
-"$DESKTOP_SHELL_EXECUTABLE" profile list |
-  jq -e '.["test-profile"] == {
-    "label":"Test profile",
-    "icon":"applications-other",
-    "applications":[{"id":"org.example.Demo.desktop","workspace":2}]
-  }' >/dev/null
-if PATH="$test_bin:$PATH" \
-  "$DESKTOP_SHELL_EXECUTABLE" profile apply missing >/dev/null 2>&1; then
-  exit 1
-fi
 
 PATH="$test_bin:$PATH" "$DESKTOP_SHELL_EXECUTABLE" focus off
 test "$(cat "$XDG_STATE_HOME/desktop-shell/preferences/focus")" = 0

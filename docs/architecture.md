@@ -63,13 +63,6 @@ the usage file and merges launches that arrive during its initial read.
 `BrowserTabs.qml` watches the browser bridge's snapshot and validates it
 before the launcher uses it in search results.
 
-`ProfileController.qml` launches and places profile applications. It serializes
-moves using compositor events and uses standard desktop-entry metadata for
-window identity. Profile status uses the current Hyprland window model.
-Launch acceptance and placement are distinct results.
-An apply that encounters an earlier launch still opening retains its workspace
-targets and waits within that launch's reservation deadline before proceeding.
-
 `src/hyprland/init.lua` loads blur rules for shell layers, contextual popup
 Escape handling, window pop-outs, and the workspace layout controller. Home
 Manager installs and loads this entry point for Lua configuration. The
@@ -192,7 +185,7 @@ default route metric, checking IPv4 before IPv6. VPN routes do not replace the
 displayed link. The popover watches IP configuration and reads interface
 counters while open, then stops the diagnostics when dismissed.
 
-`src/backend/ipc.rs` requests JSON directly from the QML models for audio, Wi-Fi, media, notifications, and profiles. Reads do not open
+`src/backend/ipc.rs` requests JSON directly from the QML models for audio, Wi-Fi, media, and notifications. Reads do not open
 panels or start the service. Producers, consumers, tests, and documentation
 share these contracts; change them together.
 

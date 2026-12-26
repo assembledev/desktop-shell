@@ -1,4 +1,4 @@
-use crate::{invalid, Result};
+use crate::Result;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -105,19 +105,6 @@ impl Config {
             .unwrap_or_default()
     }
 
-    fn profiles(&self) -> &Value {
-        &self.data["launcher"]["profiles"]
-    }
-
-    pub fn check_profile(&self, id: &str) {
-        if !self.profiles()[id]["applications"]
-            .as_array()
-            .is_some_and(|a| !a.is_empty())
-        {
-            invalid(&format!("unknown launch profile: {id}"));
-        }
-    }
-
     pub fn keyboard_index(&self) -> String {
         self.data["lock"]["keyboardLayoutIndex"]
             .as_i64()
@@ -210,17 +197,8 @@ impl Config {
             self.text("/browserTabs/displayName"),
         );
         cmd.env("DESKTOP_SHELL_BROWSER_ICON", self.text("/browserTabs/icon"));
-        cmd.env("DESKTOP_SHELL_LAUNCH_PROFILES_JSON", self.profile_json());
         cmd.env("DESKTOP_SHELL_RECORDING_STATE", recording);
         self.wallpaper(cmd)
-    }
-
-    pub fn profile_json(&self) -> String {
-        if self.profiles().is_null() {
-            "{}".into()
-        } else {
-            self.profiles().to_string()
-        }
     }
 }
 

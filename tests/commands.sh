@@ -27,7 +27,6 @@ case "$5/$6" in
   wifi/command) jq -nc --arg ssid "$8" '{accepted:true,ssid:$ssid}' ;;
   media/command) jq -nc --arg player "$8" '{accepted:true,player:$player}' ;;
   notifications/toggleDnd) echo '{"dnd":true}' ;;
-  launcher/profileStatus) echo '{"id":"demo","converged":true}' ;;
   desktopShell/identity) jq -nc --arg build "$DESKTOP_SHELL_EXECUTABLE" '{build:$build}' ;;
   *) exit 1 ;;
 esac
@@ -75,7 +74,6 @@ expect_exit 2 cli display status extra
 expect_exit 2 cli clipboard list extra
 expect_exit 2 cli debug ipc list extra
 expect_exit 2 cli audio devices-json
-expect_exit 2 cli profile apply demo --wait
 for topic in launcher clipboard cheatsheet alttab debug; do
   cli "$topic" | grep -F 'Usage:' >/dev/null
 done
@@ -86,8 +84,7 @@ export DESKTOP_SHELL_CONFIG="$default_config"
 cli audio volume 35 | jq -e '.accepted and .target == "output" and .value == "35"' >/dev/null
 cli audio mute toggle input | jq -e '.accepted and .target == "input" and .value == "toggle"' >/dev/null
 cli dnd toggle | jq -e '.dnd' >/dev/null
-cli profile status demo | jq -e '.converged' >/dev/null
-diff -u <(printf '%s\n' audio/command audio/command notifications/toggleDnd launcher/profileStatus) "$COMMAND_TEST_CALLS"
+diff -u <(printf '%s\n' audio/command audio/command notifications/toggleDnd) "$COMMAND_TEST_CALLS"
 
 # shellcheck disable=SC2016 # Literal SSID, not shell syntax.
 ssid='space " quotes; $(touch impossible) ☃'

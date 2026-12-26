@@ -76,9 +76,6 @@ session is running. Test its desktop-entry ID directly, for example:
 $ uwsm app -- firefox.desktop
 ```
 
-For a launch profile, check its configured entry IDs and workspaces with
-`desktop-shell profile status <name>`.
-
 ## Wi-Fi, Bluetooth, audio, or wallpapers are unavailable
 
 Check the backend for the affected control:

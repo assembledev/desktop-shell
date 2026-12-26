@@ -43,8 +43,6 @@ Hyprland must use Lua configuration.
 | `systemd.enable` | `true` | Enable the user service |
 | `systemd.target` | `"graphical-session.target"` | User target that owns shell services |
 | `output` | `null` | Restrict bars to one output; `null` shows a bar on every output. An unavailable named output falls back to the first available screen |
-| `launcher.profiles` | `{}` | Named application layouts with labels and icons |
-| `launcher.autoStartProfile` | `null` | Profile applied at graphical session startup |
 | `clipboard.watch.enable` | `true` | Store text and image clipboard changes with `cliphist` |
 | `bluetooth.agent.enable` | `true` | Run Blueman as a pairing agent without its tray providers |
 
@@ -85,47 +83,6 @@ programs.desktop-shell = {
 
 Desktop Shell does not create Hyprland workspace rules or bindings. Configure
 the same IDs in the compositor.
-
-## Launch profiles
-
-Profiles contain desktop entry file IDs and their target workspaces. Desktop
-Shell matches windows using desktop-entry metadata such as `StartupWMClass`,
-the desktop-entry ID, and the executable name.
-
-```nix
-programs.desktop-shell.launcher = {
-  profiles.work = {
-    label = "Work";
-    icon = "applications-office";
-    applications = [
-      {
-        id = "firefox.desktop";
-        workspace = 2;
-      }
-      {
-        id = "org.wezfurlong.wezterm.desktop";
-        workspace = 1;
-      }
-    ];
-  };
-  autoStartProfile = "work";
-};
-```
-
-Select profiles with `@<name>` in the launcher. `autoStartProfile` applies
-once per graphical session. Missing applications launch on their target
-workspaces; matching windows move there without switching your visible
-workspace. Repeated requests while an application is opening share the pending
-launch. See [profile commands](commands.md#launcher) to inspect placement or
-wait for completion.
-
-`label` defaults to the profile ID. `description` is optional and otherwise
-lists the resolved application names. `icon` is an optional freedesktop icon
-name; a missing icon falls back to the first application's icon. Profile names
-must match `[a-z0-9][a-z0-9-]*`.
-Desktop entry IDs must end in `.desktop`; duplicates within a profile are
-rejected. Target workspaces must exist in `workspaces.items`, and
-`autoStartProfile` must name a configured profile.
 
 ## Displays
 

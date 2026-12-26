@@ -116,13 +116,6 @@ function technicalIdentityScore(identity, classes) {
   return -1;
 }
 
-function appWindowIdentityScore(app, win) {
-  // Hidden clients cannot be moved or focused. Titles aren't app identity.
-  if (!win || win.hidden)
-    return -1;
-  return technicalIdentityScore(appTechnicalIdentity(app), windowClasses(win));
-}
-
 function manageableClients(clients) {
   // A QML var signal can deliver a Qt sequence rather than a JavaScript Array.
   // Normalize it before filtering so authoritative snapshots keep their clients.

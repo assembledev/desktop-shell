@@ -21,12 +21,6 @@ Scope {
         session: view.browserTabState?.session || "",
         generatedAt: view.browserTabState?.generatedAt || 0 });
     }
-    function applyProfile(profile: string): bool {
-      return view.profiles.applyProfile(profile);
-    }
-    function profileStatus(profile: string): string {
-      return JSON.stringify(view.profiles.commandStatus(profile));
-    }
   }
 
   Connections {

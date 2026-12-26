@@ -297,12 +297,6 @@ fn run(raw: &[OsString]) -> Result<()> {
             }
             exec(shell.arg("wallpaper").args(&raw[1..]))
         }
-        ["profile"] | ["profile", "list"] => {
-            println!("{}", config::load()?.profile_json());
-            Ok(())
-        }
-        ["profile", "apply", id] => ipc::apply_profile(id),
-        ["profile", "status", id] if !id.is_empty() => request(&["launcher", "profileStatus", id]),
 
         ["internal", "wait-ready"] => action("wait_ready", &[]),
         ["internal", "lock-run"] if !has_hypr_env() => action("recover_hypr", &args),

@@ -17,14 +17,13 @@ Scope {
   property var taskHost: null
   function cancelTask() {
     pendingFocusTarget = null;
-    pendingProfileApplyId = "";
     closeLauncher();
     surfaceTransition.snapDismissed();
     if (taskHost)
       taskHost.releaseTask(root);
   }
   onOpenChanged: {
-    if (!open && !pendingFocusTarget && pendingProfileApplyId.length === 0 && taskHost)
+    if (!open && !pendingFocusTarget && taskHost)
       taskHost.releaseTask(root);
   }
 
@@ -43,14 +42,6 @@ Scope {
         root.applyFilter(root.selectedEntryId(), root.selectedWindowAddress(), root.selectedTabKey());
     }
   }
-  readonly property alias profiles: profileController
-  ProfileController {
-    id: profileController
-    applications: root.apps
-    profiles: ShellConfig.launchProfiles
-    presentationWindows: root.windows
-    onApplyFinished: root.scheduleStateSnapshot()
-  }
   HyprlandSnapshot {
     query: "clients"
     id: clientSnapshot
@@ -62,7 +53,6 @@ Scope {
     requested: root.open
     onDismissed: {
       root.commitPendingFocus();
-      root.commitPendingProfileApply();
       if (!root.open && root.taskHost)
         root.taskHost.releaseTask(root);
     }
@@ -82,19 +72,15 @@ Scope {
   property var filtered: []
   property int selectedIndex: 0
   property var pendingFocusTarget: null
-  property string pendingProfileApplyId: ""
   property bool stateRefreshQueued: false
 
   readonly property alias browserTabsEnabled: browserTabs.enabled
-  readonly property bool hasProfiles: Object.keys(ShellConfig.launchProfiles).length > 0
   readonly property alias browserTabState: browserTabs.snapshot
   readonly property string browserName: Quickshell.env("DESKTOP_SHELL_BROWSER_NAME") || "Browser"
   readonly property string browserEntryId: Quickshell.env("DESKTOP_SHELL_BROWSER_ENTRY_ID") || "firefox"
   readonly property string browserIcon: Quickshell.env("DESKTOP_SHELL_BROWSER_ICON") || "firefox"
 
   function openLauncher(screen, requestedMode) {
-    if (!open && pendingProfileApplyId.length > 0)
-      return;
     if (!placement.capture(screen))
       return;
     if (taskHost)
@@ -190,16 +176,7 @@ Scope {
     return mode === "focus" && focusSearchSpec().tabsOnly;
   }
 
-  function launchProfileQuery() {
-    if (mode !== "launch")
-      return null;
-    const query = LauncherSearch.normalize(panel.search.text.trim());
-    return query.startsWith("@") ? query.slice(1) : null;
-  }
-
   function emptyResultTitle() {
-    if (launchProfileQuery() !== null)
-      return hasProfiles ? "No profile found" : "No profiles configured";
     if (mode === "launch")
       return "No application found";
     if (focusTabsOnly()) {
@@ -298,14 +275,11 @@ Scope {
   function applyFilter(preferredId, preferredWindowAddress, preferredTabKey) {
     if (!open)
       return;
-    const profileQuery = launchProfileQuery();
     let entries;
     if (mode === "focus") {
       const spec = focusSearchSpec();
       entries = LauncherSearch.focusEntries(windowIndex, spec.query, spec.tabsOnly, activeWindow,
         browserTabsEnabled ? browserTabState : null, browserEntry);
-    } else if (profileQuery !== null) {
-      entries = profileController.resultEntries(profileQuery);
     } else {
       const query = LauncherSearch.normalize(panel.search.text.trim());
       entries = LauncherSearch.launchEntries(preparedApps, windowIndex, query, activeWindow,
@@ -368,13 +342,6 @@ Scope {
     }
   }
 
-  function commitPendingProfileApply() {
-    const profileId = pendingProfileApplyId;
-    pendingProfileApplyId = "";
-    if (profileId.length > 0)
-      profileController.applyProfile(profileId);
-  }
-
   function launchApp(item) {
     const app = item?.entry;
     if (!app)
@@ -392,22 +359,6 @@ Scope {
     const item = currentItem();
     if (!item)
       return;
-
-    if (mode === "launch" && item.kind === "profile") {
-      const profileId = String(item.profileId || "");
-      if (!profileController.profileReady(profileId)) {
-        closeLauncher();
-        return;
-      }
-
-      // Hyprland can walk the focus history of several workspaces when an
-      // active window is moved while an exclusive layer owns the keyboard.
-      // Release and dismiss the layer before mutating the compositor graph.
-      pendingProfileApplyId = profileId;
-      surfaceTransition.exitSpeedMultiplier = 3;
-      closeLauncher();
-      return;
-    }
 
     if (mode === "launch" || (forceLaunch && item.canLaunch))
       launchApp(item);
@@ -518,16 +469,14 @@ Scope {
       resultCount: root.filtered.length
       emptyTitle: root.emptyResultTitle()
       readonly property bool tabsOnly: root.focusTabsOnly()
-      readonly property bool profilesOnly: root.launchProfileQuery() !== null
       status: {
-        const noun = tabsOnly ? "tab" : profilesOnly ? "profile" : "result";
+        const noun = tabsOnly ? "tab" : "result";
         return resultCount ? resultCount + " " + noun + (resultCount === 1 ? "" : "s") : "";
       }
       actionLabel: {
         switch (root.currentItem()?.kind) {
         case "tab": return "Focus tab";
         case "window": return "Focus";
-        case "profile": return "Apply profile";
         default: return "Launch";
         }
       }
@@ -585,10 +534,9 @@ Scope {
         KeyHint { keys: "↑ ↓"; label: "Move"; visible: list.count > 1 && panel.width >= 520 },
         KeyHint { keys: "Tab"; label: "Mode" },
         KeyHint {
-          keys: panel.currentMode ? "!" : "@"
-          label: panel.currentMode ? "Tabs only" : "Profiles"
-          visible: panel.width >= 400 && !panel.tabsOnly && !panel.profilesOnly
-            && (panel.currentMode ? root.browserTabsEnabled : root.hasProfiles)
+          keys: "!"
+          label: "Tabs only"
+          visible: panel.width >= 400 && panel.currentMode === 1 && root.browserTabsEnabled && !panel.tabsOnly
         },
         KeyHint { keys: "Ctrl + Enter"; label: "Launch new"; visible: panel.width >= 620 && !!root.currentItem()?.canLaunch },
         Item { Layout.fillWidth: true }
@@ -608,7 +556,6 @@ Scope {
     readonly property var targetWindow: item?.window || null
     readonly property var targetTab: item?.tab || null
     readonly property bool focusMode: mode === "focus"
-    readonly property bool profileMode: !focusMode && item?.kind === "profile"
     readonly property bool tabMode: focusMode && item?.kind === "tab"
     readonly property string entryIconSource: root.iconSource(entry?.icon)
     readonly property bool targetActive: tabMode
@@ -620,11 +567,6 @@ Scope {
           : String(targetWindow?.title || targetWindow?.initialTitle || "Untitled window"))
       : String(entry?.name || "")
     readonly property string secondaryText: {
-      if (profileMode) {
-        const description = String(item?.description || "");
-        const summary = String(item?.summary || "");
-        return description.length > 0 ? description + " · " + summary : summary;
-      }
       if (!focusMode) {
         const description = String(entry?.genericName || entry?.comment || "").trim();
         return LauncherSearch.normalize(description) === LauncherSearch.normalize(primaryText) ? "" : description;
@@ -676,7 +618,7 @@ Scope {
         ShellSymbol {
           visible: row.entryIconSource.length === 0
           anchors.centerIn: parent
-          symbol: row.profileMode ? "stack" : row.tabMode ? "link" : "display"
+          symbol: row.tabMode ? "link" : "display"
           tint: Theme.textMuted
           size: 20
         }
@@ -720,7 +662,7 @@ Scope {
 
       Text {
         text: {
-          if (row.profileMode || panel.tabsOnly)
+          if (panel.tabsOnly)
             return "";
           if (row.focusMode)
             return row.tabMode ? "Tab" : root.workspaceLabel(row.targetWindow);

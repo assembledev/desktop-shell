@@ -20,10 +20,6 @@ result with **Up/Down** or **Ctrl+K/J**, and press **Enter** to launch it.
   switches to that window. When the window matches a desktop entry,
   **Ctrl+Enter** opens a new instance of its application.
 
-In Launch mode, type **@** to list configured launch profiles. Selecting one
-opens missing applications and moves matching windows to the profile's
-workspaces. Set profiles in [Configuration](configuration.md#launch-profiles).
-
 With [browser tabs](browser-tabs.md) enabled, Focus also searches inactive tabs.
 Start a query with **!** to search only tabs. **Enter** activates the selected tab
 and its browser window.
@@ -183,6 +179,6 @@ Each active screen keeps its own resolution, refresh rate, and scale.
 The first useful options are [workspaces](configuration.md#workspaces),
 [wallpapers](configuration.md#wallpaper),
 [keyboard labels](configuration.md#keyboard-layout-labels), and
-[theme](configuration.md#theme). Optional network providers and launch profiles
-can be added later. **Super+/** opens the keybinding reference populated by your
+[theme](configuration.md#theme). Optional network providers can be added later.
+**Super+/** opens the keybinding reference populated by your
 `integrations.hotkeys` entries.

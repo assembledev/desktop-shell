@@ -37,7 +37,7 @@ or from a submenu to its parent.
 - **Searchable lists.** [PickerPanel](src/modules/common/PickerPanel.qml)
   keeps the search field and tabs still as the list shrinks. Supply the
   results, modes, and action label. Make the label specific to the target:
-  the launcher changes it from “Launch” to “Focus” or “Apply profile”.
+  the launcher changes it from “Launch” to “Focus” or “Focus tab”.
 - **Visual browsing.** The
   [wallpaper picker](src/modules/wallpaper_picker/WallpaperPicker.qml)
   uses a carousel with `ShellSearch` and `KeyHint`. The searchable path sits

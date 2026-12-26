@@ -23,8 +23,8 @@ manager stay in your configuration.
 
 - A bar on each display, with workspaces, tray, calendar, audio, battery, system
   metrics, and network status.
-- An application launcher with a separate search for open windows, launch
-  profiles, and optional browser-tab search.
+- An application launcher with a separate search for open windows and optional
+  browser tabs.
 - A spatial Alt-Tab overview with live workspace previews and drag-to-workspace.
 - A control center for notifications, Wi-Fi, Bluetooth, PipeWire audio, displays,
   and brightness.

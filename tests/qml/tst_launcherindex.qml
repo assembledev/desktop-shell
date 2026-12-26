@@ -1,5 +1,6 @@
 import QtQuick
 import QtTest
+import "../../src/modules/common/HyprlandWindow.js" as HyprlandWindow
 import "../../src/modules/launcher/LauncherSearch.js" as Search
 
 TestCase {
@@ -15,6 +16,39 @@ TestCase {
     property list<var> clients: []
     property var manageable: []
     onSucceeded: function(clients) { manageable = Search.manageableClients(clients); }
+  }
+
+  function test_toplevel_snapshot_normalizes_address_and_prefers_live_workspace() {
+    const snapshot = HyprlandWindow.dataForToplevel({
+      address: "ABC123",
+      workspace: { id: 5, name: "5" },
+      lastIpcObject: {
+        address: "0xabc123",
+        class: "editor",
+        workspace: { id: 2, name: "2" }
+      }
+    });
+    compare(snapshot.address, "0xabc123");
+    compare(snapshot.workspace.id, 5);
+    compare(snapshot.workspace.name, "5");
+  }
+
+  function test_desktop_suffix_in_entry_basename_is_preserved() {
+    compare(Search.desktopEntryFileId({ id: "org.example.desktop" }), "org.example.desktop.desktop");
+  }
+
+  function test_usage_history_merges_launches_without_losing_disk_state() {
+    const disk = {
+      "editor.desktop": { launchCount: 4, lastLaunch: 100 },
+      "browser.desktop": { launchCount: 2, lastLaunch: 80 }
+    };
+    let pending = Search.recordUsage({}, "editor.desktop", 120);
+    pending = Search.recordUsage(pending, "org.example.desktop.desktop", 121);
+    const merged = Search.mergeUsageHistory(disk, pending);
+    compare(merged["editor.desktop"].launchCount, 5);
+    compare(merged["editor.desktop"].lastLaunch, 120);
+    compare(merged["browser.desktop"].launchCount, 2);
+    compare(merged["org.example.desktop.desktop"].launchCount, 1);
   }
 
   function test_snapshot_signal_preserves_manageable_clients() {

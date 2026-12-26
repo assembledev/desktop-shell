@@ -88,13 +88,6 @@ in
     export LANG=C.UTF-8 QT_QPA_PLATFORM=offscreen
     mkdir -p "$HOME" "$XDG_CACHE_HOME"
     qmltestrunner -import ${pkgs.kdePackages.qtdeclarative}/lib/qt-6/qml -input ${../.}/tests/qml
-
-    # Substitute the compositor imports without editing the controller.
-    mkdir launcher common
-    cp ${../src/modules/launcher}/{ProfileController.qml,ProfileLogic.js,LauncherSearch.js} launcher/
-    cp ${../src/modules/common}/HyprlandWindow.js ${./profile}/Hyprland*.qml common/
-    cp ${./profile}/tst_profilecontroller.qml .
-    qmltestrunner -import ${pkgs.kdePackages.qtdeclarative}/lib/qt-6/qml -import ${./profile} -input tst_profilecontroller.qml
   '';
 
   resource-telemetry = check "resource-telemetry" [ pkgs.quickshell pkgs.python3 ] ''
