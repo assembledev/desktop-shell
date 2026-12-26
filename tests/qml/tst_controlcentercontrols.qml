@@ -239,6 +239,32 @@ TestCase {
     mock.deferBrightness = false;
     mock.pendingBrightnessPercent = 0;
   }
+  Component {
+    id: systemFooterComponent
+    ControlCenter.SystemFooter {
+      colors: suite.colors
+      width: 340
+    }
+  }
+  function test_systemFooter() {
+    const time = new Date(2026, 2, 14, 19, 56);
+    const activeSince = time.getTime() / 1000;
+    const footer = createTemporaryObject(systemFooterComponent, suite, {
+      info: { activeSince, nextBootDiffers: false }
+    });
+    const label = find(footer, item => item.text === "Active since " + Qt.formatDateTime(time, "MMM dd HH:mm"));
+    verify(label);
+    const hint = find(footer, item => item.text === "Next boot differs");
+    verify(hint);
+    verify(!hint.visible);
+    footer.info = { activeSince, nextBootDiffers: true };
+    tryCompare(hint, "visible", true);
+    waitForRendering(footer);
+    verify(!label.truncated);
+    verify(label.x + label.width <= hint.x);
+    footer.info = { activeSince, nextBootDiffers: null };
+    verify(!hint.visible);
+  }
   function test_tooltipFollowsShellTheme() {
     const button = createTemporaryObject(iconComponent, suite);
     const tip = Array.from(button.data).find(item => item.text === button.tooltip && item instanceof Common.ThemedToolTip);

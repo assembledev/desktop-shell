@@ -78,7 +78,7 @@ Status reports DND and count. Only list returns notification text. Example: desk
     ("config", "config [path|show]
 Inspect the selected configuration file. Example: desktop-shell config show"),
     ("system", "system status
-Inspect NixOS generation metadata. Example: desktop-shell system status"),
+Show NixOS activation time and compare the selected boot system. Example: desktop-shell system status"),
     ("debug", "debug ipc list
        desktop-shell debug ipc call TARGET METHOD [ARGS...]
        desktop-shell debug lock-preview <open|close|toggle>

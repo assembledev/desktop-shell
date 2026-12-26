@@ -73,12 +73,14 @@ If the shell reports an unreadable or unsupported profile file, it leaves
 the file intact. Back up `$XDG_STATE_HOME/desktop-shell/displays/profiles.json`
 before repairing it or moving it aside to start with an empty profile list.
 
-On NixOS, the footer shows the running closure's local-store registration time
-and whether it matches a retained system generation (`switch`) or differs
-(`test`). This is inferred from current store state, not a rebuild history.
-`desktop-shell system status` exposes the same read-only result through
-the host Nix CLI and local Nix daemon, without network access. If the daemon or
-its metadata API is unavailable, the date remains unavailable.
+On NixOS, the control center shows **Active since** using the timestamp of
+the `/run/current-system` link. It updates on boot and live activation, not
+when a system is built. **Next boot differs** appears when the default system
+selected by `/nix/var/nix/profiles/system` differs from the running system.
+
+`desktop-shell system status` reports `activeSince` (Unix seconds) and
+`nextBootDiffers` (boolean, or `null` if the selection is unavailable).
+Without a running system link it returns `{"available":false}`.
 
 ### Network
 
