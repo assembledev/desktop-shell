@@ -141,7 +141,7 @@ Scope {
     for (let index = 0; index < focusOrder.length; index++)
       positions[focusOrder[index]] = index;
 
-    return (windows || []).filter(validWindow).slice().sort(function(a, b) {
+    return windows.filter(validWindow).sort(function(a, b) {
       const ai = positions[addressOf(a)];
       const bi = positions[addressOf(b)];
       if (ai !== undefined || bi !== undefined) {
@@ -358,9 +358,8 @@ Scope {
     return best;
   }
 
-  function moveSpatialSelection(direction) {
+  function moveSpatialSelection(direction, candidates) {
     const current = windowByAddress(selectedAddress);
-    const candidates = orderedWindows();
     if (!current || candidates.length === 0)
       return;
 
@@ -403,7 +402,7 @@ Scope {
     if (!sessionActive)
       return;
 
-    moveSpatialSelection(direction);
+    moveSpatialSelection(direction, orderedWindows());
   }
 
   function windowDataForToplevel(toplevel) {
@@ -472,14 +471,13 @@ Scope {
   }
 
   function repairSelection() {
-    if (!sessionActive)
+    if (!sessionActive || validWindow(windowByAddress(selectedAddress)))
       return;
-    const candidates = orderedWindows();
-    if (candidates.length === 0) {
+    const first = orderedWindows()[0];
+    if (first)
+      selectedAddress = addressOf(first);
+    else
       cancel();
-    } else if (!candidates.some(win => addressOf(win) === selectedAddress)) {
-      selectedAddress = addressOf(candidates[0]);
-    }
   }
 
   function acceptClientSnapshot(clients) {
@@ -523,7 +521,7 @@ Scope {
     if (["left", "right", "up", "down"].indexOf(action) >= 0) {
       if (!windowByAddress(selectedAddress))
         selectedAddress = addressOf(candidates[0]);
-      moveSpatialSelection(action);
+      moveSpatialSelection(action, candidates);
       return true;
     }
 
@@ -549,7 +547,7 @@ Scope {
     const requestedAction = action || "next";
     if (!sessionActive) {
       snapshotState();
-      if (orderedWindows().length === 0 || !placement.capture(screen))
+      if (focusOrder.length === 0 || !placement.capture(screen))
         return;
       if (taskHost)
         taskHost.requestTask(root, placement.screen);
