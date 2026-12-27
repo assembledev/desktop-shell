@@ -86,7 +86,9 @@ the same IDs in the compositor.
 
 ## Displays
 
-Define the startup monitor rules in Hyprland. **Reset layout**
+Define the startup monitor rules in Hyprland. Desktop Shell preserves each
+output’s active 10-bit format when applying or restoring a layout. Saved
+profiles do not set color depth. **Reset layout**
 forgets the saved profile for the connected displays and reloads the
 compositor configuration.
 

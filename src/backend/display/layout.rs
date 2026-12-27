@@ -35,6 +35,8 @@ pub struct Output {
     identity: String,
     pub enabled: bool,
     pub mode: String,
+    #[serde(rename = "currentFormat", skip_serializing_if = "String::is_empty")]
+    pub current_format: String,
     pub position: String,
     pub scale: f64,
     pub transform: u8,
@@ -393,6 +395,7 @@ impl Snapshot {
                 return Err("invalid saved output settings".into());
             }
             restored.name.clone_from(&o.name);
+            restored.current_format.clone_from(&o.current_format);
             restored.mirror = name_for(&entry["mirrorIdentity"])?;
             if entry["transform"].is_null() {
                 restored.transform = o.transform;
@@ -420,4 +423,17 @@ fn rotated_scaled_displays_may_touch_but_not_overlap() {
         layout.outputs[0].position = position.into();
         assert_eq!(snapshot.validate(&layout).is_ok(), valid, "{position}");
     }
+}
+
+#[test]
+fn saved_layout_does_not_pin_scanout_format() {
+    let snapshot = |format| {
+        let outputs = json!([{"name":"DP-1", "currentFormat":format, "width":1920, "height":1080}]);
+        Snapshot::new(serde_json::from_value(outputs).unwrap()).unwrap()
+    };
+    let layout = snapshot("XRGB2101010").layout();
+    let saved = layout.confirmed_profile(&layout).unwrap();
+    assert!(saved["outputs"][0].get("currentFormat").is_none());
+    let restored = snapshot("XRGB8888").restore(&saved).unwrap();
+    assert_eq!(restored.outputs[0].current_format, "XRGB8888");
 }

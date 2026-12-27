@@ -145,7 +145,7 @@ with tempfile.TemporaryDirectory() as tmp:
     assert not pending.exists()
 
     # A connector rename and an older profile without transform must both work.
-    monitors = [panel, dict(external, name="DP-6")]
+    monitors = [panel, dict(external, name="DP-6", currentFormat="XBGR2101010")]
     data = json.loads(saved)
     del data["profiles"][0]["outputs"][1]["transform"]
     data["profiles"].append({"topology": "other", "outputs": [], "primaryIdentity": ""})
@@ -153,6 +153,16 @@ with tempfile.TemporaryDirectory() as tmp:
     display("restore")
     assert 'output = "DP-6"' in lua.read_text() and 'mirror = "eDP-1"' in lua.read_text()
     assert "transform = 1" in lua.read_text()
+    assert lua.read_text().count("bitdepth = 10") == 1
+    assert 'output = "DP-6", bitdepth = 10' in lua.read_text()
     display("reset")
     assert json.loads(profiles.read_text())["profiles"] == data["profiles"][1:]
     assert lua.read_text() == "/reload"
+
+    # A connector rule must preserve live scanout, not store it in the layout.
+    monitors = [dict(panel, currentFormat="XRGB2101010"), dict(external, currentFormat="XRGB8888")]
+    token = apply("external")["token"]
+    assert lua.read_text().count("bitdepth = 10") == 1
+    assert 'output = "eDP-1", bitdepth = 10' in lua.read_text()
+    display("rollback", token)
+    assert lua.read_text().count("bitdepth = 10") == 1

@@ -42,9 +42,15 @@ fn apply(layout: &Layout) -> Result<()> {
     let mut lua = String::from("/eval ");
     for o in &layout.outputs {
         let name = json!(o.name);
+        // A connector rule doesn't inherit bit depth from a desc: or fallback rule.
+        // Keep 10-bit scanout even across a disable/enable; otherwise defer to Hyprland.
+        let depth = match o.current_format.as_str() {
+            "XRGB2101010" | "XBGR2101010" => ", bitdepth = 10",
+            _ => "",
+        };
         if o.enabled {
             lua += &format!(
-                "hl.monitor({{ output = {name}, disabled = false, mode = {}, position = {}, \
+                "hl.monitor({{ output = {name}{depth}, disabled = false, mode = {}, position = {}, \
                  scale = {}, transform = {}, mirror = {} }}); ",
                 json!(o.mode),
                 json!(o.position),
@@ -53,7 +59,9 @@ fn apply(layout: &Layout) -> Result<()> {
                 json!(o.mirror)
             );
         } else {
-            lua += &format!("hl.monitor({{ output = {name}, disabled = true, mirror = \"\" }}); ");
+            lua += &format!(
+                "hl.monitor({{ output = {name}{depth}, disabled = true, mirror = \"\" }}); "
+            );
         }
     }
     lua += "return \"ok\"";
