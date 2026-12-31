@@ -48,6 +48,18 @@ with tempfile.TemporaryDirectory() as tmp:
     (device / "max_brightness").write_text("1000\n")
     value = device / "brightness"
     value.write_text("501\n")
+    # logind may mediate writes. Only an explicit change may test permission.
+    value.chmod(0o444)
+    stub("brightnessctl", 'touch "$XDG_RUNTIME_DIR/attempted"; exit 1')
+    assert json.loads(run(light, "capabilities")) == dict(
+        supported=True, backend="backlight", writable=True, percent=50)
+    assert not (root / "attempted").exists()
+    run(light, "set", "75", code=1)
+    assert (root / "attempted").exists() and int(value.read_text()) == 501
+    actual = value.rename(device / "actual_brightness")
+    assert not json.loads(run(light, "capabilities"))["writable"]
+    actual.rename(value)
+    value.chmod(0o644)
     stub("brightnessctl", 'test "$4" = lcd; echo "$6" > "$XDG_RUNTIME_DIR/class/backlight/lcd/brightness"')
     assert json.loads(run(light, "capabilities")) == dict(
         supported=True, backend="backlight", writable=True, percent=50)

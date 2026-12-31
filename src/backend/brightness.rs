@@ -115,10 +115,9 @@ impl Target {
         match self {
             Self::Backlight(path) => {
                 let level = self.read().ok();
-                // logind can grant brightnessctl access even on read-only sysfs.
-                let can_set = writable(path.join("brightness"))
-                    || (File::open(path.join("brightness")).is_ok()
-                        && level.as_ref().is_some_and(|v| self.set(v.current).is_ok()));
+                // brightnessctl may use logind even when sysfs is read-only.
+                // Never test access by writing a possibly stale level back.
+                let can_set = path.join("brightness").is_file();
                 json!({"supported":true,"backend":"backlight","writable":can_set,
                     "percent": level.as_ref().map(Level::percent)})
             }

@@ -319,7 +319,10 @@ $ desktop-shell brightness down
 ```
 
 For kernel backlights, `capabilities` includes the current `percent`
-(or `null` if the read failed). The UI follows udev change events.
+(or `null` if the read failed). `writable` means the device exposes a
+brightness control, not that the session has permission to use it. Detection
+never sets a level. Only an actual change tests access through brightnessctl,
+which may use logind. The UI follows udev change events.
 
 For DDC/CI, `capabilities` includes `valuePath`, the atomically updated
 brightness cache. `get` initializes it; brightness writes update it. The UI
