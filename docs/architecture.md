@@ -140,7 +140,8 @@ unmap immediately so their exit cannot interrupt the incoming focus grab.
 Per-output views present their assigned notifications and OSD items without
 duplicating models or polling. The notification model reads the per-output
 task map to decide which popups to present or retire. This leaves sound and
-history independent of panel visibility.
+history independent of panel visibility. Only the visible Control Center
+overview groups history for display, with priority groups before recent ones.
 
 `BarPopupPlacement.qml` places contextual cards below the complete bar, centered
 on the invoking control's layout rectangle and clamped to a 12-pixel output

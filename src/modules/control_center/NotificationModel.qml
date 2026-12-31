@@ -43,6 +43,7 @@ Scope {
   // history, popup and dismissal paths without colliding with those IDs.
   property int nextLocalId: -1
   property var notifications: []
+  readonly property var historyGroups: active ? notificationGroups() : []
   property var clearedNotifications: []
   property var expandedNotificationGroups: ({})
   property var notificationReplyDrafts: ({})
@@ -124,41 +125,23 @@ Scope {
     return (priority ? "priority:" : "recent:") + notificationAppName(notification).toLowerCase();
   }
 
-  function notificationGroups(priority) {
-    const groupsByKey = {};
-    const groups = [];
-
+  function notificationGroups() {
+    const groupsByKey = Object.create(null);
+    const priority = [];
+    const recent = [];
     for (const item of notifications) {
       const notification = itemNotification(item);
-      const critical = notificationIsCritical(notification);
-      const persistent = notificationPopupPersistent(notification);
-      const needsAttention = critical || persistent;
-      if (needsAttention !== priority)
-        continue;
-
-      const appName = notificationAppName(notification);
-      const key = notificationGroupKey(notification, priority);
+      const needsAttention = notificationIsCritical(notification) || notificationPopupPersistent(notification);
+      const key = notificationGroupKey(notification, needsAttention);
       let group = groupsByKey[key];
       if (!group) {
-        group = {
-          key: key,
-          appName: appName,
-          items: [],
-          critical: false,
-          resident: false,
-          latestTime: Number(item?.time || 0)
-        };
+        group = {key, items: []};
         groupsByKey[key] = group;
-        groups.push(group);
+        (needsAttention ? priority : recent).push(group);
       }
-
       group.items.push(item);
-      group.critical = group.critical || critical;
-      group.resident = group.resident || persistent;
-      group.latestTime = Math.max(group.latestTime, Number(item?.time || 0));
     }
-
-    return groups;
+    return priority.concat(recent);
   }
 
   function notificationGroupExpanded(key) {

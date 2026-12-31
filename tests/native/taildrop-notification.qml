@@ -43,6 +43,17 @@ ShellRoot {
       history.post(Status.receivedNotification(files, "", suite.save));
     verify(history.notifications.length === 5 && !history.popups.count, "DND history");
     const stale = history.notifications[0].notification.actions[0];
+    const critical = history.post({appName: "Tailscale", urgency: 2});
+    const recent = history.post({appName: "Notes"});
+    verify(!history.historyGroups.length, "grouped hidden history");
+    history.active = true;
+    const groups = history.historyGroups;
+    verify(groups.length === 3 && groups[0].items[0].id === critical && groups[1].items[0].id === recent,
+           "expected priority first, then newest app");
+    verify(groups[2].items.length === 5 && groups[2].items[0].id === history.notifications[2].id,
+           "normal messages should stay together, newest first");
+    history.active = false;
+    verify(!history.historyGroups.length && history.notifications.length === 7, "closing lost history or retained groups");
     history.clearNotifications();
     history.finalizeClearNotifications();
     history.invokeNotificationAction(stale);

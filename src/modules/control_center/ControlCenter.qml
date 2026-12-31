@@ -71,7 +71,7 @@ Scope {
   NotificationModel {
     id: notificationModel
     preferencesDir: root.preferencesDir
-    active: root.open
+    active: mainSurfaceTransition.presented && root.page === "main"
     activeTasks: root.taskHost?.activeTasks || ({})
     outputName: String(placement.target()?.name || "")
   }
@@ -752,7 +752,7 @@ Scope {
         ListView {
           id: historyList
           objectName: "notificationHistory"
-          readonly property var historyRows: History.entries(notificationModel.notificationGroups(true).concat(notificationModel.notificationGroups(false)), notificationModel.expandedNotificationGroups)
+          readonly property var historyRows: History.entries(notificationModel.historyGroups, notificationModel.expandedNotificationGroups)
           readonly property var rowsById: {
             const rows = Object.create(null);
             for (const row of historyRows)
