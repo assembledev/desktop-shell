@@ -45,8 +45,10 @@ ready without an active service.
 
 ## Shell surfaces
 
-Opening or toggling a surface may start the service. A close request never
-starts it. Closing an absent shell succeeds; other IPC failures are errors.
+If Quickshell reports no running instance, opening or toggling a surface
+starts the service and retries the request once after startup. Other failures,
+including timeouts, do not replay the action. Closing never starts the service
+and succeeds if the shell is absent.
 
 ### Control center
 

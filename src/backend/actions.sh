@@ -4,28 +4,6 @@ set -eu
 
 backend_dir="${BASH_SOURCE[0]%/*}"
 
-desktop_shell_ipc() {
-  quickshell ipc --path "${DESKTOP_SHELL_QML}/shell.qml" call "$@"
-}
-
-action_call() {
-  local target="$1" method="$2" attempt
-  if desktop_shell_ipc "$@" >/dev/null 2>&1; then
-    return 0
-  fi
-
-  systemctl --user start desktop-shell.service
-  for ((attempt = 0; attempt < 20; attempt++)); do
-    sleep 0.1
-    if desktop_shell_ipc "$@" >/dev/null 2>&1; then
-      return 0
-    fi
-  done
-
-  printf 'desktop-shell: IPC target %s.%s did not become ready\n' "$target" "$method" >&2
-  return 1
-}
-
 action_status() {
   if systemctl --user --quiet is-active desktop-shell.service; then
     printf 'desktop-shell.service: active\n'
@@ -37,23 +15,6 @@ action_status() {
   return 3
 }
 
-action_wait_ready() {
-  attempt=0
-  while [ "$attempt" -lt 50 ]; do
-    state="$(
-      quickshell ipc --path "${DESKTOP_SHELL_QML}/shell.qml" call desktopShell ping 2>/dev/null || true
-    )"
-    if [ "$state" = true ]; then
-      return 0
-    fi
-    sleep 0.1
-    attempt=$((attempt + 1))
-  done
-
-  printf 'desktop-shell: QML IPC did not become ready\n' >&2
-  return 1
-}
-
 action_doctor() {
   source "$backend_dir/lib/doctor.sh"
   doctor "$@"
@@ -63,16 +24,10 @@ action_ipc() {
   exec quickshell ipc --path "${DESKTOP_SHELL_QML}/shell.qml" "$@"
 }
 
-action_end_switch() {
-  desktop_shell_ipc windowSwitcher "$1" >/dev/null 2>&1 || true
-}
-
 action_direction() {
-  if ! desktop_shell_ipc windowSwitcher direction "$1" >/dev/null 2>&1; then
-    source "$backend_dir/lib/hypr-environment.sh"
-    ensure_hypr_env
-    hyprctl dispatch "hl.dsp.focus({ direction = \"$1\" })" >/dev/null
-  fi
+  source "$backend_dir/lib/hypr-environment.sh"
+  ensure_hypr_env
+  hyprctl dispatch "hl.dsp.focus({ direction = \"$1\" })" >/dev/null
 }
 
 action_wallpaper() {
@@ -81,10 +36,10 @@ action_wallpaper() {
   local wallpaper_state_dir="${current_wallpaper_file%/*}"
   source "$backend_dir/lib/wallpaper.sh"
   case "$1" in
-    reload) reload_wallpaper ;;
+    reload) wallpaper_path "$(read_current_wallpaper)" ;;
     current) read_current_wallpaper ;;
     list) list_wallpapers_json ;;
-    preview) preview_wallpaper "$2" ;;
+    preview) wallpaper_path "$2" ;;
     set) apply_wallpaper "$2" ;;
   esac
 }

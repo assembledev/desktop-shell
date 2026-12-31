@@ -3,10 +3,16 @@ use serde_json::{json, Value};
 use std::process::{self, Command};
 use std::{env, fs};
 
-// Only "no running instances" is a successful no-op for a close request.
-fn call(pid: Option<&str>, args: &[&str]) -> Result<Option<String>> {
+// Only an explicit "no running instances" proves a request wasn't delivered.
+pub fn call(pid: Option<&str>, args: &[&str]) -> Result<Option<String>> {
     let mut cmd = Command::new("timeout");
-    cmd.args(["--kill-after=1s", "5s", "quickshell", "ipc"]);
+    // A final readiness probe must still fit inside TimeoutStartSec.
+    let timeout = if args == ["desktopShell", "ping"] {
+        "1s"
+    } else {
+        "5s"
+    };
+    cmd.args(["--kill-after=1s", timeout, "quickshell", "ipc"]);
     if let Some(pid) = pid {
         cmd.args(["--pid", pid]);
     } else {
@@ -22,6 +28,44 @@ fn call(pid: Option<&str>, args: &[&str]) -> Result<Option<String>> {
     } else {
         Err(format!("IPC {}.{} failed ({})", args[0], args[1], out.status).into())
     }
+}
+
+pub fn open(args: &[&str]) -> Result<()> {
+    if call(None, args)?.is_some() {
+        return Ok(());
+    }
+
+    // ExecStartPost waits for desktopShell.ping. Never poll with a toggle:
+    // a timeout or transport failure may mean it was already delivered.
+    let started = Command::new("timeout")
+        .args([
+            "--kill-after=1s",
+            "10s",
+            "systemctl",
+            "--user",
+            "start",
+            "desktop-shell.service",
+        ])
+        .status()?;
+    if !started.success() {
+        return Err(format!("could not start desktop-shell.service ({started})").into());
+    }
+    if call(None, args)?.is_none() {
+        return Err("shell IPC unavailable after startup; run desktop-shell doctor".into());
+    }
+    Ok(())
+}
+
+pub fn wait_ready() -> Result<()> {
+    use std::time::{Duration, Instant};
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while Instant::now() < deadline {
+        if matches!(call(None, &["desktopShell", "ping"]), Ok(Some(s)) if s == "true") {
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    Err("QML IPC did not become ready".into())
 }
 
 pub fn close(target: &str, method: &str) -> Result<()> {

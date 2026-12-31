@@ -155,34 +155,45 @@ fn run(raw: &[OsString]) -> Result<()> {
             Ok(())
         }
         ["center", "close"] => ipc::close("controlCenter", "close"),
-        ["center", op @ ("open" | "toggle")] => action("call", &["controlCenter", op]),
+        ["center", op @ ("open" | "toggle")] => ipc::open(&["controlCenter", op]),
         ["center", page @ ("wifi" | "audio" | "bluetooth" | "display")] => {
-            action("call", &["controlCenter", &format!("{page}Page")])
+            ipc::open(&["controlCenter", &format!("{page}Page")])
         }
-        ["wallpaper", "open"] => action("call", &["wallpaperPicker", "pick"]),
+        ["wallpaper", "open"] => ipc::open(&["wallpaperPicker", "pick"]),
         ["wallpaper", "close"] => ipc::close("wallpaperPicker", "close"),
-        ["launcher", "focus"] => action("call", &args),
+        ["launcher", "focus"] => ipc::open(&args),
         [target @ ("launcher" | "cheatsheet" | "network" | "tailscale" | "calendar"), "close"] => {
             ipc::close(target, "close")
         }
         ["launcher" | "cheatsheet" | "network" | "tailscale" | "calendar", "open" | "toggle"] => {
-            action("call", &args)
+            ipc::open(&args)
         }
-        ["power-menu", "open"] => action("call", &["desktopBar", "powerOpen"]),
-        ["power-menu", "toggle"] => action("call", &["desktopBar", "powerToggle"]),
+        ["power-menu", "open"] => ipc::open(&["desktopBar", "powerOpen"]),
+        ["power-menu", "toggle"] => ipc::open(&["desktopBar", "powerToggle"]),
         ["power-menu", "close"] => ipc::close("desktopBar", "powerClose"),
         ["debug", "lock-preview", "close"] => ipc::close("lockPreview", "close"),
-        ["debug", "lock-preview", op @ ("open" | "toggle")] => action("call", &["lockPreview", op]),
+        ["debug", "lock-preview", op @ ("open" | "toggle")] => ipc::open(&["lockPreview", op]),
         ["debug", "lock-preview"] => Ok(help::show("debug")),
         [name @ ("launcher" | "clipboard" | "cheatsheet" | "alttab" | "calendar" | "power-menu"
         | "center" | "wallpaper" | "debug" | "network-control" | "bar" | "focus")] => {
             Ok(help::show(name))
         }
         ["alttab", op @ ("next" | "prev" | "left" | "right" | "up" | "down")] => {
-            action("call", &["windowSwitcher", "alttab", op])
+            ipc::open(&["windowSwitcher", "alttab", op])
         }
-        ["alttab", op @ ("commit" | "cancel")] => action("end_switch", &[op]),
-        ["direction", dir @ ("l" | "r" | "u" | "d")] => action("direction", &[dir]),
+        ["alttab", op @ ("commit" | "cancel")] => {
+            let _ = ipc::call(None, &["windowSwitcher", op]);
+            Ok(())
+        }
+        ["direction", dir @ ("l" | "r" | "u" | "d")] => {
+            if !matches!(
+                ipc::call(None, &["windowSwitcher", "direction", dir]),
+                Ok(Some(_))
+            ) {
+                return action("direction", &[dir]);
+            }
+            Ok(())
+        }
 
         ["display"]
         | ["display", "status" | "restore" | "reset"]
@@ -193,7 +204,7 @@ fn run(raw: &[OsString]) -> Result<()> {
             display::run(args.get(1).unwrap_or(&"status"), args.get(2).unwrap_or(&""))
         }
         ["clipboard", "close"] => ipc::close("clipboardHistory", "close"),
-        ["clipboard", op @ ("open" | "toggle")] => action("call", &["clipboardHistory", op]),
+        ["clipboard", op @ ("open" | "toggle")] => ipc::open(&["clipboardHistory", op]),
         ["clipboard", "list"] => Ok(clipboard::list()?),
         ["clipboard", "wipe"] => exec(Command::new("cliphist").arg("wipe")),
         ["clipboard", "copy" | "delete", _] => action("clipboard", &args[1..]),
@@ -269,8 +280,8 @@ fn run(raw: &[OsString]) -> Result<()> {
         ["volume", "down"] => exec(Command::new("pamixer").args(["-d", "2"])),
         ["volume", "mute"] => exec(Command::new("pamixer").arg("-t")),
 
-        ["bar", "show"] => action("call", &["desktopBar", "reveal"]),
-        ["bar", "hide"] => action("call", &["desktopBar", "conceal"]),
+        ["bar", "show"] => ipc::open(&["desktopBar", "reveal"]),
+        ["bar", "hide"] => ipc::open(&["desktopBar", "conceal"]),
         ["focus", "on"] => ipc::focus(Some(true)),
         ["focus", "off"] => ipc::focus(Some(false)),
         ["focus", "status"] => ipc::focus(None),
@@ -295,10 +306,26 @@ fn run(raw: &[OsString]) -> Result<()> {
             if args[1] != "preview" {
                 config::load()?.wallpaper(&mut shell)?;
             }
-            exec(shell.arg("wallpaper").args(&raw[1..]))
+            shell.arg("wallpaper").args(&raw[1..]);
+            if !matches!(args[1], "preview" | "reload") {
+                return exec(&mut shell);
+            }
+            // Validate the image before starting a missing shell.
+            let output = shell.stderr(process::Stdio::inherit()).output()?;
+            if !output.status.success() {
+                process::exit(output.status.code().unwrap_or(1));
+            }
+            if args[1] == "preview" {
+                let path = std::str::from_utf8(&output.stdout)?
+                    .strip_suffix('\n')
+                    .ok_or("missing wallpaper path")?;
+                ipc::open(&["wallpaper", "preview", path])
+            } else {
+                ipc::open(&["wallpaper", "reload"])
+            }
         }
 
-        ["internal", "wait-ready"] => action("wait_ready", &[]),
+        ["internal", "wait-ready"] => ipc::wait_ready(),
         ["internal", "lock-run"] if !has_hypr_env() => action("recover_hypr", &args),
         ["internal", "lock-run"] => startup::run(true),
         ["internal", "session", op @ ("sleep" | "capabilities" | "reboot" | "shutdown")] => {

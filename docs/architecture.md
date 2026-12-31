@@ -193,9 +193,11 @@ default route metric, checking IPv4 before IPv6. VPN routes do not replace the
 displayed link. The popover watches IP configuration and reads interface
 counters while open, then stops the diagnostics when dismissed.
 
-`src/backend/ipc.rs` requests JSON directly from the QML models for audio, Wi-Fi, media, and notifications. Reads do not open
-panels or start the service. Producers, consumers, tests, and documentation
-share these contracts; change them together.
+`src/backend/ipc.rs` handles bounded Quickshell IPC. Only an explicit absent
+instance triggers service startup for surface commands. The service's
+`ExecStartPost` polls `desktopShell.ping`, never the action itself. The CLI
+also requests JSON directly from the audio, Wi-Fi, media and notification
+models. Reads do not open panels or start the service.
 
 Network providers use one of three complete contracts: built-in Tailscale,
 a system unit with explicit action commands, or a custom status/toggle argv

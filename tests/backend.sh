@@ -21,29 +21,23 @@ mkdir -p "$XDG_STATE_HOME/desktop-shell/preferences"
 printf '1\n' >"$XDG_STATE_HOME/desktop-shell/preferences/dnd"
 printf '1\n' >"$XDG_STATE_HOME/desktop-shell/preferences/focus"
 
-# A rejected selection or a transient preview must leave the saved path alone.
+# A rejected selection must leave the saved path alone.
 (
   # shellcheck source=../src/backend/lib/wallpaper.sh
   source "$source_root/src/backend/lib/wallpaper.sh"
   wallpaper_state_dir="$test_root"
-  wallpaper_calls="$test_root/wallpaper-calls"
   current_wallpaper_file="$test_root/current-wallpaper"
   login_wallpaper_sync=
   wallpaper_image="$test_root/image.jpg"
-  action_call() { printf '%s\n' "$@" >>"$wallpaper_calls"; }
   touch "$wallpaper_image"
   printf 'previous\n' >"$current_wallpaper_file"
   if (apply_wallpaper "$test_root/missing.jpg") 2>/dev/null; then
     printf 'missing wallpaper must fail\n' >&2
     exit 1
   fi
-  preview_wallpaper "$wallpaper_image"
   test "$(cat "$current_wallpaper_file")" = previous
-  test "$(cat "$wallpaper_calls")" = "$(printf '%s\n' wallpaper preview "$wallpaper_image")"
   apply_wallpaper "$wallpaper_image"
   test "$(cat "$current_wallpaper_file")" = "$wallpaper_image"
-  reload_wallpaper
-  test "$(tail -n 2 "$wallpaper_calls")" = $'wallpaper\nreload'
 
   # A failed or stalled optional greeter sync cannot undo a saved wallpaper or
   # turn the session selection into a failed command.

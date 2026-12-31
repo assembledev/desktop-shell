@@ -41,19 +41,6 @@ wallpaper_path() {
   esac
 }
 
-preview_wallpaper() {
-  local path
-  path="$(wallpaper_path "$1")" || return
-  action_call wallpaper preview "$path"
-}
-
-reload_wallpaper() {
-  local path
-  path="$(read_current_wallpaper)" || return
-  wallpaper_path "$path" >/dev/null || return
-  action_call wallpaper reload
-}
-
 apply_wallpaper() {
   local path temporary
   path="$(wallpaper_path "$1")" || return

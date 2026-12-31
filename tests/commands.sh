@@ -15,6 +15,14 @@ set -euo pipefail
 printf '%s\n' "$5/$6" >>"$COMMAND_TEST_CALLS"
 case "${COMMAND_TEST_FAILURE:-}" in
   down) exit 1 ;;
+  timeout) exit 124 ;;
+  ambiguous) echo "Connection lost"; exit 255 ;;
+  cold)
+    if [ ! -e "$COMMAND_TEST_CALLS.started" ]; then
+      echo 'No running instances for "fixture"'
+      exit 255
+    fi
+    ;;
   absent) echo 'No running instances for "fixture"'; exit 255 ;;
   malformed) printf 'Function not found.\n'; exit ;;
   multiple) printf '{}\n{}\n'; exit ;;
@@ -23,6 +31,8 @@ case "${COMMAND_TEST_FAILURE:-}" in
   error) printf '{"error":{"code":"unsupported","message":"Not supported"}}\n'; exit ;;
 esac
 case "$5/$6" in
+  launcher/toggle | wallpaper/reload) exit 0 ;;
+  wallpaper/preview) test "$7" = "$COMMAND_TEST_IMAGE" ;;
   audio/command) jq -nc --arg target "$8" --arg value "$9" '{accepted:true,target:$target,value:$value}' ;;
   wifi/command) jq -nc --arg ssid "$8" '{accepted:true,ssid:$ssid}' ;;
   media/command) jq -nc --arg player "$8" '{accepted:true,player:$player}' ;;
@@ -34,6 +44,11 @@ MOCK
 printf '#!%s\n' "$(command -v bash)" >"$command_test_root/bin/systemctl"
 cat >>"$command_test_root/bin/systemctl" <<'MOCK'
 printf '%s\n' "$2" >>"$COMMAND_TEST_CALLS"
+if [ "$2" = start ]; then
+  test "$1 $3" = "--user desktop-shell.service" || exit 1
+  touch "$COMMAND_TEST_CALLS.started"
+  exit 0
+fi
 test "$2" = show || exit 1
 printf 'ActiveState=active\nMainPID=42\n'
 MOCK
@@ -98,6 +113,33 @@ COMMAND_TEST_FAILURE=error expect_exit 1 cli wifi on
 COMMAND_TEST_FAILURE=absent cli center close
 COMMAND_TEST_FAILURE=down expect_exit 1 cli calendar close
 test "$(grep -cFx start "$COMMAND_TEST_CALLS")" = 0
+
+# Only an absent shell is safe to start and retry. Never poll with a toggle.
+: >"$COMMAND_TEST_CALLS"
+cli launcher toggle
+for failure in down timeout ambiguous; do
+  COMMAND_TEST_FAILURE="$failure" expect_exit 1 cli launcher toggle
+done
+diff -u <(printf '%s\n' launcher/toggle launcher/toggle launcher/toggle launcher/toggle) "$COMMAND_TEST_CALLS"
+: >"$COMMAND_TEST_CALLS"
+COMMAND_TEST_FAILURE=cold cli launcher toggle
+diff -u <(printf '%s\n' launcher/toggle start launcher/toggle) "$COMMAND_TEST_CALLS"
+: >"$COMMAND_TEST_CALLS"
+COMMAND_TEST_FAILURE=absent expect_exit 1 cli launcher toggle
+diff -u <(printf '%s\n' launcher/toggle start launcher/toggle) "$COMMAND_TEST_CALLS"
+
+# Validate wallpaper requests before IPC, and never persist previews.
+export COMMAND_TEST_IMAGE="$command_test_root/test image.png"
+touch "$COMMAND_TEST_IMAGE"
+: >"$COMMAND_TEST_CALLS"
+expect_exit 1 cli wallpaper preview "$command_test_root/missing.png"
+test ! -s "$COMMAND_TEST_CALLS"
+previous="$(cli wallpaper current)"
+cli wallpaper preview "$COMMAND_TEST_IMAGE"
+test "$(cli wallpaper current)" = "$previous"
+cli wallpaper set "$COMMAND_TEST_IMAGE"
+cli wallpaper reload
+diff -u <(printf '%s\n' wallpaper/preview wallpaper/reload) "$COMMAND_TEST_CALLS"
 
 # Reading a provider must not initialize storage for unrelated features.
 printf 'not a directory' >"$command_test_root/blocked"
