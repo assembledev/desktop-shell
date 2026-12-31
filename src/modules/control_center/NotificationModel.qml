@@ -18,12 +18,14 @@ Scope {
     return Boolean(activeTasks[output]) && !notificationIsCritical(notification);
   }
 
-  // Retire ordinary toasts when a task takes the output. Closing the task
-  // must not replay old messages or remove anything from history.
-  onActiveTasksChanged: {
+  onActiveTasksChanged: retireBlockedPopups()
+  onDndChanged: if (dnd) retireBlockedPopups()
+
+  // Hiding a popup must not dismiss its history entry or replay it later.
+  function retireBlockedPopups() {
     for (let i = notificationPopupModel.count - 1; i >= 0; i--) {
       const popup = popupData(notificationPopupModel.get(i).popupId);
-      if (popupBlocked(popup.outputName, popup.notification))
+      if (!notificationPolicy(popup.notification, popup.outputName).popup)
         hidePopup(popup.id);
     }
   }
@@ -339,7 +341,7 @@ Scope {
     };
   }
 
-  function notificationPolicy(notification) {
+  function notificationPolicy(notification, output = outputName) {
     const popup = hintBoolean(notification, "x-desktop-shell-popup", true);
     const bypassDnd = hintBoolean(notification, "x-desktop-shell-bypass-dnd", false);
     const suppressSound = hintBoolean(notification, "suppress-sound", false);
@@ -350,7 +352,7 @@ Scope {
     const allowedByDnd = !dnd || bypassDnd;
 
     return {
-      popup: popup && allowedByDnd && !popupBlocked(outputName, notification),
+      popup: popup && allowedByDnd && !popupBlocked(output, notification),
       sound: !suppressSound && !silentBluetoothConnection && allowedByDnd
     };
   }

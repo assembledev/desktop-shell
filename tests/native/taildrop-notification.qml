@@ -31,7 +31,10 @@ ShellRoot {
     verify(message.urgency === 1 && history.notifications.length === 1, "not retained at normal urgency");
     const action = history.visibleNotificationActions(message)[0];
     verify(action.identifier === "save" && action.text === "Save", "missing action");
-    history.hidePopup(id);
+    history.setDnd(true);
+    verify(!history.popups.count && history.notifications.length === 1, "DND did not retire the visible popup");
+    history.setDnd(false);
+    verify(!history.popups.count, "disabling DND replayed an old popup");
     history.clearNotifications();
     history.undoClearNotifications();
     history.invokeNotificationAction(action);

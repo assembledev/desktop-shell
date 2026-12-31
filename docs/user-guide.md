@@ -105,8 +105,10 @@ messages still go to history unless marked transient. Closing the panel
 doesn't replay them. Critical alerts can still appear over other tools.
 Control Center shows them in its own history.
 
-**Do Not Disturb** silences notification popups and sounds while retaining
-history. **Focus** hides the bar. These settings survive shell restarts. To
+**Do Not Disturb** hides existing popups and suppresses new notification
+popups and sounds without clearing history. Turning it off does not replay
+hidden popups.
+**Focus** hides the bar. These settings survive shell restarts. To
 bring back a hidden bar from a terminal:
 
 ```console
