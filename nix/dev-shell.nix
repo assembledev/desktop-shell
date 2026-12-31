@@ -8,7 +8,6 @@ pkgs.mkShell {
     deadnix
     jq
     kdePackages.qtdeclarative
-    libnotify
     nixfmt
     (python3.withPackages (ps: [
       ps.dbus-python

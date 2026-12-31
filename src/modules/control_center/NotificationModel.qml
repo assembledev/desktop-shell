@@ -38,6 +38,10 @@ Scope {
   }
 
   property bool dnd: false
+  property bool dndReady: false
+  // The D-Bus server allocates unsigned IDs. Local records share the same
+  // history, popup and dismissal paths without colliding with those IDs.
+  property int nextLocalId: -1
   property var notifications: []
   property var clearedNotifications: []
   property var expandedNotificationGroups: ({})
@@ -368,6 +372,38 @@ Scope {
     };
   }
 
+  function post(message) {
+    const id = nextLocalId--;
+    const notification = Object.assign({ urgency: 1 }, message, { id });
+    if (message.actions) {
+      notification.actions = message.actions.map(action => ({
+        identifier: action.identifier,
+        text: action.text,
+        invoke: () => {
+          if (!notifications.some(item => item.id === id))
+            return;
+          dismissNotification(id);
+          action.invoke();
+        }
+      }));
+    }
+    publish(notification);
+    return id;
+  }
+
+  function publish(notification) {
+    const policy = notificationPolicy(notification);
+    const item = { id: Number(notification.id), notification, time: Date.now() };
+    if (!notification.transient)
+      notifications = [item].concat(notifications);
+    if (policy.sound && notificationSound)
+      Quickshell.execDetached(["pw-play", notificationSound]);
+    if (policy.popup)
+      addPopup(item);
+    else if (notification.transient)
+      notification.expire();
+  }
+
   function removeNotification(id, dismissOriginal) {
     setNotificationReplyDraft(id, "");
     const popupItem = popupData(id);
@@ -388,7 +424,7 @@ Scope {
       if (popupIndex(id) >= 0)
         hidePopup(id, false);
       if (dismissOriginal && popupItem?.notification)
-        popupItem.notification.dismiss();
+        popupItem.notification.dismiss?.();
       return;
     }
 
@@ -399,7 +435,7 @@ Scope {
     hidePopup(id, false);
 
     if (dismissOriginal && item?.notification)
-      item.notification.dismiss();
+      item.notification.dismiss?.();
   }
 
   function dismissNotification(id) {
@@ -442,7 +478,7 @@ Scope {
     for (const item of current) {
       setNotificationReplyDraft(item.id, "");
       if (item.notification)
-        item.notification.dismiss();
+        item.notification.dismiss?.();
     }
   }
 
@@ -594,8 +630,14 @@ Scope {
     watchChanges: true
     onFileChanged: reload()
     printErrors: false
-    onLoaded: root.dnd = text().trim() === "1"
-    onLoadFailed: root.dnd = false
+    onLoaded: {
+      root.dnd = text().trim() === "1";
+      root.dndReady = true;
+    }
+    onLoadFailed: {
+      root.dnd = false;
+      root.dndReady = true;
+    }
   }
 
   NotificationServer {
@@ -614,12 +656,6 @@ Scope {
     onNotification: function (notification) {
       notification.tracked = true;
       const notificationId = Number(notification.id);
-      const policy = root.notificationPolicy(notification);
-      const item = {
-        id: notificationId,
-        notification: notification,
-        time: Date.now()
-      };
       // Replacements update the tracked object without another onNotification.
       // Coalesce summary and body changes from the same Notify call.
       let closed = false;
@@ -649,19 +685,7 @@ Scope {
         root.removeNotification(notificationId, false);
       });
 
-      // Transient notifications may be shown as popups, but must not become
-      // persistent notification-center history.
-      if (!notification.transient) {
-        notifications = [item].concat(notifications);
-      }
-
-      if (policy.sound && notificationSound)
-        Quickshell.execDetached(["pw-play", notificationSound]);
-      if (policy.popup) {
-        addPopup(item);
-      } else if (notification.transient) {
-        notification.expire();
-      }
+      root.publish(notification);
     }
   }
 }

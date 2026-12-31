@@ -63,11 +63,16 @@ function inboxUpdate(known, files, available) {
   const previous = new Set(known || []);
   return {known:keys,added:known === null ? [] : files.filter((file, index) => !previous.has(keys[index]))};
 }
-function receivedNotification(files, icon) {
+function receivedNotification(files, icon, save) {
   const escape = value => String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const shown = files.length > 3 ? 2 : 3;
   let body = files.slice(0, shown).map(file => escape(file.name)).join("<br/>");
   if (files.length > shown) body += "<br/>+" + (files.length - shown) + " more";
-  return ["notify-send", "--app-name=Tailscale", "--icon", icon || "folder-download", "--action=save=Save", "--",
-    files.length === 1 ? "File received" : files.length + " files received", body];
+  const batch = files.slice();
+  return {
+    appName: "Tailscale", appIcon: icon || "folder-download",
+    summary: files.length === 1 ? "File received" : files.length + " files received",
+    body,
+    actions: [{ identifier: "save", text: "Save", invoke: () => save(batch) }]
+  };
 }

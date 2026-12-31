@@ -114,12 +114,20 @@ fi
       root.check(WallpaperSelection.savedPath === " second ", "saved wallpaper did not reload exactly");
       if (root.checkStep === -3) {
         root.check(!controlCenter.systemInfo, "system status read while hidden");
+        barState.tailscale.filesReceived([{name: "fixture.txt", size: 1}]);
+        root.check(controlCenter.inbox.popups.count === 1, "local notification not shown");
         controlCenter.openPanel(true, ShellConfig.screens[0]);
         root.checkStep++;
         return;
       }
       if (root.checkStep === -2) {
         root.check(controlCenter.systemInfo?.activeSince === 1000, "missing system status");
+        const inbox = controlCenter.inbox;
+        const message = inbox.notifications[0].notification;
+        inbox.invokeNotificationAction(inbox.visibleNotificationActions(message)[0]);
+        root.check(inbox.notifications.length === 1 && inbox.notifications[0].notification.summary === tailscaleDetails.error,
+                   "stale Save did not replace the message with an error");
+        inbox.dismissNotification(inbox.notifications[0].id);
         controlCenter.page = "bluetooth";
         root.checkStep++;
         return;
@@ -208,7 +216,7 @@ fi
             ]
             assert not errors, "\n".join(errors)
             print(
-                "PASS full shell native Wayland: overview snapshots, bar anchors, task switching, keyboard fallback"
+                "PASS full shell native Wayland: local notification, overview snapshots, bar anchors, task switching, keyboard fallback"
             )
         finally:
             compositor.terminate()

@@ -76,7 +76,10 @@ switcher reads live layout and window geometry from Hyprland. See
 `src/shell.qml` creates a bar for each selected output around one shared
 `BarState.qml`. Telemetry, battery warnings, network controls, keyboard state,
 and command endpoints are shared across outputs. `NotificationModel.qml` owns
-the notification server, history and DND preference. The bars read unread
+the notification server, history and DND preference. Battery warnings and
+Taildrop messages enter that model directly. They share sound, popup, and
+history policy with D-Bus messages; Save holds the received batch until
+invoked or dismissed, without a waiting process. The bars read unread
 state and DND directly from that model. Focus mode reveals the bars at the
 top edge and hides them after the pointer leaves all bars and the control
 center closes.

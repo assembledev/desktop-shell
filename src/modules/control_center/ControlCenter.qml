@@ -1300,7 +1300,7 @@ Scope {
     }
 
     Connections {
-      target: toast.notification
+      target: Qt.isQtObject(toast.notification) ? toast.notification : null
       function onExpireTimeoutChanged() {
         lifetime.restart(true);
       }

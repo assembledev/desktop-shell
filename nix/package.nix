@@ -84,7 +84,6 @@ let
       iproute2
       iputils
       jq
-      libnotify
       networkmanager
       pamixer
       pipewire

@@ -1,29 +1,24 @@
-pragma ComponentBehavior: Bound
-
 import QtQuick
 import Quickshell
-import Quickshell.Io
 import "BatteryStatus.js" as BatteryStatus
 
 Scope {
   id: root
 
+  required property var inbox
   property var data: ({ available: false })
   property int announcedLevel: 0
   property int notificationId: 0
-  property int generation: 0
-  signal dismissRequested(int id)
 
   function dismissCurrent() {
-    if (notificationId > 0)
-      dismissRequested(notificationId);
+    if (notificationId !== 0)
+      inbox.dismissNotification(notificationId);
     notificationId = 0;
   }
 
   function update() {
     if (!data.available || BatteryStatus.externallyPowered(data)) {
       announcedLevel = 0;
-      generation++;
       dismissCurrent();
       return;
     }
@@ -36,52 +31,21 @@ Scope {
     if (level <= announcedLevel)
       return;
 
-    const previousLevel = announcedLevel;
     announcedLevel = level;
-    generation++;
     dismissCurrent();
     const critical = level === 2;
-    const process = sender.createObject(root, {
-      generation: root.generation,
-      previousLevel: previousLevel,
-      command: [
-        "notify-send", "--print-id", "--app-name=Battery",
-        "--icon=" + (critical ? "battery-caution" : "battery-low"),
-        "--urgency=" + (critical ? "critical" : "low"),
-        "--expire-time=" + (critical ? "0" : "-1"),
-        "--hint=boolean:resident:" + critical,
-        "--hint=boolean:suppress-sound:" + !critical,
-        "--", critical ? "Battery critically low" : "Battery low",
-        BatteryStatus.capacity(data) + "% remaining. Connect a charger."
-      ]
+    notificationId = inbox.post({
+      appName: "Battery",
+      appIcon: critical ? "battery-caution" : "battery-low",
+      urgency: critical ? 2 : 0,
+      expireTimeout: critical ? 0 : -1,
+      resident: critical,
+      hints: { "suppress-sound": !critical },
+      summary: critical ? "Battery critically low" : "Battery low",
+      body: BatteryStatus.capacity(data) + "% remaining. Connect a charger."
     });
-    process.running = true;
   }
 
   onDataChanged: update()
   Component.onCompleted: update()
-
-  Component {
-    id: sender
-    Process {
-      id: notification
-      required property int generation
-      required property int previousLevel
-      stdout: StdioCollector { id: output }
-      onExited: function(code) {
-        const id = Number(output.text.trim());
-        if (code === 0 && id > 0) {
-          // Charging or a newer warning may arrive before notify-send exits.
-          if (generation === root.generation)
-            root.notificationId = id;
-          else
-            root.dismissRequested(id);
-        } else if (generation === root.generation) {
-          root.announcedLevel = previousLevel;
-          console.warn("battery: could not send notification");
-        }
-        notification.destroy();
-      }
-    }
-  }
 }

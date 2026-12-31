@@ -267,8 +267,9 @@ DND commands share the UI's persisted preference and return `{dnd,count}`.
 `dnd toggle` flips it in one operation in the shell.
 Notification text is returned only by explicit `list`, with IDs, application,
 summary, body and capture time in epoch milliseconds. History excludes transient
-notifications. `dismiss` addresses a current ID and fails when it no longer
-exists. `clear` uses the UI's existing undo window and final-dismiss behavior.
+notifications. Pass the ID string unchanged to `dismiss`; shell-generated
+messages have negative IDs. Dismissal fails if the ID no longer exists.
+`clear` uses the UI's existing undo window and final-dismiss behavior.
 
 ### Battery warnings
 

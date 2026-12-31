@@ -56,17 +56,15 @@ TestCase {
   }
   function test_notification_uses_literal_names_and_bounded_body() {
     const files = [{name:'<a href="https://example.invalid">&file</a>' ,size:1}, {name:"two",size:2}, {name:"three",size:3}, {name:"four",size:4}];
-    const command = Status.receivedNotification(files, "/icon.svg");
-    compare(command[0], "notify-send");
-    compare(command[3], "/icon.svg");
-    compare(command[4], "--action=save=Save");
-    compare(command[5], "--");
-    compare(command[6], "4 files received");
-    verify(command[7].startsWith('&lt;a href="https://example.invalid"&gt;&amp;file&lt;/a&gt;'));
-    verify(command[7].endsWith("+2 more"));
-    compare(command[7].split("<br/>").length, 3);
-    verify(command[7].indexOf("four") < 0);
-    compare(Status.receivedNotification([{name:"--option",size:1}], "")[6], "File received");
+    const message = Status.receivedNotification(files, "/icon.svg", () => {});
+    compare(message.appIcon, "/icon.svg");
+    compare(message.actions[0].identifier, "save");
+    compare(message.summary, "4 files received");
+    verify(message.body.startsWith('&lt;a href="https://example.invalid"&gt;&amp;file&lt;/a&gt;'));
+    verify(message.body.endsWith("+2 more"));
+    compare(message.body.split("<br/>").length, 3);
+    verify(message.body.indexOf("four") < 0);
+    compare(Status.receivedNotification([{name:"--option",size:1}], "", () => {}).summary, "File received");
   }
 
 }

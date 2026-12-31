@@ -17,6 +17,7 @@ import "modules/lock"
 import "modules/now_playing"
 import "modules/network"
 import "modules/tailscale"
+import "modules/tailscale/TailscaleStatus.js" as TailscaleStatus
 import "modules/wallpaper_picker"
 import "modules/window_switcher"
 import "modules/config"
@@ -131,8 +132,8 @@ ShellRoot {
     onFocusBarVisibilityRequested: visible => barState.barOpen = visible
   }
   BatteryNotifications {
-    data: barState.batteryState.data
-    onDismissRequested: id => controlCenter.inbox.dismissNotification(id)
+    inbox: controlCenter.inbox
+    data: inbox.dndReady ? barState.batteryState.data : ({ available: false })
   }
   NetworkDetails {
     taskHost: root
@@ -147,10 +148,7 @@ ShellRoot {
     model: barState.tailscale
     networkController: barState.network
     barSurface: root.barFor(screen)?.surface || null
-  }
-  TaildropNotifications {
-    id: taildropNotifications
-    onSaveRequested: files => tailscaleDetails.saveReceived(files)
+    onNotificationRequested: message => controlCenter.inbox.post(message)
   }
   NetworkProfiles {
     taskHost: root
@@ -161,8 +159,8 @@ ShellRoot {
   Connections {
     target: barState.tailscale
     function onFilesReceived(files) {
-      const icon = barState.network.controls.find(control => control.id === "tailscale")?.icon || "";
-      taildropNotifications.notify(files, icon);
+      controlCenter.inbox.post(TailscaleStatus.receivedNotification(files,
+        barState.network.tailscaleControl?.icon, batch => tailscaleDetails.saveReceived(batch)));
     }
   }
   Connections {

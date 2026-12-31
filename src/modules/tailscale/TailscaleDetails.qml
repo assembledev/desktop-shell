@@ -13,6 +13,7 @@ import "../config"
 
 Scope {
   id: root
+  signal notificationRequested(var message)
   property var taskHost: null
   function cancelTask() { closeDetails(); }
   onOpenChanged: { if (!open && taskHost) taskHost.releaseTask(root); }
@@ -166,7 +167,7 @@ Scope {
     const notify = savingFromNotification;
     stopReceiving();
     if (notify)
-      Quickshell.execDetached(["notify-send", "--app-name=Tailscale", "--icon", control?.icon || "folder-download", "--", message]);
+      notificationRequested({ appName: "Tailscale", appIcon: control?.icon || "folder-download", summary: message });
   }
   function stopReceiving() {
     receiveQueue = [];

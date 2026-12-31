@@ -33,7 +33,11 @@ ShellRoot {
     function snapshot() { return data; }
   }
   QtObject { id: controller; property var controls: [] }
-  TailscaleDetails { id: details; model: model; networkController: controller; barSurface: bar }
+  TailscaleDetails {
+    id: details; model: model; networkController: controller; barSurface: bar
+    property var lastNotification
+    onNotificationRequested: message => lastNotification = message
+  }
   function verify(condition, message) {
     if (!condition) { console.error("FAIL taildrop save: " + message); Qt.exit(1); }
   }
@@ -74,6 +78,7 @@ ShellRoot {
         details.open = false;
         details.saveReceived([{name:"gone.txt",size:1}]);
         suite.verify(!details.dialogOpen && details.receiveQueue.length === 0 && !details.open && details.error.length > 0, "stale notification opened a chooser or overlay");
+        suite.verify(details.lastNotification?.summary === details.error, "stale Save did not notify");
         console.log("PASS taildrop save: shared inbox/notification queue, busy requests, deduplication, snapshots, cancellation, failures and literal filenames");
         Qt.quit();
         return;
