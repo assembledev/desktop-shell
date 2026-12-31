@@ -40,6 +40,7 @@ Run the relevant regressions inside `nix develop`:
 | Backend logic | `cargo test --manifest-path src/backend/Cargo.toml` |
 | Battery model and history | `python3 tests/native/battery-state.py` |
 | Battery notifications | `bash tests/native/battery-notifications.sh` |
+| Bluetooth discovery and session ownership | `python3 tests/native/bluetooth-discovery.py` |
 | Shell startup, preferences and multi-output bar popups | `python3 tests/native/bar-popup-placement.py` with Sway on PATH |
 | Popup input and grabs | `python3 tests/native/bar-popup-focus.py` (see its Hyprland prerequisites) |
 | Clipboard actions | `bash tests/native/clipboard-actions.sh` |

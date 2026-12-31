@@ -179,7 +179,9 @@ Tailscale CLI for `up` and `down`. The shell can cancel an inbox watch or
 upload by stopping the process that owns the socket.
 
 `BluetoothModel.qml` observes adapter and device changes through Quickshell.
-It owns the temporary pairing and discovery session during **Add device**.
+During **Add device**, it waits for the backend's pairing session to be ready
+before requesting discovery through the native adapter. It stops only a scan
+it started.
 The host pairing agent handles authentication. The backend controls
 the radio and runs pairing and connection commands. A pairing session
 restores private mode on close, end of input or termination.

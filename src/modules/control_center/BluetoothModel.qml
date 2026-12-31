@@ -25,8 +25,10 @@ Scope {
   property string bluetoothError: ""
   property bool bluetoothSessionActive: false
   property bool bluetoothSessionClosing: false
-  property bool bluetoothDiscoveryStarted: false
-  property bool bluetoothDiscoveryStopRequested: false
+  // Only release a scan we requested. BlueZ can confirm StartDiscovery after
+  // Add device closes; setting discovering=false before then is a no-op.
+  property BluetoothAdapter discoveryAdapter: null
+  readonly property bool bluetoothDiscoveryStarted: bluetoothSessionActive && !!bluetoothAdapter?.discovering
   property bool adding: false
   property string errorAddress: ""
   readonly property bool pairingRequested: active && adding && bluetoothEnabled && bluetoothOperation !== "disable"
@@ -124,7 +126,6 @@ Scope {
 
   function endBluetoothSession() {
     bluetoothSessionActive = false;
-    stopBluetoothDiscovery();
     if (bluetoothSessionClosing)
       return;
     if (bluetoothSessionProc.running) {
@@ -134,26 +135,20 @@ Scope {
     }
   }
 
-  function stopBluetoothDiscovery() {
-    if (!bluetoothDiscoveryProc.running)
-      return;
-    if (bluetoothDiscoveryStopRequested)
-      return;
-
-    bluetoothDiscoveryStopRequested = true;
-    bluetoothDiscoveryStopTimer.restart();
-    if (bluetoothDiscoveryStarted)
-      bluetoothDiscoveryProc.write("scan off\n");
+  onBluetoothSessionActiveChanged: if (!bluetoothSessionActive) stopBluetoothDiscovery()
+  Connections {
+    target: root.discoveryAdapter
+    function onDiscoveringChanged() {
+      if (!root.bluetoothSessionActive || root.discoveryAdapter !== root.bluetoothAdapter)
+        root.stopBluetoothDiscovery();
+    }
   }
 
-  function startBluetoothDiscovery() {
-    if (!pairingRequested || !bluetoothSessionActive || bluetoothDiscoveryProc.running)
-      return;
-
-    bluetoothDiscoveryStarted = false;
-    bluetoothDiscoveryStopRequested = false;
-    bluetoothDiscoveryStopTimer.stop();
-    bluetoothDiscoveryProc.running = true;
+  function stopBluetoothDiscovery() {
+    if (discoveryAdapter?.discovering) {
+      discoveryAdapter.discovering = false;
+      discoveryAdapter = null;
+    }
   }
 
   function toggleBluetooth() {
@@ -172,7 +167,7 @@ Scope {
     if (bluetoothToggleProc.running)
       return;
     // Session cleanup changes the same adapter properties as the off command.
-    if (bluetoothOperation === "disable" && (bluetoothSessionProc.running || bluetoothDiscoveryProc.running))
+    if (bluetoothOperation === "disable" && bluetoothSessionProc.running)
       return;
     bluetoothToggleProc.exec(Backend.command(backend, ["bluetooth", bluetoothOperation === "disable" ? "off" : "on"], 15));
   }
@@ -214,11 +209,12 @@ Scope {
     adding = false;
     clearError();
   }
+  Component.onDestruction: stopBluetoothDiscovery()
+  onBluetoothAdapterChanged: if (adding) adding = false
   onBluetoothEnabledChanged: if (!bluetoothEnabled) adding = false
   onPairingRequestedChanged: {
     if (pairingRequested) {
       clearError();
-      lastBluetoothPageTick = Date.now();
       beginBluetoothSession();
     } else {
       endBluetoothSession();
@@ -228,13 +224,20 @@ Scope {
   Timer {
     // A suspend can invalidate the discovery session while this page is open.
     interval: 3000
-    running: root.pairingRequested
+    running: root.bluetoothSessionActive || !!root.discoveryAdapter
     repeat: true
     onTriggered: {
+      if (!root.bluetoothSessionActive) {
+        // A cancelled start never reached the adapter.
+        root.discoveryAdapter = null;
+        return;
+      }
       const now = Date.now();
       if (now - root.lastBluetoothPageTick > 10000) {
         root.endBluetoothSession();
         root.beginBluetoothSession();
+      } else if (!root.bluetoothDiscoveryStarted) {
+        root.pairingFailed("Couldn’t search for devices. Try Add device again.");
       }
       root.lastBluetoothPageTick = now;
     }
@@ -251,16 +254,6 @@ Scope {
     }
   }
 
-  Timer {
-    id: bluetoothDiscoveryStopTimer
-    interval: 1500
-    repeat: false
-    onTriggered: {
-      if (bluetoothDiscoveryProc.running)
-        bluetoothDiscoveryProc.running = false;
-    }
-  }
-
   Process {
     id: bluetoothSessionProc
     stdinEnabled: true
@@ -270,7 +263,11 @@ Scope {
         const line = String(data).trim();
         if (line === "ready" && !root.bluetoothSessionClosing && root.pairingRequested) {
           root.bluetoothSessionActive = true;
-          root.startBluetoothDiscovery();
+          if (!root.bluetoothAdapter.discovering) {
+            root.discoveryAdapter = root.bluetoothAdapter;
+            root.discoveryAdapter.discovering = true;
+          }
+          root.lastBluetoothPageTick = Date.now();
         }
       }
     }
@@ -279,7 +276,6 @@ Scope {
       bluetoothSessionStopTimer.stop();
       root.bluetoothSessionClosing = false;
       root.bluetoothSessionActive = false;
-      root.stopBluetoothDiscovery();
       root.startBluetoothToggle();
 
       if (!wasClosing && root.pairingRequested)
@@ -288,42 +284,6 @@ Scope {
         root.pairingFailed("Couldn’t restore Bluetooth privacy. Check adapter visibility.");
       else if (root.pairingRequested)
         Qt.callLater(root.beginBluetoothSession);
-    }
-  }
-
-  Process {
-    id: bluetoothDiscoveryProc
-    command: ["bluetoothctl"]
-    stdinEnabled: true
-    onStarted: bluetoothDiscoveryProc.write("scan on\n")
-    stdout: SplitParser {
-      splitMarker: "\n"
-      onRead: function (data) {
-        const line = String(data).replace(/\x1b\[[0-9;]*m/g, "").trim();
-        if (line.includes("Discovery started")) {
-          root.bluetoothDiscoveryStarted = true;
-          if (root.bluetoothDiscoveryStopRequested)
-            bluetoothDiscoveryProc.write("scan off\n");
-        } else if (line.includes("Discovery stopped")) {
-          root.bluetoothDiscoveryStarted = false;
-          bluetoothDiscoveryProc.write("quit\n");
-        } else if (line.includes("Failed to start discovery") || line.includes("Failed to stop discovery")) {
-          if (!root.bluetoothDiscoveryStopRequested)
-            root.pairingFailed("Couldn’t search for devices. Try Add device again.");
-          bluetoothDiscoveryProc.write("quit\n");
-        }
-      }
-    }
-    onExited: {
-      const stopped = root.bluetoothDiscoveryStopRequested;
-      bluetoothDiscoveryStopTimer.stop();
-      root.bluetoothDiscoveryStarted = false;
-      root.bluetoothDiscoveryStopRequested = false;
-      root.startBluetoothToggle();
-      if (stopped)
-        root.startBluetoothDiscovery();
-      else if (root.pairingRequested)
-        root.pairingFailed("Discovery stopped. Try Add device again.");
     }
   }
 
