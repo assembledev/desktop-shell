@@ -30,6 +30,8 @@ ShellRoot {
   IpcHandler {
     target: "fixture"
     function undo(): void { inbox.undoClearNotifications(); }
+    function focus(output: string): void { inbox.outputName = output; }
+    function frontOutput(): string { return inbox.popups.get(0).outputName; }
     function state(): string {
       const popups = [];
       for (let i = 0; i < inbox.popups.count; i++)
@@ -80,8 +82,12 @@ try:
     first = notify("Downloading")
     second = notify("Queued")
     check([second, first], [], [second, first])
+    ipc("fixture", "focus", "two")
+    assert notify("Almost done", first) == first
+    check([first, second], [], [first, second])
+    assert ipc("fixture", "frontOutput").strip() == "one"
     ipc("notifications", "clear")
-    check([], [second, first], [])
+    check([], [first, second], [])
     assert notify("Complete", first) == first
     check([first], [second], [first])
     ipc("fixture", "undo")
@@ -93,7 +99,7 @@ try:
     check([first, second], [], [])
     ipc("notifications", "setDnd", "false")
     check([first, second], [], [])
-    print("PASS notification replacements during Clear all, Undo and DND")
+    print("PASS notification replacement order, original output, Clear all, Undo and DND")
 finally:
     process.terminate()
     process.wait(timeout=3)

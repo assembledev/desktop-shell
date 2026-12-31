@@ -185,6 +185,19 @@ TestCase {
     tryCompare(other, "y", 96);
   }
 
+  function test_replacementPromotesFoldedCard() {
+    add(1, "downloads");
+    add(2, "downloads");
+    const previous = repeater.itemAt(0);
+    verify(!repeater.itemAt(1).shown);
+    source.remove(1);
+    add(1, "downloads");
+    compare(repeater.itemAt(0).popupId, 1);
+    verify(repeater.itemAt(0).shown);
+    compare(repeater.itemAt(1), previous);
+    verify(!previous.shown);
+  }
+
   function test_activationUsesVisibleCards() {
     add(1, "chat");
     add(2, "mail");

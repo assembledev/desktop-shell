@@ -96,6 +96,7 @@ when the player reports both position and duration. Do Not Disturb and open
 panels on the same display suppress the popup.
 
 Notification popups from the same app and priority group stack on each display.
+An updated message moves to the front of its stack and history group.
 Hover a stack to see its other cards and pause their countdowns. The countdowns
 resume when you move away. In Control Center, select the count badge to expand
 or collapse a group. History shows the complete messages and scrolls as needed.

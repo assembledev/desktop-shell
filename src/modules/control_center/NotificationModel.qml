@@ -494,16 +494,14 @@ Scope {
     return notificationPopupById[String(id)] || {};
   }
 
-  function addPopup(item) {
-    const popup = Object.assign({
-      popupTime: Date.now(),
-      outputName: root.outputName,
-      pausedMs: 0
-    }, item);
-    const existing = popupIndex(popup.id);
-    if (existing >= 0)
+  function addPopup(item, output = outputName) {
+    const existing = popupIndex(item.id);
+    if (existing === 0)
+      return; // The front card already observes the message and restarts its timer.
+    if (existing > 0)
       notificationPopupModel.remove(existing);
 
+    const popup = Object.assign({popupTime: Date.now(), outputName: output, pausedMs: 0}, item);
     setPopupData(popup);
     notificationPopupModel.insert(0, {
       popupId: popup.id,
@@ -661,9 +659,13 @@ Scope {
           return;
         const updated = { id: notificationId, notification: notification, time: Date.now() };
         notifications = [updated].concat(remaining);
-        const replacementPolicy = root.notificationPolicy(notification);
-        if (replacementPolicy.popup && root.popupIndex(notificationId) < 0)
-          root.addPopup(updated);
+        // Promote the updated card on its original output, even if focus moved.
+        const popup = root.popupData(notificationId);
+        const output = popup.outputName ?? root.outputName;
+        if (root.notificationPolicy(notification, output).popup)
+          root.addPopup(updated, output);
+        else if (popup.id !== undefined)
+          root.hidePopup(notificationId);
       }
       function scheduleRefresh() {
         Qt.callLater(refreshMessage);
