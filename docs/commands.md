@@ -272,6 +272,8 @@ summary, body and capture time in epoch milliseconds. History excludes transient
 notifications. Pass the ID string unchanged to `dismiss`; shell-generated
 messages have negative IDs. Dismissal fails if the ID no longer exists.
 `clear` uses the UI's existing undo window and final-dismiss behavior.
+If an app updates a cleared message during that window, the updated message
+returns to history immediately. Undo restores only the remaining messages.
 
 ### Battery warnings
 

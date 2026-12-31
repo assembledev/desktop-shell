@@ -389,6 +389,18 @@ Scope {
       notification.expire();
   }
 
+  function removeClearedNotification(id) {
+    const index = clearedNotifications.findIndex(item => item.id === id);
+    if (index < 0)
+      return false;
+    const remaining = clearedNotifications.slice();
+    remaining.splice(index, 1);
+    clearedNotifications = remaining;
+    if (!remaining.length)
+      clearUndoTimer.stop();
+    return true;
+  }
+
   function removeNotification(id, dismissOriginal) {
     setNotificationReplyDraft(id, "");
     const popupItem = popupData(id);
@@ -396,16 +408,7 @@ Scope {
       return n.id === id;
     });
     if (index < 0) {
-      const clearedIndex = clearedNotifications.findIndex(function (n) {
-        return n.id === id;
-      });
-      if (clearedIndex >= 0) {
-        const nextCleared = clearedNotifications.slice();
-        nextCleared.splice(clearedIndex, 1);
-        clearedNotifications = nextCleared;
-        if (clearedNotifications.length === 0)
-          clearUndoTimer.stop();
-      }
+      removeClearedNotification(id);
       if (popupIndex(id) >= 0)
         hidePopup(id, false);
       if (dismissOriginal && popupItem?.notification)
@@ -651,11 +654,13 @@ Scope {
           return;
         summary = notification.summary;
         body = notification.body;
-        const index = notifications.findIndex(entry => entry.id === notificationId);
-        if (index < 0)
+        // A replacement during Undo is new content. The old clear operation
+        // must neither restore it twice nor dismiss it when the timer expires.
+        const remaining = notifications.filter(entry => entry.id !== notificationId);
+        if (remaining.length === notifications.length && !root.removeClearedNotification(notificationId))
           return;
         const updated = { id: notificationId, notification: notification, time: Date.now() };
-        notifications = [updated].concat(notifications.filter(entry => entry.id !== notificationId));
+        notifications = [updated].concat(remaining);
         const replacementPolicy = root.notificationPolicy(notification);
         if (replacementPolicy.popup && root.popupIndex(notificationId) < 0)
           root.addPopup(updated);

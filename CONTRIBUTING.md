@@ -51,6 +51,7 @@ Run the relevant regressions inside `nix develop`:
 | Hyprland snapshots and sockets | `python3 tests/native/hyprland-client-snapshot.py` |
 | Tailscale inbox | `bash tests/native/tailscale-model.sh` |
 | Taildrop notifications | `bash tests/native/taildrop-notification.sh` |
+| Notification replacements | `python3 tests/native/notification-replacements.py` |
 | Taildrop picker | `bash tests/native/tailscale-popover.sh` on Wayland; close the picker, or set `DESKTOP_SHELL_TEST_ACCEPT_PICKER=1` and choose `example.txt` |
 | Taildrop saving | `python3 tests/native/taildrop-save.py` |
 
