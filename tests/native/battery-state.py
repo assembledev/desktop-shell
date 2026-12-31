@@ -130,7 +130,9 @@ def advance():
             lambda: data.get("status") == "Charging",
             lambda: data.get("status") == "Discharging" and data.get("capacity") == 82,
             lambda: abs(history.get("bootWh", 0) - 0.2) < 1e-6 and history.get("bootSeconds", 0) > 0,
-            lambda: data.get("capacity") == 83 and state.get("lockData", {}).get("capacity") == 83
+            lambda: data.get("capacity") == 83 and history.get("estimateSeconds") == 23000
+                    and history.get("currentDraw") == "7.0 W" and time.monotonic() >= quiet_until,
+            lambda: data.get("energy") == 39.5 and state.get("lockData", {}).get("energy") == 39.5
                     and time.monotonic() >= quiet_until,
         ][step]()
         if not passed:
@@ -168,10 +170,16 @@ def advance():
         elif step == 9:
             device.update("Energy", dbus.Double(39.6))
         elif step == 10:
-            assert ipc("stopRecording").returncode == 0
             recorded_count = len((root / "samples").read_text().splitlines())
             quiet_until = time.monotonic() + 0.2
             device.update("Percentage", dbus.Double(83))
+            device.update("TimeToEmpty", dbus.Int64(23000))
+            device.update("EnergyRate", dbus.Double(7))
+        elif step == 11:
+            assert len((root / "samples").read_text().splitlines()) == recorded_count, "display changes wrote history"
+            assert ipc("stopRecording").returncode == 0
+            quiet_until = time.monotonic() + 0.2
+            device.update("Energy", dbus.Double(39.5))
         else:
             assert len((root / "samples").read_text().splitlines()) == recorded_count, "display-only model wrote history"
             samples = [json.loads(line) for line in (root / "samples").read_text().splitlines()]

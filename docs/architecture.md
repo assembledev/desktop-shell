@@ -116,9 +116,10 @@ Visibility means shown bar surfaces; occlusion by a separate session lock is
 not observable through this visibility contract.
 
 `BatteryState.qml` observes Quickshell's native UPower display device. The main
-bar owns a separate `BatteryHistory.qml`, which records native energy updates
-through the drain-history accumulator. The standalone lock process only observes. History writes preserve event order and
-do not delay live presentation. Observed boot and rolling-hour averages survive
+bar owns `BatteryHistory.qml`, which records changes in energy or power state.
+Percentage, draw and ETA updates alone do not write history. The standalone
+lock process only observes. History writes preserve event order and do not
+delay live presentation. Observed boot and rolling-hour averages survive
 shell restarts; sleep, clock discontinuities and missing observations reset the
 measurement baseline. The shell has no battery poller or sysfs battery reader.
 The host owns UPower refresh and critical-action policy; see

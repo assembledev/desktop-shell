@@ -21,12 +21,13 @@ Scope {
     const continuous = previousTime > 0 && now >= previousTime
       && Math.abs(now - previousTime - awakeSeconds) < 2;
     previousTime = now;
-    pendingSamples = pendingSamples.concat([{
-      now: now,
-      continuous: continuous,
-      status: sample.available && sample.onBattery ? sample.status : "External",
-      energyUwh: sample.available ? Math.round(sample.energy * 1000000) : 0
-    }]);
+    const status = sample.available && sample.onBattery ? sample.status : "External";
+    const energyUwh = sample.available ? Math.round(sample.energy * 1000000) : 0;
+    // Compare with the newest queued reading, not just the one being written.
+    const last = pendingSamples.length ? pendingSamples[pendingSamples.length - 1] : currentSample;
+    if (continuous && status === last.status && energyUwh === last.energyUwh)
+      return;
+    pendingSamples = pendingSamples.concat([{now, continuous, status, energyUwh}]);
     submitNext();
   }
 
