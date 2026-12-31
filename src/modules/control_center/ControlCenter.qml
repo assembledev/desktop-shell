@@ -252,7 +252,12 @@ Scope {
       wifiModel.scan();
   }
 
+  readonly property bool showingOverview: open && page === "main"
+  onShowingOverviewChanged: if (showingOverview) refreshSystemInfo()
+
   function refreshSystemInfo() {
+    if (!showingOverview)
+      return;
     if (systemStatusProc.running) {
       systemStatusProc.refreshPending = true;
       return;
@@ -307,23 +312,6 @@ Scope {
       else
         root.systemInfo = exitCode === 0 ? Backend.parseJson(systemStatusOutput.text, null) : null;
     }
-  }
-
-  Process {
-    command: [root.backend, "internal", "system", "watch"]
-    running: root.backend.length > 0
-    stdout: SplitParser { onRead: Qt.callLater(root.refreshSystemInfo) }
-    stderr: SplitParser {
-      onRead: line => {
-        // Take the first snapshot after registration so an update cannot fall
-        // between reading the state and subscribing to changes.
-        if (line === "Watches established.")
-          Qt.callLater(root.refreshSystemInfo);
-        else if (line !== "Setting up watches.")
-          console.warn("system status watch: " + line);
-      }
-    }
-    onExited: Qt.callLater(root.refreshSystemInfo)
   }
 
   Timer {

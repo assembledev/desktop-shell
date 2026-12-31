@@ -19,6 +19,14 @@ with tempfile.TemporaryDirectory(prefix="popup-headless-") as tmp:
     (r / "focus").write_text("1")
     (r / "dnd").write_text("1")
     (r / "current").write_text("first\n")
+    backend = r / "backend"
+    backend.write_text("#!" + shutil.which("bash") + """
+if [[ "$1" == system || "$2" == system ]]; then
+  echo "$*" >>"$XDG_RUNTIME_DIR/system-calls"
+  echo '{"available":true,"activeSince":1000,"nextBootDiffers":false}'
+fi
+""")
+    backend.chmod(0o700)
     env = {
         "PATH": os.environ["PATH"],
         "LANG": "C.UTF-8",
@@ -28,7 +36,7 @@ with tempfile.TemporaryDirectory(prefix="popup-headless-") as tmp:
         "XDG_RUNTIME_DIR": str(r / "runtime"),
         "DBUS_SESSION_BUS_ADDRESS": "unix:path=" + str(r / "no-bus"),
         "DBUS_SYSTEM_BUS_ADDRESS": "unix:path=" + str(r / "no-bus"),
-        "DESKTOP_SHELL_BACKEND": shutil.which("true"),
+        "DESKTOP_SHELL_BACKEND": str(backend),
         "DESKTOP_SHELL_PREFERENCES_DIR": tmp,
         "DESKTOP_SHELL_WALLPAPER_FILE": str(r / "current"),
         "DESKTOP_SHELL_THEME_JSON": os.environ["DESKTOP_SHELL_THEME_JSON"],
@@ -84,7 +92,7 @@ with tempfile.TemporaryDirectory(prefix="popup-headless-") as tmp:
             )
             shell = (src / "src/shell.qml").read_text()
             insertion = """
-  property int checkStep: -1
+  property int checkStep: -4
   FileView { id: selectionWriter; path: Quickshell.env("DESKTOP_SHELL_WALLPAPER_FILE") }
   function check(condition, message) {
     if (!condition) { console.error("FAIL placement smoke:", message); Qt.exit(1); }
@@ -92,7 +100,7 @@ with tempfile.TemporaryDirectory(prefix="popup-headless-") as tmp:
   Timer {
     running: true; repeat: true; interval: root.checkStep < 0 ? 800 : 200
     onTriggered: {
-      if (root.checkStep < 0) {
+      if (root.checkStep === -4) {
         root.check(barState.dnd && !barState.barOpen, "saved preferences not applied");
         root.check(bars.instances.every(bar => !bar.surface.visible), "hidden bar still reserves space");
         root.check(WallpaperSelection.savedPath === "first", "missing saved wallpaper");
@@ -104,6 +112,25 @@ with tempfile.TemporaryDirectory(prefix="popup-headless-") as tmp:
       }
       root.check(!barState.dnd, "bar did not follow DND");
       root.check(WallpaperSelection.savedPath === " second ", "saved wallpaper did not reload exactly");
+      if (root.checkStep === -3) {
+        root.check(!controlCenter.systemInfo, "system status read while hidden");
+        controlCenter.openPanel(true, ShellConfig.screens[0]);
+        root.checkStep++;
+        return;
+      }
+      if (root.checkStep === -2) {
+        root.check(controlCenter.systemInfo?.activeSince === 1000, "missing system status");
+        controlCenter.page = "bluetooth";
+        root.checkStep++;
+        return;
+      }
+      if (root.checkStep === -1) {
+        controlCenter.page = "main";
+        root.checkStep++;
+        return;
+      }
+      if (root.checkStep === 0)
+        controlCenter.open = false;
       const screenIndex = Math.floor(root.checkStep / 5);
       const step = root.checkStep % 5;
       const screen = ShellConfig.screens[screenIndex];
@@ -164,6 +191,7 @@ with tempfile.TemporaryDirectory(prefix="popup-headless-") as tmp:
             assert p.returncode == 0 and "PASS full shell placement smoke" in output, (
                 output
             )
+            assert (r / "runtime/system-calls").read_text().splitlines() == ["system status"] * 2
             errors = [
                 line
                 for line in output.splitlines()
@@ -180,7 +208,7 @@ with tempfile.TemporaryDirectory(prefix="popup-headless-") as tmp:
             ]
             assert not errors, "\n".join(errors)
             print(
-                "PASS full shell native Wayland: real bar anchors, network/calendar/power switching, keyboard fallback"
+                "PASS full shell native Wayland: overview snapshots, bar anchors, task switching, keyboard fallback"
             )
         finally:
             compositor.terminate()

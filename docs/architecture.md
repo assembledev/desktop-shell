@@ -83,7 +83,8 @@ center closes.
 
 `ControlCenter.qml` coordinates panel navigation. Its audio, Bluetooth,
 brightness, display and Wi-Fi models live across page changes. The settings
-pages load on demand.
+pages load on demand. The NixOS footer takes a snapshot each time the
+overview becomes visible, including when returning from a settings page.
 
 `DisplayModel.qml` reads monitor state when the page opens and immediately
 after a layout operation. The display helper uses Hyprland's request socket

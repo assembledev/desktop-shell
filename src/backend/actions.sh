@@ -99,10 +99,7 @@ action_network() {
 
 action_system() {
   source "$backend_dir/lib/system-status.sh"
-  case "$1" in
-    status) system_status_json ;;
-    watch) system_status_watch ;;
-  esac
+  system_status_json
 }
 
 action_brightness_monitors() {

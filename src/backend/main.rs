@@ -282,7 +282,7 @@ fn run(raw: &[OsString]) -> Result<()> {
             exec(shell.args(["session", args.last().unwrap()]))
         }
         ["lock", "status" | "focus"] => action("lock", &args[1..]),
-        ["system", "status"] => action("system", &["status"]),
+        ["system", "status"] => action("system", &[]),
         ["config"] | ["config", "path"] => {
             println!("{}", config::load()?.path.display());
             Ok(())
@@ -313,7 +313,6 @@ fn run(raw: &[OsString]) -> Result<()> {
         }
         ["internal", "bar", "battery-analysis", sample] => action("battery", &[sample]),
         ["internal", "brightness", "watch"] => brightness::run("watch", None),
-        ["internal", "system", "watch"] => action("system", &["watch"]),
         ["internal", "bluetooth", "session"] => action("bluetooth_session", &[]),
         ["internal", "bluetooth", "session-close"] => bluetooth::power("session-close"),
         ["internal", "clipboard", "preview", _, _]

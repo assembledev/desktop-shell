@@ -73,10 +73,11 @@ If the shell reports an unreadable or unsupported profile file, it leaves
 the file intact. Back up `$XDG_STATE_HOME/desktop-shell/displays/profiles.json`
 before repairing it or moving it aside to start with an empty profile list.
 
-On NixOS, the control center shows **Active since** using the timestamp of
-the `/run/current-system` link. It updates on boot and live activation, not
-when a system is built. **Next boot differs** appears when the default system
-selected by `/nix/var/nix/profiles/system` differs from the running system.
+On NixOS, the control center refreshes its footer when you open or return to
+the overview. **Active since** uses the timestamp of the `/run/current-system`
+link, which changes on boot and live activation, not when a system is built.
+**Next boot differs** appears when the default system selected by
+`/nix/var/nix/profiles/system` differs from the running system.
 
 `desktop-shell system status` reports `activeSince` (Unix seconds) and
 `nextBootDiffers` (boolean, or `null` if the selection is unavailable).
