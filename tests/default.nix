@@ -54,7 +54,6 @@ in
       (with pkgs; [
         bash
         gawk
-        inotify-tools
         jq
         python3
         util-linux

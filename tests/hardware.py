@@ -113,6 +113,10 @@ with tempfile.TemporaryDirectory() as tmp:
       *) exit 1 ;;
     esac''')
     focus = "DP-1"
+    # Losing the backlight must not start a DDC monitor or even probe its bus.
+    assert run("internal", light, "watch", code=3) == ""
+    assert not (state / "brightness-target").exists()
+    assert not (state / "brightness-value").exists()
     assert json.loads(run(light, "capabilities"))["valuePath"] == str(state / "brightness-value")
     assert run(light) == "35"
     focus = "DP-2"

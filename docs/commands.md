@@ -326,7 +326,7 @@ which may use logind. The UI follows udev change events.
 
 For DDC/CI, `capabilities` includes `valuePath`, the atomically updated
 brightness cache. `get` initializes it; brightness writes update it. The UI
-and `brightness watch` follow file changes without polling.
+follows that file directly without polling or a separate watch process.
 
 `idle-dim` and `idle-restore` are intended for an idle daemon. Restore returns
 to the exact value captured by the preceding dim operation.

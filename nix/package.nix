@@ -80,7 +80,6 @@ let
       gawk
       glib
       imagemagick
-      inotify-tools
       iproute2
       iputils
       jq

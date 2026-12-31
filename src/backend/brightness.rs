@@ -222,37 +222,38 @@ fn change(dir: &Path, op: &str, value: Option<&str>) -> Result<()> {
     target.publish(dir, &level)
 }
 
-fn watch(dir: &Path, target: &Target, mut last: u32) -> Result<()> {
+fn watch_backlight() -> Result<()> {
+    // DDC changes are delivered directly to QML via the brightness-value file.
+    let Some(path) = backlight() else {
+        process::exit(3);
+    };
+    let target = Target::Backlight(path);
+    let mut last = target.read()?.percent();
+    println!("{last}");
     // The kernel also stops the child when Quickshell kills this process on reload.
-    let mut monitor = Command::new("setpriv");
-    monitor.args(["--pdeathsig", "TERM"]);
-    match target {
-        Target::Backlight(_) => monitor.args([
+    let mut child = Command::new("setpriv")
+        .args([
+            "--pdeathsig",
+            "TERM",
             "udevadm",
             "monitor",
             "--udev",
             "--kernel",
             "--subsystem-match=backlight",
-        ]),
-        Target::Ddc(_) => monitor
-            .args(["inotifywait", "-mq", "-e", "moved_to", "--format", "%f"])
-            .arg(dir),
-    };
-    let mut child = monitor.stdout(Stdio::piped()).spawn()?;
+        ])
+        .stdout(Stdio::piped())
+        .spawn()?;
     for line in BufReader::new(child.stdout.take().unwrap()).lines() {
         let line = line?;
-        let next = match target {
-            Target::Backlight(_) if line.contains("change") && line.contains("backlight") => {
-                target.read().ok().map(|v| v.percent())
+        if !line.contains("change") || !line.contains("backlight") {
+            continue;
+        }
+        if let Ok(level) = target.read() {
+            let next = level.percent();
+            if next != last {
+                println!("{next}");
+                last = next;
             }
-            Target::Ddc(_) if line == "brightness-value" => fs::read_to_string(dir.join(&line))
-                .ok()
-                .and_then(|s| s.trim().parse().ok()),
-            _ => None,
-        };
-        if let Some(next) = next.filter(|v| *v != last) {
-            println!("{next}");
-            last = next;
         }
     }
     child.wait()?;
@@ -272,17 +273,11 @@ pub fn run(op: &str, value: Option<&str>) -> Result<()> {
             };
             println!("{data}");
         }
-        "get" | "watch" => {
-            let target = match Target::detect(&dir) {
-                Err(_) if op == "watch" => process::exit(3),
-                result => result?,
-            };
-            let (target, level) = sample(&dir, target)?;
+        "watch" => watch_backlight()?,
+        "get" => {
+            let (target, level) = sample(&dir, Target::detect(&dir)?)?;
             target.publish(&dir, &level)?;
             println!("{}", level.percent());
-            if op == "watch" {
-                watch(&dir, &target, level.percent())?;
-            }
         }
         _ => change(&dir, op, value)?,
     }
