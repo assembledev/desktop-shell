@@ -49,7 +49,11 @@ fn entry(line: &str) -> Option<Entry<'_>> {
 }
 
 pub fn list() -> io::Result<()> {
-    let output = Command::new("cliphist").arg("list").output()?;
+    // These labels double as the picker's search index. Keep long URLs
+    // searchable without decoding unbounded clipboard contents.
+    let output = Command::new("cliphist")
+        .args(["-preview-width", "1024", "list"])
+        .output()?;
     if !output.status.success() {
         if output.stderr.trim_ascii() == b"opening db: please store something first" {
             return io::stdout().write_all(b"[]\n");

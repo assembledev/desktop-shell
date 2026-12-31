@@ -127,9 +127,11 @@ display. If none is open, it dismisses notification and Now Playing popups.
 
 ## Clipboard and wallpapers
 
-Press **Super+V** and start typing. Search matches words in any order in the
-history list. **Tab** and **Shift+Tab** cycle through All, Text, Links and
-Images. Use **↑** and **↓** to select an entry. You can keep typing as you move.
+Press **Super+V** and start typing. Search matches words in any order within
+each clipboard label, including text beyond the visible row. The picker asks
+cliphist for a preview width of 1,024 rather than searching entire documents.
+**Tab** and **Shift+Tab** cycle through All, Text, Links and Images. Use
+**↑** and **↓** to select an entry. You can keep typing as you move.
 
 Press **Enter** or click a row to copy it, then paste normally in your
 application. Links are copied as text, not opened.

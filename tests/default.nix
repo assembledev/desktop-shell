@@ -70,6 +70,11 @@ in
         "$cli" config show | jq -e '(.workspaces.items | length) == 5 and .keyboard.layoutLabels == ["EN"]'
         printf 'clipboard test' | cliphist store
         "$cli" clipboard list | jq -e '.[0] | .label == "clipboard test" and .kind == "text" and (.entryId | length > 0)'
+        # The picker searches list labels. A filename past cliphist's default
+        # preview width must still be searchable without decoding each entry.
+        url="https://example.org/repository/0123456789abcdef0123456789abcdef01234567/sources/packages/top-level/all-packages.nix"
+        printf '%s' "$url" | cliphist store
+        "$cli" clipboard list | jq -e --arg url "$url" '.[0].label == $url'
         if "$cli" definitely-not-a-command; then exit 1; fi
         bash ${./backend.sh} ${../.} ${shell}/share/desktop-shell/default-config.json
         python3 ${./config.py} ${shell}/share/desktop-shell/default-config.json

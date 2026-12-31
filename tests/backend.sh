@@ -220,6 +220,7 @@ rm "$test_bin/systemctl" "$test_bin/journalctl"
 
 printf '#!%s\n' "$(command -v bash)" >"$test_bin/cliphist"
 cat >>"$test_bin/cliphist" <<'CLIPHIST'
+if [ "$1" = -preview-width ]; then shift 2; fi
 case "$1" in
   list)
     printf 'opening db: %s\n' "$DESKTOP_SHELL_TEST_CLIPBOARD_ERROR" >&2
