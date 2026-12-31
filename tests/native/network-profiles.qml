@@ -72,10 +72,17 @@ ShellRoot {
         suite.verify(!suite.current.active, "selection fabricated connection state");
         suite.verify(suite.current.error.includes("fixture selection failed"), "reconciliation lost command error");
         network.selectProfile(suite.control, "south");
-      } else {
+      } else if (suite.step === 3) {
         if (suite.current.busy) return;
         suite.verify(suite.current.selectedProfile === "south" && !suite.current.error, "same-profile retry failed");
-        console.log("PASS network profiles: bar arrow, layout, routing, stale reads, serialization and retry");
+        suite.verify(suite.current.tooltip === "Choose a profile", "missing provider tooltip");
+        network.statusRequested(suite.control.id);
+      } else {
+        if (suite.current.text !== "Offline") return;
+        suite.verify(!suite.current.tooltip && !suite.current.selectedProfile && !network.profiles(suite.control).length,
+          "fresh status retained omitted provider fields");
+        suite.verify(!barControls.popupTrigger(suite.control.id), "stale profile arrow still visible");
+        console.log("PASS network profiles: bar arrow, layout, routing, stale reads, serialization, retry and replacement");
         Qt.quit();
       }
       suite.step++;

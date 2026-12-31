@@ -224,6 +224,8 @@ rejected. For a user service, use a custom command pair that explicitly selects
 #### Custom commands
 
 `statusCommand` returns a JSON object; `toggleCommand` changes provider state.
+Each successful read replaces the previous snapshot. Omitted fields return to
+their defaults, so omit the profile list when choices are no longer available.
 The status object accepts `text`, `active`, `login` and an optional `tooltip`:
 
 ```json

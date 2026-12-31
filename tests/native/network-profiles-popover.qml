@@ -36,9 +36,9 @@ ShellRoot {
     property bool busy: false
     property string error: ""
     signal statusRequested(string controlId)
-    onBusyChanged: profileState.setStatus(controls[0], {busy:busy})
-    onErrorChanged: profileState.setStatus(controls[0], {error:error})
-    onSelectedChanged: profileState.setStatus(controls[0], {selectedProfile:selected})
+    onBusyChanged: profileState.patchStatus(controls[0], {busy:busy})
+    onErrorChanged: profileState.patchStatus(controls[0], {error:error})
+    onSelectedChanged: profileState.patchStatus(controls[0], {selectedProfile:selected})
     function status(control) { return profileState.status(control); }
     function profiles(control) { return profileState.profiles(control); }
     function selectProfile(control, profileId) { selected = profileId; }

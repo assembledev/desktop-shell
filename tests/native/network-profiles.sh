@@ -13,7 +13,11 @@ case "$2" in
     count=$(cat "$TEST_NETWORK_STATE/polls")
     printf '%s' "$((count + 1))" >"$TEST_NETWORK_STATE/polls"
     snapshot=$(cat "$TEST_NETWORK_STATE/status.json")
-    case "$count" in 0) sleep 0.3 ;; 1) sleep 0.4 ;; esac
+    case "$count" in
+      0) sleep 0.3 ;;
+      1) sleep 0.4 ;;
+      4) snapshot='{"text":"Offline","active":false}' ;;
+    esac
     printf '%s' "$snapshot"
     ;;
   select)
@@ -33,7 +37,7 @@ esac
 SH
 chmod +x "$test_root/backend"
 printf '{"bar":{"networkControls":[{"id":"private","label":"Private","selectCommand":["fixture-select"]}]}}\n' >"$test_root/config.json"
-printf '{"active":false,"profiles":[{"id":"north","label":"North"},{"id":"south","label":"South"}],"selectedProfile":"north"}\n' >"$test_root/status.json"
+printf '{"active":false,"tooltip":"Choose a profile","profiles":[{"id":"north","label":"North"},{"id":"south","label":"South"}],"selectedProfile":"north"}\n' >"$test_root/status.json"
 printf 0 >"$test_root/polls"
 export TEST_NETWORK_STATE="$test_root"
 export DESKTOP_SHELL_TEST_BACKEND="$test_root/backend"

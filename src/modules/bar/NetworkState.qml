@@ -44,52 +44,32 @@ Item {
 
   function loadControls() {
     const config = parseJson(configFile.text(), {});
-    const nextControls = Array.isArray(config)
-      ? config
-      : (config?.bar?.networkControls || []);
-    const nextStatus = {};
-
-    for (const control of nextControls) {
-      if (!control.id)
-        continue;
-
-      nextStatus[control.id] = Object.assign(
-        defaultStatus(control),
-        statusById[control.id] || {},
-        { busy: false }
-      );
-    }
-
-    controls = nextControls;
-    statusById = nextStatus;
+    statusById = ({});
+    controls = Array.isArray(config) ? config : (config?.bar?.networkControls || []);
   }
 
-  function defaultStatus(control) {
-    return {
+  function status(control) {
+    return Object.assign({
       text: control?.label || "",
       active: false,
       login: false,
       busy: false,
       error: "",
       errorKind: "",
-    };
+    }, statusById[control?.id]);
   }
 
-  function status(control) {
-    return Object.assign(defaultStatus(control), statusById[control?.id] || {});
-  }
-
-  function setStatus(control, next) {
+  function setStatus(control, snapshot) {
     if (!control?.id)
       return;
-
     const statuses = Object.assign({}, statusById);
-    statuses[control.id] = Object.assign(
-      defaultStatus(control),
-      statuses[control.id] || {},
-      next || {}
-    );
+    statuses[control.id] = snapshot;
     statusById = statuses;
+  }
+
+  // Local operation state can change without a new provider snapshot.
+  function patchStatus(control, patch) {
+    setStatus(control, Object.assign({}, statusById[control?.id], patch));
   }
 
   function commandError(control, action, exitCode, stderr, stdout) {
@@ -108,12 +88,12 @@ Item {
       return;
 
     if (current.errorKind === "status") {
-      setStatus(control, { error: "", errorKind: "" });
+      patchStatus(control, { error: "", errorKind: "" });
       statusRequested(control.id);
       return;
     }
 
-    setStatus(control, { busy: true, error: "", errorKind: "" });
+    patchStatus(control, { busy: true, error: "", errorKind: "" });
     toggleRequested(control.id);
   }
 
@@ -138,7 +118,7 @@ Item {
   function selectProfile(control, profileId) {
     if (!control?.id || status(control).busy || !profiles(control).some(profile => profile.id === profileId))
       return;
-    setStatus(control, { busy: true, error: "", errorKind: "" });
+    patchStatus(control, { busy: true, error: "", errorKind: "" });
     selectionRequested(control.id, profileId);
   }
 
@@ -272,7 +252,7 @@ Item {
               // Its result is stale even if the command itself succeeded.
             } else if (exitCode === 0) {
               const next = sharedTailscale ? snapshot?.control : network.parseJson(poller.statusOutput, null);
-              if (next && typeof next === "object") {
+              if (next && typeof next === "object" && !Array.isArray(next)) {
                 const readError = sharedTailscale ? next.error || "" : "";
                 network.setStatus(poller.modelData, Object.assign({}, next, {
                   busy: completesAction ? false : network.status(poller.modelData).busy,
@@ -280,7 +260,7 @@ Item {
                   errorKind: poller.actionFailure ? poller.actionName : readError ? "status" : ""
                 }));
               } else {
-                network.setStatus(poller.modelData, {
+                network.patchStatus(poller.modelData, {
                   busy: completesAction ? false : network.status(poller.modelData).busy,
                   error: poller.actionFailure || "Status command returned invalid JSON",
                   errorKind: "status"
@@ -288,7 +268,7 @@ Item {
                 console.error("network control " + poller.modelData.id + " status returned invalid JSON");
               }
             } else {
-              network.setStatus(poller.modelData, {
+              network.patchStatus(poller.modelData, {
                 busy: completesAction ? false : network.status(poller.modelData).busy,
                 error: poller.actionFailure || network.commandError(
                   poller.modelData,
@@ -325,7 +305,7 @@ Item {
             poller.transitionEpoch++;
             poller.reconcilingAction = true;
             poller.refreshPending = false;
-            network.setStatus(poller.modelData, { busy: true,
+            network.patchStatus(poller.modelData, { busy: true,
               error: poller.actionFailure, errorKind: poller.actionFailure ? poller.actionName : "" });
             Qt.callLater(function() { poller.refresh(); });
           }
