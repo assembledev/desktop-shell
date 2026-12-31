@@ -282,8 +282,7 @@ Scope {
         browserTabsEnabled ? browserTabState : null, browserEntry);
     } else {
       const query = LauncherSearch.normalize(panel.search.text.trim());
-      entries = LauncherSearch.launchEntries(preparedApps, windowIndex, query, activeWindow,
-        usage.entries, Date.now() / 1000);
+      entries = LauncherSearch.launchEntries(preparedApps, windowIndex, query, usage.entries, Date.now() / 1000);
     }
     filtered = LauncherSearch.rank(entries, mode);
     if (selectPreferredResult(preferredId || "", preferredWindowAddress || "", preferredTabKey || ""))
@@ -552,7 +551,7 @@ Scope {
     signal clicked()
 
     readonly property var entry: item?.entry
-    readonly property var wins: item?.windows || []
+    readonly property int windowCount: item?.windowCount || 0
     readonly property var targetWindow: item?.window || null
     readonly property var targetTab: item?.tab || null
     readonly property bool focusMode: mode === "focus"
@@ -666,9 +665,9 @@ Scope {
             return "";
           if (row.focusMode)
             return row.tabMode ? "Tab" : root.workspaceLabel(row.targetWindow);
-          if (row.wins.length === 0)
+          if (row.windowCount === 0)
             return "";
-          return row.wins.length === 1 ? "1 window" : row.wins.length + " windows";
+          return row.windowCount === 1 ? "1 window" : row.windowCount + " windows";
         }
         visible: text.length > 0
         color: Theme.textMuted

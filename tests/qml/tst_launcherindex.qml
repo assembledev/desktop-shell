@@ -78,7 +78,7 @@ TestCase {
     const win = { address: "0x1", class: "editor" };
     const index = indexWindows(apps, [win]);
     for (const app of apps)
-      compare(index.byApp[Search.desktopEntryFileId(app)], [win]);
+      compare(index.windowCounts[Search.desktopEntryFileId(app)], 1);
     compare(index.focusCandidates.length, 1);
     compare(index.focusCandidates[0].entry.id, "by-startup");
   }
@@ -104,7 +104,8 @@ TestCase {
       { address: "0x2", class: "browser", title: "editor" }
     ];
     const index = indexWindows(apps, clients);
-    compare(index.byApp["editor.desktop"], [clients[0]]);
+    compare(index.windowCounts["editor.desktop"], 1);
+    compare(index.focusCandidates[0].window, clients[0]);
     compare(index.focusCandidates[1].entry.id, "window-browser");
   }
 
@@ -113,8 +114,8 @@ TestCase {
     const win = { address: "0x1", class: "editor" };
     const oldIndex = indexWindows(apps, [win]);
     const newIndex = indexWindows(apps, []);
-    compare(oldIndex.byApp["editor.desktop"].length, 1);
-    compare(newIndex.byApp["editor.desktop"].length, 0);
+    compare(oldIndex.windowCounts["editor.desktop"], 1);
+    compare(newIndex.windowCounts["editor.desktop"], 0);
     compare(newIndex.focusCandidates.length, 0);
   }
 
@@ -127,8 +128,8 @@ TestCase {
       clients.push({ address: "0x" + i, class: "editor" });
     const prepared = Search.prepareApplications([app]);
     const index = Search.indexWindows(prepared, clients);
-    compare(index.byApp["editor.desktop"].length, 20);
-    compare(Search.indexWindows(prepared, clients.slice(1)).byApp["editor.desktop"].length, 19);
+    compare(index.windowCounts["editor.desktop"], 20);
+    compare(Search.indexWindows(prepared, clients.slice(1)).windowCounts["editor.desktop"], 19);
     compare(reads, 1);
   }
 
@@ -153,7 +154,7 @@ TestCase {
       {address: "0xc", class: "start", initialClass: "tool"}
     ];
     const index = indexWindows(apps, clients);
-    compare(index.byApp["editor.desktop"], clients);
+    compare(index.windowCounts["editor.desktop"], clients.length);
     compare(index.focusCandidates.map(candidate => candidate.window), clients);
     compare(index.focusCandidates.map(candidate => candidate.identityScore), [580, 580, 600]);
   }
@@ -177,9 +178,9 @@ TestCase {
     const client = { address: "0x1", class: "new-class" };
     state.apps = [mutableApp];
     state.clients = [client];
-    compare(state.index.byApp[""], []);
+    compare(state.index.windowCounts[""], 0);
     mutableApp.startupClass = "New-Class";
-    compare(state.index.byApp[""], [client]);
+    compare(state.index.windowCounts[""], 1);
     mutableApp.startupClass = "";
   }
 
@@ -193,10 +194,10 @@ TestCase {
     state.clients = [];
     verify(state.index !== initial);
     verify(state.preparedApps === prepared);
-    compare(state.index.byApp["editor.desktop"].length, 0);
+    compare(state.index.windowCounts["editor.desktop"], 0);
     state.apps = [{ id: "other" }];
     verify(state.preparedApps !== prepared);
-    compare(state.index.byApp["other.desktop"].length, 0);
+    compare(state.index.windowCounts["other.desktop"], 0);
   }
   function test_icon_identity_index_preserves_priority_and_ties() {
     const apps = [
@@ -231,11 +232,14 @@ TestCase {
     const other = { class: "alpha", address: "0x2", focusHistoryID: 1 };
     const index = Search.indexWindows(apps, [current, other]);
     const history = { "beta.desktop": { lastLaunch: 900, launchCount: 2 } };
-    const all = Search.rank(Search.launchEntries(apps, index, "", current, history, 1000), "launch");
+    // Launch displays a count, not a ranked list of each application's windows.
+    let titleReads = 0;
+    Object.defineProperty(current, "title", {get: function() { titleReads++; return "Alpha"; }});
+    const all = Search.rank(Search.launchEntries(apps, index, "", history, 1000), "launch");
     compare(all.map(row => row.entry.id), ["beta", "alpha"]);
-    compare(all[1].windows.map(win => win.address), ["0x2", "0x1"]);
-    compare(index.byApp["alpha.desktop"][0].address, "0x1");
-    const matches = Search.launchEntries(apps, index, "alpha", current, history, 1000);
+    compare(all.map(row => row.windowCount), [0, 2]);
+    const matches = Search.launchEntries(apps, index, "alpha", history, 1000);
+    compare(titleReads, 0);
     compare(matches.map(row => row.entry.id), ["alpha"]);
   }
 

@@ -266,7 +266,7 @@ function prepareApplications(applications) {
 // Identity depends on applications and clients, never on the typed query.
 function indexWindows(preparedApps, clients) {
   const candidates = Object.create(null);
-  const byApp = Object.create(null);
+  const windowCounts = Object.create(null);
   const clientsByClass = Object.create(null);
   for (let order = 0; order < (clients || []).length; order++) {
     const win = clients[order];
@@ -284,8 +284,7 @@ function indexWindows(preparedApps, clients) {
   for (const application of preparedApps) {
     const app = application.entry;
     const identity = application.identity;
-    const matched = [];
-    byApp[application.key] = matched;
+    windowCounts[application.key] = 0;
     const startupMatches = clientsByClass[identity.startup];
     const idMatches = identity.id === identity.startup ? null : clientsByClass[identity.id];
     const execMatches = identity.exec === identity.startup || identity.exec === identity.id
@@ -305,10 +304,10 @@ function indexWindows(preparedApps, clients) {
       }
       ordered = Array.from(unique).sort(function(a, b) { return a.order - b.order; });
     }
+    windowCounts[application.key] = ordered.length;
     for (const prepared of ordered) {
       const win = prepared.window;
       const identityScore = technicalIdentityScore(identity, prepared.classes);
-      matched.push(win);
       const address = String(win?.address || "");
       const key = address.length > 0
         ? address
@@ -339,7 +338,7 @@ function indexWindows(preparedApps, clients) {
     };
   }
 
-  return { byApp: byApp, focusCandidates: Object.keys(candidates).map(function(key) { return candidates[key]; }) };
+  return { windowCounts, focusCandidates: Object.keys(candidates).map(function(key) { return candidates[key]; }) };
 }
 
 function windowHistoryId(win) {
@@ -350,21 +349,6 @@ function windowHistoryId(win) {
 function isActiveWindow(win, activeWindow) {
   const address = String(win?.address || "");
   return address.length > 0 && address === String(activeWindow?.address || "");
-}
-
-function orderedWindows(windows, query, activeWindow) {
-  // Ranking must not mutate the shared window index.
-  return windows.slice().sort(function(a, b) {
-    if (query.length > 0) {
-      const scoreDelta = windowMatchScore(query, b) - windowMatchScore(query, a);
-      if (scoreDelta !== 0)
-        return scoreDelta;
-    }
-
-    if (isActiveWindow(a, activeWindow) !== isActiveWindow(b, activeWindow))
-      return isActiveWindow(a, activeWindow) ? 1 : -1;
-    return windowHistoryId(a) - windowHistoryId(b);
-  });
 }
 
 function usageScore(entry, nowSeconds) {
@@ -378,20 +362,18 @@ function usageScore(entry, nowSeconds) {
   return recency + frequency;
 }
 
-function launchEntries(apps, index, query, activeWindow, history, nowSeconds) {
+function launchEntries(apps, index, query, history, nowSeconds) {
   const result = [];
   for (const app of apps) {
     const score = appMatchScore(query, app);
     if (score < 0)
       continue;
-    const windows = orderedWindows(index.byApp[app.key] || [], query, activeWindow);
     result.push({
       kind: "app",
       entry: app.entry,
       score: score,
       usageScore: usageScore(history[app.key], nowSeconds),
-      windows: windows,
-      windowCount: windows.length
+      windowCount: index.windowCounts[app.key]
     });
   }
   return result;

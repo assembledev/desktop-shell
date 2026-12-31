@@ -58,8 +58,10 @@ geometry. The bar and lock indicators use the same socket reader to query
 `j/devices` on keyboard layout changes. Quickshell supplies change events. The bars and
 switcher share the desktop-entry identity index in `ApplicationIndex.qml`.
 `LauncherSearch.js` indexes visible applications and clients when they change,
-then filters and ranks that index as the user types. `LauncherHistory.qml` owns
-the usage file and merges launches that arrive during its initial read.
+then filters and ranks that index as the user types. Launch uses per-app window
+counts and ranks by usage even with an empty query. Only Focus scores individual
+window titles. `LauncherHistory.qml` owns the usage file and merges launches
+that arrive during its initial read.
 `BrowserTabs.qml` watches the browser bridge's snapshot and validates it
 before the launcher uses it in search results.
 
